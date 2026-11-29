@@ -17,6 +17,32 @@ export type CapturedSourceTime = NonNullable<SourceRecordFacts["captured"]>;
 const object = (v: JsonValue | undefined): JsonObject => isJsonObject(v) ? v : {};
 const label = (v: JsonValue | undefined): string | undefined => typeof v === "string" && v.length > 0 ? v : undefined;
 
+function conversationTimes(platform: JsonValue | undefined, payload: JsonObject): JsonObject {
+  const times = object(payload["conversation_times"]);
+  function utc(seconds: JsonValue | undefined, millis = 0): string | undefined {
+    if (typeof seconds !== "number" || !Number.isFinite(seconds)) return;
+    const date = new Date(seconds * 1000 + millis);
+    if (Number.isFinite(date.getTime()) && date.getUTCFullYear() >= 1 && date.getUTCFullYear() <= 9999) return date.toISOString();
+  }
+  function kimiInstant(raw: JsonValue | undefined): string | undefined {
+    const field = object(raw), seconds = field["seconds"], nanos = field["nanos"] ?? 0;
+    if (typeof seconds !== "string" || !/^-?\d+$/u.test(seconds) || !Number.isSafeInteger(Number(seconds))
+      || typeof nanos !== "number" || !Number.isInteger(nanos) || nanos < 0 || nanos >= 1e9) return;
+    return utc(Number(seconds), Math.floor(nanos / 1e6));
+  }
+  let start, end;
+  if (platform === "kimi") {
+    const chat = object(payload["chat"]);
+    start = kimiInstant(times["createTime"] ?? chat["createTime"]);
+    end = kimiInstant(times["updateTime"] ?? chat["updateTime"]);
+  } else if (platform === "chatgpt") {
+    start = utc(times["create_time"]); end = utc(times["update_time"]);
+  } else if (platform === "deepseek" || platform === "qwen" || platform === "zai") {
+    start = utc(times[platform === "deepseek" ? "inserted_at" : "created_at"]); end = utc(times["updated_at"]);
+  }
+  return { ...(start ? { conversation_created_at: start } : {}), ...(end ? { conversation_updated_at: end } : {}) };
+}
+
 export async function extractHtmlRecord(input: Readonly<{
   filePath: string; temporaryRoot: string; captured?: CapturedSourceTime | undefined; signal?: AbortSignal;
   onProgress?: (phase: string, completed: number, total: number) => void;
@@ -36,6 +62,7 @@ export async function extractHtmlRecord(input: Readonly<{
   // Capture inference belongs to this shared boundary, not twelve different fallback expressions.
   // Remove only the old draft's capture field; preserve raw message dates and all source content.
   const draftSource = object(draft["source"]);
+  Object.assign(draftSource, conversationTimes(envelope.manifest["platform"], envelope.payload));
   delete draftSource["captured_at"];
   if (captured) draftSource["captured_at"] = { value: captured.at, basis: captured.from.startsWith("bookmark:") ? "manifest" : "file_system_earliest" };
   const conversationModel = explicitModel;

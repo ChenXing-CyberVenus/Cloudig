@@ -10,7 +10,7 @@ import { collectOfficialCompanions } from "../adapters/parser/official-json-asse
 import { readRecordCatalog } from "../adapters/library-data/record-catalog.mts";
 import { readRecordSystemLog, updateRecordSystemLog } from "../adapters/library-data/record-system-log.mts";
 import { indexRecordOfficialContainer, type RecordOfficialIndex } from "../adapters/parser/record-official-index.mts";
-import { resolveRecordPath, withRecordSnapshot, recordFileIdentity, RecordStoreConflict } from "../adapters/storage/record-store.mts";
+import { resolveRecordPath, withRecordSnapshot, acquireRecordSnapshot, recordFileIdentity, RecordStoreConflict } from "../adapters/storage/record-store.mts";
 import { fileCaptureTime } from "../app/parser/record-source.mts";
 import { prepareRecordParsePlan, type RecordParsePlan } from "../app/parser/record-plan.mts";
 import { runRecordParseBatch } from "../app/parser/record-batch.mts";
@@ -20,6 +20,7 @@ import { EngineCommandError, type EngineCommandHandler, type EngineCommandContex
 import resourceLimits from "../core/contracts/machine/resource-limits.json" with { type: "json" };
 import { QueryPages } from "./query-pages.mts";
 import { ContainerIndexRequests } from "./container-index-requests.mts";
+import { checkSourceRecycleStamp, sourceRecycleFiles, type SourceRecycleFile } from "../adapters/library-data/source-recycle.mts";
 
 export const RECORD_ARCHIVER_LIMITS = Object.freeze({ page: 200, sourceSelection: Math.floor(resourceLimits.ipc_json_nodes_max / 20), selectionChunk: 500, retainedSelections: 8, selectorsPerPreview: 500, retainedPlans: 512, imports: 100, searchCharacters: 1024, progressIntervalMs: 80 });
 const token = (prefix: string) => `${prefix}_${randomBytes(32).toString("base64url")}`;
@@ -56,6 +57,8 @@ export class RecordArchiverEngineCommands {
   readonly #sources = new Map<string, RecordSource>(); readonly #sourceKeys = new Map<string, string>(); readonly #containers = new Map<string, Container>(); readonly #containerKeys = new Map<string, string>(); readonly #plans = new Map<string, Plan>();
   readonly #pages = new QueryPages(); readonly #selections = new Map<string, Set<string>>();
   readonly #indexRequests = new ContainerIndexRequests<Awaited<ReturnType<typeof indexRecordOfficialContainer>>>();
+  #sourceRecycle: {id:string; files:SourceRecycleFile[]; attempted:Set<number>; parents:Map<string,string>; keep:Set<string>; codex:RecordSource[]} | undefined;
+  #sourceLease: Awaited<ReturnType<typeof acquireRecordSnapshot>> | undefined;
   constructor(input: { libraryRoot: string; runtimeRoot: string; clock?: () => string; resolveDirectory?: (capability: string) => string }) { this.#root = input.libraryRoot; this.#runtime = input.runtimeRoot; this.#clock = input.clock ?? (() => new Date().toISOString()); this.#directory = input.resolveDirectory; }
   async #scan(): Promise<readonly RecordSource[]> {
     const sources = await scanRecordSources(this.#root, { includeMissing: true }), keep = new Set(sources.map(sourceKey));
@@ -174,6 +177,77 @@ export class RecordArchiverEngineCommands {
         await context.emit({ phase: "index", items: { completed: catalog.conversations.length, total: catalog.conversations.length } });
         return { state: "completed", archives: catalog.conversations.length, sources: sources.filter(s => !s.missing).length, issues: catalog.issues.length };
       }),
+      "archiver.sources.recycle.preview": guard(async (payload, context) => {
+        exact(payload, ["selection"]);
+        const caps = this.#selections.get(String(payload["selection"]));
+        if (!caps || this.#sourceLease) throw new TypeError("Source selection expired or busy");
+        const visible = await this.#scan(), selected = [...caps].map(cap => this.#source(cap));
+        const {files, retained, parents} = sourceRecycleFiles(selected, visible);
+        const byPath = new Map(files.map(f => [f.path,f]));
+        for (const source of selected) {
+          const file = byPath.get(source.path);
+          if (!file || !["json-container","zip-container"].includes(source.format)) continue;
+          try {
+            const {index} = await indexRecordOfficialContainer(this.#root,source.path,{signal:context.signal});
+            if (index.source.sha256 !== source.sha256) throw new TypeError("Source changed");
+            const statuses = await readRecordParseStatuses(this.#root,index.records.map(record => ({source,locator:String(record["selector"])})));
+            file.remaining = statuses.filter(r => r.status !== "parsed").length;
+          } catch { context.signal.throwIfAborted(); file.remaining = null; }
+          await checkSourceRecycleStamp(this.#root,file);
+        }
+        const id = token("sr");
+        if (this.#sourceLease) throw new TypeError("Source recycle is busy");
+        this.#sourceRecycle = {id, files, attempted:new Set(), parents, keep:new Set(), codex:selected.filter(s=>s.platform === "codex" || s.agentParts)};
+        this.#selections.delete(String(payload["selection"]));
+        const rows = files.map(f => ({filename:f.path.slice(6),bytes:f.bytes,...(f.remaining !== undefined ? {remaining:f.remaining} : {})}));
+        return this.#pages.create("source-recycle",rows,{plan:id, total:files.length, retained, bytes:files.reduce((n,f)=>n+f.bytes,0)},0,RECORD_ARCHIVER_LIMITS.page);
+      }),
+      "archiver.sources.recycle.items": guard(async payload => {
+        exact(payload, ["snapshot","offset","limit"]); const page = pagination(payload);
+        return this.#pages.read("source-recycle",payload["snapshot"],page.offset,page.limit);
+      }),
+      // Only the native host can obtain a physical file from the confirmed plan.
+      "archiver.sources.recycle.take": guard(async payload => {
+        exact(payload,["plan","index"]);
+        const plan = this.#sourceRecycle, index = payload["index"];
+        if (!plan || plan.id !== payload["plan"] || typeof index !== "number" || !Number.isSafeInteger(index) || !plan.files[index] || plan.attempted.has(index) || this.#sourceLease)
+          throw new TypeError("Source recycle plan expired");
+        const file = plan.files[index]!;
+        if (plan.codex.length) {
+          const now = await this.#scan(), keys = new Set(plan.codex.map(sourceKey));
+          const owned = now.filter(source=>keys.has(sourceKey(source)));
+          const safe = new Set(sourceRecycleFiles(owned, now).files.map(f=>f.path));
+          for (const original of plan.codex) for (const member of original.agentShards ?? [original.path]) if (!safe.has(member)) plan.keep.add(member);
+          plan.codex = [];
+        }
+        if (plan.keep.has(file.path)) throw new TypeError("此分片仍被其他会话使用。 / This shard is still in use.");
+        const lease = await acquireRecordSnapshot(this.#root,{waitForLocal:true});
+        try {
+          if (this.#sourceRecycle !== plan || plan.attempted.has(index)) throw new TypeError("Source recycle plan expired");
+          await checkSourceRecycleStamp(this.#root,file);
+          plan.attempted.add(index); this.#sourceLease = lease;
+          return {path:file.path,bytes:file.bytes,sha256:file.sha256};
+        } catch (e) {
+          for (let path = plan.parents.get(file.path); path; path = plan.parents.get(path)) plan.keep.add(path);
+          await lease.release(); throw e;
+        }
+      }),
+      "archiver.sources.recycle.release": guard(async payload => {
+        exact(payload,["plan","index","recycled"]);
+        const plan = this.#sourceRecycle, index = payload["index"];
+        if (!plan || plan.id !== payload["plan"] || typeof index !== "number" || !plan.files[index]) throw new TypeError("Source recycle plan expired");
+        if (payload["recycled"] !== true) {
+          for (let path = plan.parents.get(plan.files[index]!.path); path; path = plan.parents.get(path)) plan.keep.add(path);
+        }
+        await this.#sourceLease?.release(); this.#sourceLease = undefined;
+        return {};
+      }),
+      "archiver.sources.recycle.finish": guard(async payload => {
+        exact(payload,["plan"]); const plan = this.#sourceRecycle;
+        if (!plan || plan.id !== payload["plan"] || this.#sourceLease) throw new TypeError("Source recycle plan expired");
+        const dismissed = await dismissMissingRecordSources(this.#root,[...plan.attempted].map(i => ({...plan.files[i]!,missing:true})));
+        this.#sourceRecycle = undefined; return {dismissed};
+      }),
       "archiver.source.dismissMissing": guard(async payload => {
         exact(payload, ["source"], ["all_missing"]);
         if (typeof payload["source"] !== "string" || payload["all_missing"] !== undefined && typeof payload["all_missing"] !== "boolean") throw new TypeError("Invalid missing-record scope");
@@ -233,5 +307,5 @@ export class RecordArchiverEngineCommands {
       "archiver.claude.extract.commit": guard((payload, context) => this.#commit(payload, context, true))
     };
   }
-  async close(): Promise<void> { await this.#indexRequests.close(); this.#pages.clear(); this.#selections.clear(); this.#plans.clear(); this.#sources.clear(); this.#sourceKeys.clear(); this.#containers.clear(); this.#containerKeys.clear(); }
+  async close(): Promise<void> { await this.#sourceLease?.release(); this.#sourceLease = undefined; await this.#indexRequests.close(); this.#pages.clear(); this.#selections.clear(); this.#plans.clear(); this.#sources.clear(); this.#sourceKeys.clear(); this.#containers.clear(); this.#containerKeys.clear(); }
 }

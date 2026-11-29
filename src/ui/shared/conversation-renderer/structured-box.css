@@ -126,6 +126,8 @@
 .cloudig-window-entry:has(> .cloudig-work-preview) > .cloudig-work-open { grid-column:2; grid-row:1; }
 @media(max-width:600px){.cloudig-window-entry:has(> .cloudig-work-preview) > .cloudig-work-open{grid-column:1;grid-row:3}}
 .cloudig-work-preview img { display:block; width:auto; max-width:100%; height:auto; max-height:340px; object-fit:contain; }
+.cloudig-work-preview:has(.cloudig-work-snapshot) { width:100%; }
+.cloudig-work-preview img.cloudig-work-snapshot { display:block; width:100%; height:auto; max-height:min(55vh,32rem); object-fit:contain; border:0; pointer-events:none; }
 .cloudig-box .cloudig-box-ingredients { list-style: none; padding: 0; display: grid; gap: 6px; }
 .cloudig-box .cloudig-box-ingredient { font: inherit; color: inherit; border: 0; background: transparent; padding: 6px 0; cursor: pointer; text-align: left; }
 .cloudig-box .cloudig-box-ingredient::before { content: "○"; color: var(--cloudig-accent); display: inline-block; width: 28px; }

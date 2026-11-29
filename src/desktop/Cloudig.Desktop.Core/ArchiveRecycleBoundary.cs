@@ -15,9 +15,9 @@ public static class ArchiveRecycleBoundary
         string managedPath,
         long expectedBytes,
         string expectedSha256,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool inboxSource = false)
     {
-        if (expectedBytes < 1 || !Sha256.IsMatch(expectedSha256)) throw new InvalidDataException("Recycle fingerprint is invalid.");
+        if (expectedBytes < (inboxSource ? 0 : 1) || !Sha256.IsMatch(expectedSha256)) throw new InvalidDataException("Recycle fingerprint is invalid.");
         var root = Path.GetFullPath(libraryRoot);
         if (!Directory.Exists(root)) throw new DirectoryNotFoundException("Library root is missing.");
         RejectReparse(root, directory: true);
@@ -27,10 +27,10 @@ public static class ArchiveRecycleBoundary
             throw new InvalidDataException("Recycle path is not a managed relative path.");
         }
         var segments = managedPath.Split('/', StringSplitOptions.None);
-        if (segments.Length < 2
-            || (segments[0] is not ("Conversations" or "Archives") && !(segments[0] == "Marks" && segments.Length == 2 && MarkName.IsMatch(segments[1])))
-            || segments.Any(segment => string.IsNullOrEmpty(segment) || segment is "." or ".." || InvalidSegment.IsMatch(segment))
-            || !segments[^1].EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        bool inScope = inboxSource ? segments.Length == 2 && segments[0] == "Inbox"
+            : segments.Length >= 2 && segments[^1].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+              && (segments[0] is "Conversations" or "Archives" || (segments[0] == "Marks" && segments.Length == 2 && MarkName.IsMatch(segments[1])));
+        if (!inScope || segments.Any(segment => string.IsNullOrEmpty(segment) || segment is "." or ".." || InvalidSegment.IsMatch(segment)))
         {
             throw new InvalidDataException("Recycle path is outside the editable Conversation scope.");
         }

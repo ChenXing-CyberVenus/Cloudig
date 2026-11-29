@@ -12,6 +12,19 @@ import { finalizeConversation } from "../../../src/core/contracts/index.mts";
 import type { JsonObject } from "../../../src/core/contracts/types.mts";
 import { ClaudeResourceData } from "../../../src/adapters/parser/claude-resource-data.mts";
 import { parseFragment, serialize } from "parse5";
+import { claudeSchedules } from "../../../src/adapters/parser/claude-schedule.mts";
+
+test("a saved notification read keeps separate deliveries of the same task and requires a matched successful result", () => {
+  const call = {type:"tool_use", name:"ReadNotifications", id:"read"};
+  const header = "[SYSTEM NOTIFICATION - NOT USER INPUT]\nExactly 2 notifications were queued for this session.";
+  const rows = [1,2].map(i => "--- Notification "+i+" of 2 origin: scheduled trigger ---\nWake up\n<system-reminder>This task fired at 2026-11-27 15:0"+i+":00 UTC. Fired by routine (trigger_id: task-A).</system-reminder>");
+  const result = {type:"tool_result",tool_use_id:"read",is_error:false,content:[{text:[header,...rows].join("\n")}]};
+  const events = claudeSchedules([call,result]).get("read")!;
+  assert.deepEqual(events.map(e=>(e["data"] as JsonObject)["subtitle"]), ["2026-11-27 15:01:00 UTC","2026-11-27 15:02:00 UTC"]);
+  assert.equal(claudeSchedules([call,{...result,is_error:true}]).size, 0);
+  assert.equal(claudeSchedules([call,{...result,tool_use_id:"another"}]).size, 0);
+  assert.equal(claudeSchedules([call,{...result,content:[{text:rows[0]!}]}]).size, 0);
+});
 
 const waterlineFile = new URL("../../../src/adapters/parser/contracts/sample-waterline.json", import.meta.url);
 const svgBytes = Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 2\"><path d=\"M0 0h2v2H0z\"/></svg>", "utf8");

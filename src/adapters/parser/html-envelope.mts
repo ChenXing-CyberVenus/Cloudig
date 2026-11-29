@@ -325,6 +325,9 @@ export async function readExporterEnvelope(input: Readonly<{
       extensions.chatgptSites = await parseObject(extracted.scripts.get("chatgpt-site-data"), "ChatGPT Sites", input.signal);
     }
     const intelligent = declaredExtensions["chatgpt_intelligent_ui"];
+    if (platform === "chatgpt" && extracted.scripts.has("chatgpt-space-page-files")) {
+      extensions.chatgptSpaceFiles = await parseObject(extracted.scripts.get("chatgpt-space-page-files"), "ChatGPT Space files", input.signal);
+    }
     if (platform === "chatgpt" && isJsonObject(intelligent)) {
       if (intelligent["format"] !== "chatgpt-intelligent-ui/1.0" || intelligent["element_id"] !== "chatgpt-intelligent-ui-data") throw new TypeError("Unsupported ChatGPT Intelligent UI extension");
       const data = await parseObject(extracted.scripts.get("chatgpt-intelligent-ui-data"), "ChatGPT Intelligent UI", input.signal);

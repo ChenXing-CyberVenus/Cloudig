@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { packBookmarkletCss } from "./bookmarklet-static-css.mjs";
 import { packTemmlSymbols } from "./bookmarklet-temml-symbols.mjs";
 import { packAcornTables } from "./bookmarklet-acorn-tables.mjs";
+import { shareBookmarkletKeys } from "./bookmarklet-member-keys.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -36,7 +37,7 @@ if (proofOnly) {
   const rel = relative(resolve(projectRoot,"tests/private"),outputPath);
   if (!rel || isAbsolute(rel) || rel.split(sep)[0] === "..") throw Error("Research outputs belong in ignored tests/private only");
 }
-let source = readFileSync(inputPath, "utf8");
+let source = shareBookmarkletKeys(readFileSync(inputPath, "utf8"));
 const packedTemmlMarker = "/*__OSIS_PACK_TEMML_SYMBOLS__*/";
 const packTemmlData = source.includes(packedTemmlMarker);
 if (packTemmlData && (!useTemml || useTemmlMhchem)) throw new Error("Symbol table packing requires the plain Temml runtime");
@@ -61,6 +62,15 @@ const sitesMarker="/*__OSIS_INLINE_CHATGPT_SITES__*/";
 if(source.includes(sitesMarker))source=source.replace(sitesMarker,()=>readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-chatgpt-sites.js"),"utf8"));
 const spaceFilesMarker = "/*__OSIS_INLINE_CHATGPT_SPACE_FILES__*/";
 if(source.includes(spaceFilesMarker))source=source.replace(spaceFilesMarker,()=>readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-chatgpt-space-files.js"),"utf8"));
+const pageCardsMarker="/*__OSIS_INLINE_CHATGPT_PAGE_CARDS__*/",pageIndexMarker="/*__OSIS_INLINE_CHATGPT_PAGE_INDEX__*/";
+if(source.includes(pageCardsMarker)){
+  const {pageCardsSource}=await import("./chatgpt-page-card-vendor.mjs");
+  source=source.replace(pageCardsMarker,()=>pageCardsSource(source.includes("osisGptPageCards.fileAction(")));
+}
+if(source.includes(pageIndexMarker)){
+  const vendor=readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-chatgpt-space-files.js"),"utf8");
+  source=source.replace(pageIndexMarker,()=>vendor.replace("return {scope,lookup,index,read,remember,described,address,sandbox};","return {index};"));
+}
 if(source.includes("/*__OSIS_INLINE_CHATGPT_WORK_FILES__*/")){
   const vendor=readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-chatgpt-work-files.js"),"utf8");
   // Keep the exact functions this source imports; never rename a method, or
@@ -73,6 +83,7 @@ if(source.includes("/*__OSIS_INLINE_CHATGPT_WORK_FILES__*/")){
 }
 if (source.includes(childThreadsMarker)) source = source.replace(childThreadsMarker, () => readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-subagents.js"), "utf8"));
 const useIntelligentUi = source.includes(intelligentUiMarker);
+if (source.includes("/*__OSIS_INLINE_CHATGPT_WORK_ACTIVITY__*/")) source=source.replace("/*__OSIS_INLINE_CHATGPT_WORK_ACTIVITY__*/",()=>readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-chatgpt-work-activity.js"),"utf8"));
 if (useIntelligentUi) {
   const keyMarker="/*__OSIS_PACK_ACORN_KEYS__*/";
   const parser = packAcornTables(readFileSync(resolve(projectRoot, "bookmarklets/vendor/acorn-parser-8.11.3.min.js"), "utf8"), {sharePropertyKeys:source.includes(keyMarker)}).source;

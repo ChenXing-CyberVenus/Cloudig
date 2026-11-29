@@ -8033,7 +8033,7 @@ SOFTWARE.
 ================================================================================
 dompurify@3.4.17
 Declared license: (MPL-2.0 OR Apache-2.0)
-Bundled by: interactive_frame, mermaid_layout
+Bundled by: interactive_frame, mermaid_layout, renderer
 
 --- LICENSE / sha256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 ---
 Apache License

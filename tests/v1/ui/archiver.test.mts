@@ -26,7 +26,8 @@ test("official JSON and ZIP source rows keep their own platform icon, pin and ac
   const source=await readFile(path.join(shellRoot,"pages/archiver/archiver.js"),"utf8");
   const dom=new JSDOM('<main lang="en"><div data-source-list></div></main>');
   try {
-    const render=new Function('document','localizePlatformLabel','archiveDateLabel',source.slice(source.indexOf('const platformDefinitions ='),source.indexOf('function contentDate('))+';return renderSourceRows;')(dom.window.document,(_id:string,name:string)=>name,()=> '2026-09-28');
+    const definitions=source.slice(source.indexOf('const platformDefinitions ='),source.indexOf('function contentDate(')).replace(/^export (?=function )/gmu,'');
+    const render=new Function('document','localizePlatformLabel','archiveDateLabel',definitions+';return renderSourceRows;')(dom.window.document,(_id:string,name:string)=>name,()=> '2026-09-28');
     const platforms=['claude','deepseek','qwen','grok','mistral',undefined];
     const items=platforms.map((platform,index)=>({platform,kind:'claude_json',capability:'s'+index,filename:'export.'+(index>2?'zip':'json'),status:'pending',mtime_ns:'1790600000000000000'}));
     render(dom.window.document.querySelector('main'),{items},new Set(['s3']),{});
@@ -192,17 +193,21 @@ test("Light is displayed as 轻装 without changing its machine profile", async 
   assert.match(html, /data-bookmark-profile="light"/u);
 });
 
-test("platform file imports and settings form one compact group in both languages", async () => {
+test("the two imports stay together and source deletion sits immediately before settings and batch parse", async () => {
   const html = await readFile(path.join(shellRoot, "index.html"), "utf8");
   const css = await readFile(path.join(shellRoot, "pages", "archiver", "archiver.css"), "utf8");
   const dom = new JSDOM(html);
   const page = dom.window.document.querySelector<HTMLTemplateElement>("#archiver-template")!.content;
   const group = page.querySelector(".archiver-import-actions")!;
-  assert.equal(group.children.length, 3);
+  assert.equal(group.children.length, 2);
   assert.equal(group.children[0]!.getAttribute("data-archiver-shell-action"), "import-html");
   assert.equal(group.children[1]!.getAttribute("data-archiver-shell-action"), "import-claude");
-  assert(group.children[2]!.hasAttribute("data-archiver-parse-settings"));
-  assert.match(css, /\.archiver-import-actions\s*\{[^}]*align-items: center;[^}]*display: flex;[^}]*flex: none;[^}]*gap: inherit;/u);
+  const actions=page.querySelector(".archiver-parse-actions")!;
+  assert(actions.children[0]!.hasAttribute("data-source-delete"));
+  assert(actions.children[1]!.hasAttribute("data-archiver-parse-settings"));
+  assert(actions.children[2]!.hasAttribute("data-archiver-parse-all"));
+  assert.equal(group.nextElementSibling,actions);
+  assert.match(css, /:is\(\.archiver-import-actions,\.archiver-parse-actions\)\s*\{[^}]*align-items: center;[^}]*display: flex;[^}]*flex: none;[^}]*gap: inherit;/u);
   assert.doesNotMatch(css, /margin-left: 31px|grid-template-columns: 26px 118px/u);
   assert.match(css, /\.archiver-archive-toolbar :is\(\[data-archive-time-field\], \[data-archive-sort\], \[data-archive-refresh\]\) \{[^}]*height: 34px;[^}]*min-width: 34px;[^}]*width: 34px;/u);
   assert.match(css, /\[data-page="archiver"\] \[data-archive-refresh\] svg \{[^}]*height: 28px;[^}]*width: 28px;/u);

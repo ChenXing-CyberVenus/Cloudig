@@ -15,7 +15,7 @@ import { isSourceSummary, prepareChatGptActivities, sourceSummaryIsDerived } fro
 
 export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
   id: "chatgpt-light-items-v2",
-  version: "3.0.13",
+  version: "3.0.14",
   family: "chatgpt",
   routes: [{
     format: "exporter-html",
@@ -28,7 +28,7 @@ export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
     adapter: "chatgpt-light-items-v2",
     version: "1.3.0",
     action: "reparse_source"
-  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
+  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
 };
 
 function object(value: JsonValue | undefined): JsonObject | undefined {
@@ -78,6 +78,12 @@ function timestamp(value: JsonValue | undefined): string | undefined {
 function slug(value: string): string {
   const normalized = value.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "");
   return /^[a-z]/u.test(normalized) ? normalized.slice(0, 128) : `unknown-${normalized || "item"}`.slice(0, 128);
+}
+
+function messageCreatedAt(item: JsonObject): string | undefined {
+  const dots = object(item["dots_times"])?.["created_at"];
+  return (typeof dots === "string" && /(?:Z|[+-]\d\d:\d\d)$/iu.test(dots) ? timestamp(dots) : undefined)
+    ?? timestamp(item["created_at"]);
 }
 
 type HtmlElement = DefaultTreeAdapterTypes.Element;
@@ -166,7 +172,7 @@ class ResourcePool {
 
   constructor(context: AdapterParseContext, rawResources?: JsonValue) {
     const interactive = !!context.record, intelligent = context.extensions?.chatgptIntelligentUi, scheduled = object(context.payload["scheduled_components"]) ?? {};
-    this.work = new ChatGptWork(context.payload, interactive ? context.extensions?.chatgptSites : undefined, context.record);
+    this.work = new ChatGptWork(context.payload, interactive ? context.extensions?.chatgptSites : undefined, context.record, interactive ? context.extensions?.chatgptSpaceFiles : undefined);
     this.interactive = interactive;
     this.intelligent = intelligent && interactive ? new ChatGptIntelligentUi(intelligent, part => this.addPart(part), scheduled) : undefined;
     for (const [key, raw] of objectEntries(rawResources)) {
@@ -190,6 +196,10 @@ class ResourcePool {
     if (type === "img") return this.#addImage(resolved);
     if (type === "attachment") return this.#addAttachment(resolved);
     return undefined;
+  }
+
+  isEmbedded(id: string): boolean {
+    return this.values[Number(id.slice(1)) - 1]?.["availability"] === "embedded";
   }
 
   addRenderedDiagram(dataUrl: string): string {
@@ -558,7 +568,14 @@ function projectParts(
       }));
     } else if (type === "img" || type === "attachment") {
       const resource = resources.addPart(part);
-      if (resource) result.push({ type: type === "img" ? "image" : "attachment", resource });
+      if (resource) {
+        const page = type === "attachment" && !resources.isEmbedded(resource)
+          ? resources.work.fileBlock(sourceText(item["message_id"]) ?? "", part, resource, candidate => {
+              const id = resources.addPart(candidate);
+              return id && resources.isEmbedded(id) ? id : undefined;
+            }) : undefined;
+        result.push(page ?? {type:type === "img" ? "image" : "attachment", resource});
+      }
     } else {
       const text = sourceText(part["text"]);
       if (text) result.push({ type: "unknown", kind: slug(type ?? "chatgpt-part"), text });
@@ -592,7 +609,9 @@ function projectItem(
   } else if (kind === "subagent_activity") {
     result.push(resources.work.activity(item, part => resources.addPart(part)));
   } else if (kind === "thinking") {
-    result.push(...thoughtBlocks(item));
+    const group = resources.interactive && resources.work.publicSteps(item, row => sources.add(row, "web"));
+    if (group) result.push(group);
+    result.push(...thoughtBlocks(item).filter(thought => !group || thought["text"] || thought["title"] !== group["title"]));
   } else if (kind === "recap") {
     const recap = recapBlock(item);
     if (recap) result.push(recap);
@@ -679,7 +698,7 @@ async function groupMessages(
     }
     if (item["kind"] === "user") {
       flushAssistant();
-      const time = timestamp(item["created_at"]);
+      const time = messageCreatedAt(item);
       const content = projectItem(item, resources, sources, limitations, mermaid, schedule, [], reading);
       observe(sourceText(item["message_id"] ?? item["node_id"]) ?? `group:${messages.length + offset + 1}`, "user");
       messages.push({ role: "user", ...(time ? { timestamp: time } : {}), content });
@@ -694,7 +713,7 @@ async function groupMessages(
       for (const id of [sourceText(item["message_id"]), sourceText(item["node_id"])]) if (id) contentBySourceId.set(id, assistant.content);
       const model = sourceText(item["model"]);
       if (model && !assistant.models.includes(model)) assistant.models.push(model);
-      const time = timestamp(item["created_at"]);
+      const time = messageCreatedAt(item);
       if (time) {
         assistant.timestamps.push(time);
         if (item["kind"] === "assistant" || item["kind"] === "assistant_asset") assistant.answerTimestamps.push(time);
@@ -912,7 +931,7 @@ export async function parseChatGptTree(context: AdapterParseContext, route: Chat
       const model = sourceText(item["model"]);
       if (model && !models.includes(model)) models.push(model);
       if (model && !allModels.includes(model)) allModels.push(model);
-      const time = timestamp(item["created_at"]);
+      const time = messageCreatedAt(item);
       if (time) {
         timestamps.push(time);
         if (item["kind"] === "assistant" || item["kind"] === "assistant_asset") answerTimestamps.push(time);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { CONVERSATION_SCHEMA } from "../../../src/core/records/schema-registry.mts";
 import test from "node:test";
 import { deepSeekLightAdapter } from "../../../src/adapters/parser/deepseek.mts";
 import { deepSeekCodeProjector } from "../../../src/adapters/parser/deepseek-code.mts";
@@ -20,7 +21,7 @@ test("DeepSeek source-owned programs replace their exact fence in place, keeping
     record: { message(i, f) { facts[i] = f; }, current() {}, block() {}, conversationModel() {} } });
   const record = assembleConversationRecord({ parsed: { draft, adapter: deepSeekLightAdapter.manifest, sourceFingerprint: { bytes: 1, sha256: "a".repeat(64) }, systemLogErrors: [] },
     facts: { messages: facts }, parserVersion: "1.1.39", timestamp: "2026-10-21T00:00:00.000Z" });
-  assert.equal(record["schema"], "cloudig/conversation/1.0.2");
+  assert.equal(record["schema"], CONVERSATION_SCHEMA);
   const content = ((record["messages"] as JsonObject)["items"] as JsonObject[])[0]!["content"] as JsonObject[];
   assert.deepEqual(content.map(b => b["type"]), ["reasoning", "markdown", "window", "markdown"]);
   assert.equal(((content[0]!["content"] as JsonObject[])[1]!)["type"], "box");

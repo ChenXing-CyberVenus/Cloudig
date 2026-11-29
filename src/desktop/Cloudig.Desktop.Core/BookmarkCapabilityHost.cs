@@ -178,8 +178,8 @@ public sealed class BookmarkCapabilityHost
     public Task<BookmarkShellMutation> InstallAsync(
         string profile,
         IEnumerable<string> platforms,
-        CancellationToken cancellationToken = default, string? storeCapability = null) =>
-        MutateAsync(BookmarkOperation.InstallOrRepair, profile, platforms, cancellationToken, storeCapability);
+        CancellationToken cancellationToken = default, string? storeCapability = null, bool allowLiveInstall = false) =>
+        MutateAsync(BookmarkOperation.InstallOrRepair, profile, platforms, cancellationToken, storeCapability, allowLiveInstall);
 
     public Task<BookmarkShellMutation> RemoveAsync(
         string profile,
@@ -191,14 +191,14 @@ public sealed class BookmarkCapabilityHost
         BookmarkOperation operation,
         string profile,
         IEnumerable<string> platforms,
-        CancellationToken cancellationToken, string? storeCapability)
+        CancellationToken cancellationToken, string? storeCapability, bool allowLiveInstall = false)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
             var browser = SafeBrowserState();
             var settings = await LoadSettingsAsync(cancellationToken);
-            if (!settings.AllowLiveInstall) RequireClosedBrowser(browser);
+            if (!settings.AllowLiveInstall && !allowLiveInstall) RequireClosedBrowser(browser);
             if (browser != BookmarkBrowserState.Closed &&
                 (browser != BookmarkBrowserState.Open || operation != BookmarkOperation.InstallOrRepair)) RequireClosedBrowser(browser);
             var normalizedProfile = NormalizeProfile(profile);
@@ -222,6 +222,8 @@ public sealed class BookmarkCapabilityHost
             // or restart can recognize the already-written folder on retry.
             if (browser == BookmarkBrowserState.Open && snapshot.SelectedStore.Kind != "local")
                 throw new BookmarkCapabilityException("CLOUDIG_CHROME_OPEN","Close Chrome to change account bookmarks.");
+            if (allowLiveInstall && (storeCapability is null || snapshot.SelectedStore.Kind != "local"))
+                throw new BookmarkCapabilityException("CLOUDIG_BOOKMARK_STORE_STALE", "Select the local bookmark store again.");
             var prepared = snapshot.Settings with
             {
                 StorePath = snapshot.SelectedStore.Path,
@@ -253,6 +255,7 @@ public sealed class BookmarkCapabilityHost
             }
             var saved = prepared with
             {
+                AllowLiveInstall = prepared.AllowLiveInstall || allowLiveInstall,
                 ManagedFolderGuid = managedFolderGuid,
                 PlacementPending = false
             };

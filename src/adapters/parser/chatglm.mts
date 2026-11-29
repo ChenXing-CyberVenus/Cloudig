@@ -475,6 +475,7 @@ async function parseChatGlm(context: AdapterParseContext, profile: Profile, payl
     fragments.set(fragment.messageId, list);
   }
   const input = orderedMessages(context.payload, limitations);
+  const pairTimes = object(context.payload["pair_times"]);
   const models: string[] = [];
   const messageTimes: string[] = [];
   const messages = await mapSequential(input, async (message, index) => {
@@ -503,7 +504,11 @@ async function parseChatGlm(context: AdapterParseContext, profile: Profile, payl
     ];
     const model = sourceText(message["model"]);
     if (model && !models.includes(model)) models.push(model);
-    const time = timestamp(message["timestamp"]);
+    const pair = object(pairTimes?.[String(message["pair_id"])]), raw = message["timestamp"];
+    // Some exports copy the pair's clock into both generated rows. A source
+    // time with no offset also cannot supply a UTC instant on another device.
+    const shared = pair && (raw === pair["create_time"] || raw === pair["update_time"]);
+    const time = shared || (typeof raw === "string" && !/(?:Z|[+-]\d\d:?\d\d)$/iu.test(raw)) ? undefined : timestamp(raw);
     if (time) messageTimes.push(time);
     const role = message["role"] === "user" ? "user" : message["role"] === "assistant" ? "assistant" : message["role"] === "system" ? "system" : "other";
     const recordParent = index > 0 ? sourceText(input[index - 1]!["id"]) : undefined;
@@ -555,11 +560,11 @@ async function parseChatGlm(context: AdapterParseContext, profile: Profile, payl
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
   return {
     id,
-    version: "3.0.6",
+    version: "3.0.7",
     family: "chatglm",
     routes: [{ format: "exporter-html", platform: "chatglm", payload, profile }],
     target: "cloudig/conversation/1.0.0",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
   };
 }
 

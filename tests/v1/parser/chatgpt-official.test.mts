@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { CONVERSATION_SCHEMA } from '../../../src/core/records/schema-registry.mts';
 import test from 'node:test';
 import { mkdir, mkdtemp, readFile, writeFile, rm, realpath, lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -35,7 +36,7 @@ test('DIL is a source-preserving static Box at its original marker, not a citati
   message['metadata'] = { content_references: [card] }; message['content'] = { content_type: 'text', parts: ['Before\n\ngenuix\n\nAfter'] };
   const result = assemble(record), blocks = ((result['messages'] as JsonObject)['items'] as JsonObject[]).at(-1)!['content'] as JsonObject[];
   assert.deepEqual(blocks.map(b => b['type']), ['markdown', 'box', 'markdown']);
-  assert.equal(result['schema'], 'cloudig/conversation/1.0.2');
+  assert.equal(result['schema'], CONVERSATION_SCHEMA);
   assert.equal(blocks[1]!['source'], 'chatgpt.com_dil'); assert.deepEqual(blocks[1]!['data'], card);
   assert.equal(result['references'], undefined); assert.equal(result['limitations'], undefined);
   assert.match(String(blocks[0]!['text']), /Before/u); assert.match(String(blocks[2]!['text']), /After/u);

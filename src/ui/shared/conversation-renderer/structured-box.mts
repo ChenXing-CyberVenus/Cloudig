@@ -210,6 +210,65 @@ export function renderStructuredBox(ctx: BoxContext, block: JsonObject): HTMLEle
   const data = obj(block["data"]), input = obj(data["input"]), imageItems = list(data["images"]), images = imageItems.map(i => str(i["path"]));
   let root: HTMLElement;
   switch (block["source"]) {
+    case "claude.ai_schedule": {
+      const event = str(data["event"]), current = obj(data["current"]), receipt = obj(data["receipt"]);
+      const kinds: Record<string, string> = {scheduled:tr(ctx,"创建提醒","Reminder created"), operation:tr(ctx,"任务操作","Task operation"), fired:tr(ctx,"收到提醒","Reminder delivered")};
+      const states: Record<string,string> = {"已完成":"Completed","已启用":"Enabled","已暂停":"Paused","已触发":"Triggered","操作已停止":"Operation stopped","未见执行回执":"No execution receipt","已安排":"Scheduled","已返回回执":"Receipt received","操作失败":"Operation failed","操作已完成":"Operation completed"};
+      const eventLabel = kinds[event] ?? tr(ctx,"定时任务","Scheduled task");
+      const body = el(ctx, "div", "cloudig-fold-body");
+      const subtitle = str(data["subtitle"]);
+      const scheduled = str(receipt["display_when"]);
+      for (const [index, line] of strings(data["lines"]).entries()) {
+        if (!line) continue;
+        // The saved summary already gives the exact time for these two exporter-generated rows.
+        if (index === 0 && event === "scheduled" && scheduled && line === "预定触发：" + scheduled &&
+            (subtitle === scheduled || subtitle.startsWith(scheduled + " · "))) continue;
+        if (index === 0 && event === "fired" && subtitle && line === "实际触发：" + subtitle) continue;
+        body.append(p(ctx, line));
+      }
+      const meta = el(ctx, "dl", "cloudig-reminder-meta");
+      const zone = str(receipt["time_zone"]), observed = str(current["observed_at"]);
+      if (zone) meta.append(el(ctx, "dt", "", tr(ctx,"时区","Time zone")), el(ctx, "dd", "", zone));
+      if (observed) {
+        const time = el(ctx, "time", "", observed.replace(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)(?:\.\d+)?Z$/, "$1 $2 UTC"));
+        time.dateTime = observed; time.title = observed;
+        const value = el(ctx, "dd"); value.append(time);
+        meta.append(el(ctx, "dt", "", tr(ctx,"状态采集于","State observed at")), value);
+      }
+      if (meta.childElementCount) body.append(meta);
+      const expandable = body.childElementCount > 0;
+      root = el(ctx, expandable ? "details" : "section", "cloudig-schedule-task cloudig-claude-reminder");
+      const summary = el(ctx, expandable ? "summary" : "header", "cloudig-reminder-header");
+      const identity = el(ctx, "span", "cloudig-reminder-type", eventLabel);
+      const state = str(data["status"]);
+      if (state) {
+        const stateLabel = ctx.language === "en" ? states[state] ?? state : state;
+        identity.append(el(ctx, "span", "cloudig-reminder-state", (observed ? tr(ctx,"采集时：","At capture: ") : "") + stateLabel));
+      }
+      const title = el(ctx, "span", "cloudig-reminder-heading");
+      title.append(identity);
+      if (str(block["title"])) title.append(el(ctx, "strong", "", str(block["title"])));
+      if (subtitle) title.append(el(ctx, "span", "cloudig-reminder-when", subtitle));
+      summary.append(title);
+      root.append(summary);
+      if (expandable) root.append(body);
+      break;
+    }
+    case "chatgpt.com_space_files": {
+      root = el(ctx, "div", "cloudig-space-files");
+      const files = list(block["files"]), versions = list(data["versions"]);
+      for (const [index, version] of versions.entries()) {
+        const file = files.find(f => f["path"] === version["path"]);
+        if (!file || !ctx.file) continue;
+        const card = ctx.file(str(file["resource"]), str(version["name"]));
+        const source = tr(ctx, "Space 版 · 采集时", "Space version at capture");
+        const label = el(ctx, "small", "cloudig-file-meta", versions.length > 1 ? source + " · " + (index+1) + "/" + versions.length : source);
+        label.title = [str(version["page_id"]), str(version["file_id"])].filter(Boolean).join(" / ");
+        (card.querySelector(".cloudig-file-info") ?? card).append(label);
+        root.append(card);
+      }
+      break;
+    }
     case "chatgpt.com_site": {
       root = el(ctx, "section", "cloudig-box cloudig-site-card");
       const title = str(block["title"]);

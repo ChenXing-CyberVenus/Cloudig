@@ -183,7 +183,7 @@ export function selectRecordParseRange(rows: readonly RecordParseStatus[], selec
     && (settings.include_unparsed && row.status === "ready" || settings.include_selected && selected.has(JSON.stringify(unitKey(row.unit))) || settings.include_outdated && row.outdated)).map(row => row.unit);
 }
 
-export async function dismissMissingRecordSources(root: string, sources: readonly RecordSource[]): Promise<number> {
+export async function dismissMissingRecordSources(root: string, sources: readonly Pick<RecordSource, "missing" | "path" | "stamp" | "sha256">[]): Promise<number> {
   if (sources.some(source => !source.missing)) throw new TypeError("Only missing source entries can be dismissed");
   if (!sources.length) return 0;
   return withRecordSnapshot(root, async () => {

@@ -66,6 +66,8 @@ export const publicRegressionTests = freeze([
   "tests/2026-07-27_Gemini全量书签资源合同-GPT-5.6-Sol.mjs",
   "tests/2026-08-14_Gemini公开思考来源与内嵌全量图片回归-GPT-5.6-Sol.mjs",
   "tests/2026-07-27_Grok网页Full与全分支书签专项回归-GPT-5.6-Sol.mjs",
+  "tests/2026-11-27_四站冷页首下身份与就绪回归-承光织云.mjs",
+  "tests/2026-11-27_Kimi气泡边界与豆包画布预览回归-承光织云.mjs",
   "tests/2026-07-27_豆包全量书签资源合同-GPT-5.6-Sol.mjs",
   "tests/2026-07-27_ChatGLM全量书签资源合同-GPT-5.6-Sol.mjs",
   "tests/2026-07-27_Kimi网页Full与全分支书签专项回归-GPT-5.6-Sol.mjs",

@@ -114,8 +114,13 @@ export class DoubaoRichContent {
       const path = `dependencies/${files.length}.js`;
       files.push({ path, resource: this.pool.add({ name: path, text: dependency["source"], mime: text(dependency["mime_type"])?.split(";")[0] ?? "text/javascript", source_url: value }) });
     }
-    const preview = elements(node).find(n => n.tagName === "img" && attr(n, "src")?.startsWith("data:image/"));
+    const children = elements(node);
+    const frame = children.find(n => n.tagName === "iframe" && (attr(n, "class") ?? "").split(/\s+/u).includes("osis-doubao-preview"));
+    const snapshot = frame && attr(frame, "srcdoc");
+    if (snapshot) files.push({ path: "preview.html", resource: this.pool.text("preview.html", snapshot, "text/html") });
+    const preview = children.find(n => n.tagName === "img" && attr(n, "src")?.startsWith("data:image/"));
     return { type: workContainer({role:"component",source,previewHeight:raw["preview_height"]}), source: "www.doubao.com_renderer", format: "html", ...(text(raw["title"]) ? { title: raw["title"]! } : {}), files, entry: "index.html",
+      ...(snapshot ? { data: { snapshot: "preview.html", height: raw["preview_height"] ?? null, display_mode: raw["display_mode"] ?? null } } : {}),
       ...(preview ? { preview: this.pool.add({ name: "preview.webp", data_url: attr(preview, "src")! }) } : {}) };
   }
   #cloud(raw: JsonObject, owner: string): JsonObject | undefined {

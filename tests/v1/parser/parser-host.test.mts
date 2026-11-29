@@ -9,6 +9,7 @@ import test from "node:test";
 
 import { prepareParseBatch, runNewParseBatch, runPreparedParseBatch } from "../../../src/app/parser/batch.mts";
 import { parseExporterHtmlToDraft } from "../../../src/app/parser/host.mts";
+import { extractHtmlRecord } from "../../../src/app/parser/record-source.mts";
 import { adapterBundleSha256, adapterBundleSnapshot, PARSER_VERSION, findSourceAdapter } from "../../../src/app/parser/registry.mts";
 import { extractStaticReadingEvidence } from "../../../src/adapters/parser/reading-evidence.mts";
 import { embeddedBase64DataUrl } from "../../../src/adapters/parser/embedded-data.mts";
@@ -367,6 +368,25 @@ test("ChatGPT Full reuses semantic grouping but embeds captured attachment bytes
   }
 });
 
+test("source conversation dates and Dot message creation remain independent of later per-message updates", async () => {
+  const scope = await disposable();
+  try {
+    const html = await readFile(fixture, "utf8"), payload = jsonScript(html, "chatgpt-export-data");
+    payload["conversation_times"] = {create_time:1700000000, update_time:1700000100};
+    payload["items"] = [
+      {kind:"user", message_id:"u", dots_times:{created_at:"2023-11-14T22:13:21.123456Z", updated_at:"2024-11-14T22:13:21Z"},parts:[{type:"md",text:"first"}]},
+      {kind:"assistant", message_id:"a", updated_at:1800000000, parts:[{type:"md",text:"second"}]}
+    ];
+    const filePath = path.join(scope.base,"times.html");
+    await writeFile(filePath,replaceJsonScript(html,"chatgpt-export-data",payload));
+    const {parsed} = await extractHtmlRecord({filePath,temporaryRoot:scope.base});
+    const source = parsed.draft["source"] as JsonObject;
+    assert.equal(source["conversation_created_at"], "2023-11-14T22:13:20.000Z");
+    assert.equal(source["conversation_updated_at"], "2023-11-14T22:15:00.000Z");
+    assert.deepEqual((parsed.draft["messages"] as JsonObject[]).map(m=>m["timestamp"]), ["2023-11-14T22:13:21.123Z",undefined]);
+  } finally { await scope.cleanup(); }
+});
+
 test("ChatGPT captured rich bodies preserve literal user text, headings, writing documents and inline MathML", async () => {
   const scope = await disposable();
   try {
@@ -658,7 +678,7 @@ test("Grok Light preserves public thought, user newlines, owned images, Mermaid,
   const first = await parseExporterHtmlToDraft({ filePath: filePath(grokFixture) });
   const second = await parseExporterHtmlToDraft({ filePath: filePath(grokFixture) });
   assert.equal(first.adapter.id, "grok-light-dom-v2");
-  assert.equal(first.adapter.version, "3.0.8");
+  assert.equal(first.adapter.version, "3.0.9");
   assert.deepEqual(first.draft, second.draft);
   const conversation = fullConversation(first.draft, { id: first.adapter.id, version: first.adapter.version });
   assert.deepEqual(conversation["models"], ["grok-fixture"]);
@@ -1149,6 +1169,23 @@ test("ChatGLM Mermaid source accepts explicit source panels and data-language wi
       assert.equal(diagram?.["source"], "graph TD\n  A-->B");
       assert.ok(diagram?.["rendered"]);
     }
+  } finally { await scope.cleanup(); }
+});
+
+test("ChatGLM does not duplicate pair times onto both messages or assign the computer's zone", async () => {
+  const scope = await disposable();
+  try {
+    const html = await readFile(chatGlmFixture, "utf8"), payload = jsonScript(html, "chatglm-export-data");
+    const messages = payload["messages"] as JsonObject[], explicit = "2026-11-27T03:00:00+08:00";
+    const date = "2026-11-27 03:02:00";
+    payload["pair_times"] = {pair:{create_time:explicit, update_time:date}};
+    Object.assign(messages[0]!, {pair_id:"pair", timestamp:explicit});
+    Object.assign(messages[1]!, {pair_id:"pair", timestamp:date});
+    const filePath = path.join(scope.base,"pair.html");
+    await writeFile(filePath,replaceJsonScript(html,"chatglm-export-data",payload));
+    const {parsed} = await extractHtmlRecord({filePath,temporaryRoot:scope.base});
+    assert.deepEqual((parsed.draft["messages"] as JsonObject[]).map(m=>m["timestamp"]), [undefined,undefined]);
+    assert.equal(parsed.draft["message_time"], undefined);
   } finally { await scope.cleanup(); }
 });
 

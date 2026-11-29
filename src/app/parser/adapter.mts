@@ -43,6 +43,7 @@ export type RecordExtractionObserver = Readonly<{
 export type ExporterExtensions = Readonly<{
   chatgptIntelligentUi?: JsonObject;
   chatgptSites?: JsonObject;
+  chatgptSpaceFiles?: JsonObject;
   geminiRichContent?: JsonObject;
   doubaoRichContent?: JsonObject;
   mistralWork?: JsonObject;

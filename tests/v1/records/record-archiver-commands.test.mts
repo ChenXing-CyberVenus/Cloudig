@@ -18,11 +18,63 @@ import { extractClaudeRecord } from "../../../src/app/parser/record-source.mts";
 import { assembleConversationRecord } from "../../../src/app/parser/conversation-record.mts";
 import { savePreparedRecord } from "../../../src/adapters/library-data/record-parser-commit.mts";
 import { PARSER_VERSION } from "../../../src/app/parser/registry.mts";
+import { sourceRecycleFiles } from "../../../src/adapters/library-data/source-recycle.mts";
+import type { RecordSource } from "../../../src/adapters/library-data/record-parse-status.mts";
+import { fixtureZip } from "../parser/zip-fixture.mts";
 import { assertIpcValue, type EngineCommandHandler } from "../../../src/engine/protocol.mts";
 import type { JsonObject } from "../../../src/core/contracts/types.mts";
 
 const base = path.resolve("tests/private/schema-rebuild"), fixture = path.resolve("tests/fixtures/chatgpt-light-items-v2.html"), timestamp = "2026-09-11T18:00:00Z", obj = (v: unknown) => v as JsonObject, items = (v: JsonObject) => v["items"] as JsonObject[];
 const call = (engine: { handlers(): Readonly<Record<string, EngineCommandHandler>> }, events: JsonObject[] = []) => async (name: string, payload: JsonObject) => { assertIpcValue(payload); const result = await engine.handlers()[name]!(payload, { request: "q_archiver", signal: new AbortController().signal, emit: async e => { assertIpcValue(e); events.push(e); } }); assertIpcValue(result); return obj(result); };
+
+test("source recycling preserves common Codex ancestors and orders all selected leaves before their base",()=>{
+  const physical = (path:string) => ({path:"Inbox/"+path,bytes:10,sha256:"f".repeat(64)});
+  const chain = (leaf:string):RecordSource => ({...physical(leaf),modifiedAt:timestamp,format:"jsonl",platform:"codex",stamp:"root\n"+leaf,
+    agentParts:[physical("root"),physical(leaf)],agentShards:["Inbox/root","Inbox/"+leaf]});
+  const a=chain("a"), b=chain("b");
+  const one=sourceRecycleFiles([a],[a,b]); assert.equal(one.retained,1); assert.deepEqual(one.files.map(f=>f.path),["Inbox/a"]);
+  const both=sourceRecycleFiles([a,b],[a,b]); assert.equal(both.retained,0); assert.deepEqual(both.files.map(f=>f.path),["Inbox/a","Inbox/b","Inbox/root"]);
+});
+
+test("an official ZIP recycle preview counts individual conversations, including after a partial parse",async()=>temporary(async(root,_runtime,engine)=>{
+  const req=call(engine);
+  const entries=["one","two"].map(id=>({name:"chat-"+id+".json",data:JSON.stringify([{id:"u",chatId:id,version:0,role:"user",content:"Question",createdAt:timestamp}])}));
+  await writeFile(path.join(root,"Inbox/official.zip"),fixtureZip(entries));
+  const src=items(await req("archiver.sources.query",{offset:0,limit:10}))[0]!["capability"]!;
+  async function remaining() {
+    const {selection}=await req("archiver.sources.select",{sources:[src]});
+    const p=await req("archiver.sources.recycle.preview",{selection:selection!});
+    await req("archiver.sources.recycle.finish",{plan:p["plan"]!});
+    return items(p)[0]!["remaining"];
+  }
+  assert.equal(await remaining(),2);
+  const {container}=await req("archiver.claude.index",{source:src});
+  const rows=items(await req("archiver.claude.records.query",{container:container!,offset:0,limit:10}));
+  for(const [i,row] of rows.entries()){
+    const p=await req("archiver.claude.extract.preview",{container:container!,selectors:[row["selector"]!]});
+    assert.equal((await req("archiver.claude.extract.commit",{plans:[p["plan"]!]}))["completed"],1);
+    assert.equal(await remaining(),1-i);
+  }
+}));
+
+test("recycling forgets only successful Inbox removals and refuses changed files even if the filename is reused",async()=>temporary(async(root,_runtime,engine)=>{
+  const req=call(engine), a=path.join(root,"Inbox/A.txt"), b=path.join(root,"Inbox/B.txt");
+  await writeFile(a,"old"); await writeFile(b,"");
+  const list=await req("archiver.sources.query",{offset:0,limit:10,sort:"title"});
+  const {selection}=await req("archiver.sources.select",{sources:items(list).map(r=>r["capability"]!)});
+  const preview=await req("archiver.sources.recycle.preview",{selection:selection!});
+  const rows=items(preview), indexA=rows.findIndex(r=>r["filename"]==="A.txt"),indexB=rows.findIndex(r=>r["filename"]==="B.txt");
+  assert.equal(rows.length,2); assert.equal(preview["bytes"],3);
+  await writeFile(a,"new");
+  await assert.rejects(req("archiver.sources.recycle.take",{plan:preview["plan"]!,index:indexA}));
+  await assert.rejects(req("archiver.sources.recycle.take",{plan:preview["plan"]!,index:indexB,path:"Conversations/anything.json"}));
+  const target=await req("archiver.sources.recycle.take",{plan:preview["plan"]!,index:indexB}); assert.equal(target["path"],"Inbox/B.txt"); assert.equal(target["bytes"],0);
+  await rename(b,path.join(root,"Exports","recycled-test-copy"));
+  await req("archiver.sources.recycle.release",{plan:preview["plan"]!,index:indexB,recycled:true});
+  assert.equal((await req("archiver.sources.recycle.finish",{plan:preview["plan"]!}))["dismissed"],1);
+  assert.equal(await readFile(a,"utf8"),"new");
+  assert.deepEqual(items(await req("archiver.sources.query",{offset:0,limit:10})).map(r=>r["source_file"]),["A.txt"]);
+}));
 
 test("source snapshot pages and chunked selection cover more than a single IPC selection, but stale sources cannot be planned", async () => temporary(async (root, _runtime, engine) => {
   const html = await readFile(fixture);

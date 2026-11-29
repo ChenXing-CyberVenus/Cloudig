@@ -10,16 +10,76 @@ export class ChatGptWork {
   private readonly threads = new Map<string, JsonObject>();
   private readonly sites = new Map<string, JsonObject>();
   private readonly deliveries = new Map<string, JsonObject[]>();
+  private readonly pages = new Map<string, JsonObject[]>();
+  private readonly pageLinks = new Map<string, JsonObject[]>();
+  private readonly fileParts = new Map<string, JsonObject>();
 
   private readonly record: RecordExtractionObserver | undefined;
-  constructor(payload: JsonObject, sites?: JsonObject, record?: RecordExtractionObserver) {
+  constructor(payload: JsonObject, sites?: JsonObject, record?: RecordExtractionObserver, space?: JsonObject) {
     this.record = record;
+    for (const page of rows(space?.["pages"])) this.pages.set(text(page["page_id"]), rows(page["files"]));
+    for (const link of rows(space?.["messages"])) {
+      const owner = text(link["message_id"]);
+      if (owner) this.pageLinks.set(owner, [...this.pageLinks.get(owner) ?? [], link]);
+    }
+    if (this.pages.size) {
+      for (const item of rows(payload["items"])) for (const part of rows(item["parts"])) {
+        if (part["type"] === "attachment" && text(part["src"]).startsWith("data:") && text(part["id"])) this.fileParts.set(text(part["id"]), part);
+      }
+    }
     for (const card of rows(payload["subagent_cards"])) this.threads.set(text(card["thread_id"]), card);
     for (const project of rows(sites?.["projects"])) this.sites.set(text(project["project_id"]), project);
     for (const link of rows(sites?.["messages"])) {
       const id = text(link["message_id"]);
       if (id) this.deliveries.set(id, [...this.deliveries.get(id) ?? [], link]);
     }
+  }
+
+  publicSteps(item: JsonObject, reference: (source: JsonObject) => string | undefined): JsonObject | undefined {
+    const group = item["activity_group"];
+    if (!isJsonObject(group)) return;
+    const content: JsonObject[] = [];
+    for (const step of rows(group["items"])) {
+      const title = text(step["label"]) || text(step["toolName"]) || text(step["type"]);
+      const queries = Array.isArray(step["queries"]) ? step["queries"].map(q => isJsonObject(q) ? text(q["query"] ?? q["text"]) : text(q)).filter(Boolean) : [];
+      const detail = [text(step["toolName"]), ...queries].filter(v => v && v !== title).join("\n");
+      const refs = [...new Set(rows(step["resources"]).flatMap(row => reference(row) ?? []))];
+      if (title) content.push({ type: "text", text: [title, detail].filter(Boolean).join("\n") });
+      else if (detail) content.push({ type: "text", text: detail });
+      if (refs.length) content.push({ type: "citations", sources: refs });
+    }
+    if (content.length) return { type: "status", title: text(group["title"]) || text(item["title"]) || "Work", content };
+  }
+
+  // Only an existing attachment can offer a Space version. A text-only page
+  // reference is not evidence that these files belonged to that earlier reply.
+  fileBlock(owner: string, part: JsonObject, originalResource: string, embedded: (p: JsonObject) => string | undefined): JsonObject | undefined {
+    const name = text(part["name"]), original = text(part["id"] ?? part["resource_id"]);
+    if (!name) return;
+    const files: JsonObject[] = [], versions: JsonObject[] = [], seen = new Set<string>();
+    for (const link of this.pageLinks.get(owner) ?? []) {
+      const page = text(link["page_id"]), originals = link["originals"];
+      for (const file of this.pages.get(page) ?? []) {
+        const id = text(file["file_id"]), ref = text(file["resource_id"]);
+        if (!id || file["name"] !== name || file["error"]) continue;
+        const mapped = isJsonObject(originals) ? text(originals[id]) : "";
+        if (mapped && mapped !== original) continue;
+        const direct = text(file["src"]), referred = this.fileParts.get(ref);
+        const candidate = direct.startsWith("data:") ? {type:"attachment", name, src:direct, embedded_size:file["size_bytes"] ?? null}
+          : referred ?? (ref ? {type:"attachment", name, resource_id:ref} : undefined);
+        if (!candidate) continue;
+        const resource = embedded(candidate);
+        if (!resource) continue;
+        if (mapped && mapped === original) return {type:"attachment", resource};
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const path = "version-" + (files.length + 1);
+        files.push({path, resource});
+        versions.push({path, name, page_id:page, file_id:id});
+      }
+    }
+    if (files.length) return {type:"box", source:"chatgpt.com_space_files", format:"structured", title:name,
+      files:[{path:"original",resource:originalResource}, ...files], data:{versions}};
   }
 
   activity(item: JsonObject, addPart?: (part: JsonObject) => string | undefined): JsonObject {

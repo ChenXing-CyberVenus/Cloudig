@@ -300,7 +300,7 @@ public partial class MainWindow : Window
                 await CaptureArchiverSplitterAsync(audit);
             if (audit.Query.Contains("interaction=workflow-normal", StringComparison.Ordinal))
                 await VerifyArchiverWorkflowPaintAsync(audit);
-            if (audit.Query.Contains("interaction=missing-records", StringComparison.Ordinal))
+            if (audit.Query.Contains("interaction=missing-records", StringComparison.Ordinal) || audit.Query.Contains("source-recycle=1", StringComparison.Ordinal))
                 await VerifyMissingSourceRecordsAsync(audit);
             if (audit.Query.Contains("interaction=source-capture-time", StringComparison.Ordinal))
                 await VerifySourceCaptureTimeAsync(audit);
@@ -628,7 +628,7 @@ public partial class MainWindow : Window
                 await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new {type,x,y,button="left",buttons=type=="mousePressed"?1:0,clickCount=1}));
             await Task.Delay(220);
         }
-        await Check("(()=>{const n=[...document.querySelectorAll('.archiver-import-actions>button')],r=n.map(n=>n.getBoundingClientRect());return n.length===3&&r.every(q=>q.width>20&&q.left>=0&&q.right<=innerWidth)&&r.slice(1).every((q,i)=>q.left-r[i].right>=0&&q.left-r[i].right<=10&&Math.abs(q.top+q.height/2-r[i].top-r[i].height/2)<1)&&n.slice(0,2).every(n=>{const t=document.createRange();t.selectNodeContents(n);const r=n.getBoundingClientRect(),q=t.getBoundingClientRect();return q.left>=r.left+4&&q.right<=r.right-4&&q.top>=r.top&&q.bottom<=r.bottom;});})()");
+        await Check("(()=>{const n=[...document.querySelectorAll('.archiver-import-actions>button,.archiver-parse-actions>button')],r=n.map(n=>n.getBoundingClientRect());return n.length===5&&r.every(q=>q.width>20&&q.left>=0&&q.right<=innerWidth)&&[1,3,4].every(i=>r[i].left-r[i-1].right>=0&&r[i].left-r[i-1].right<=10&&Math.abs(r[i].top+r[i].height/2-r[i-1].top-r[i-1].height/2)<1)&&n.slice(0,2).every(n=>{const t=document.createRange();t.selectNodeContents(n);const r=n.getBoundingClientRect(),q=t.getBoundingClientRect();return q.left>=r.left+4&&q.right<=r.right-4&&q.top>=r.top&&q.bottom<=r.bottom;});})()");
         await Click("[data-archiver-parse-settings]");
         await Check("!document.querySelector('[data-archiver-parse-settings-popover]').hidden");
         await Click("[data-parse-settings-cancel]");
@@ -1078,6 +1078,60 @@ public partial class MainWindow : Window
                     type, x=point.RootElement.GetProperty("x").GetDouble(), y=point.RootElement.GetProperty("y").GetDouble(), button="left", buttons=type=="mousePressed"?1:0, clickCount=1 }));
         }
         await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-archiver-workflow-close]')?.click()");
+        if (audit.Query.Contains("source-recycle=1", StringComparison.Ordinal))
+        {
+            var single = Path.Combine(inbox, "回收站单选测试.txt");
+            var names = sources.Keys.Select(file => Path.GetFileName(file)).ToHashSet();
+            if (!names.SetEquals(new[]{"回收站单选测试.txt","conversations.json","视觉校验.html"}) ||
+                File.ReadAllText(single) != "Disposable source recycle fixture" || archives.Count != 2)
+                throw new InvalidDataException("Source recycle requires the three disposable fixture sources.");
+            var marks = Directory.GetFiles(Path.Combine(expectedLibrary,"Marks"),"*.json").ToDictionary(f=>f,File.ReadAllBytes);
+            if(marks.Count != 2) throw new InvalidDataException("Expected two edited Conversations");
+            async Task Capture(string suffix) {
+                await using var output = File.Create(Path.ChangeExtension(audit.OutputFile,suffix+".png"));
+                await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,output);
+            }
+            await WaitAsync("document.querySelectorAll('.archiver-source-row').length===3 && document.querySelector('[data-source-delete]').disabled");
+            const string singleRow = ".archiver-source-file[title='回收站单选测试.txt']";
+            const string deleteActive = "document.querySelector('[data-source-delete]:enabled') && getComputedStyle(document.querySelector('[data-source-delete]')).opacity==='1'";
+            const string deleteMuted = "document.querySelector('[data-source-delete]:disabled') && Number(getComputedStyle(document.querySelector('[data-source-delete]')).opacity)<0.5";
+            await WaitAsync(deleteMuted);
+            await ClickAsync(singleRow);
+            await WaitAsync(deleteActive);
+            await ClickAsync(singleRow);
+            await WaitAsync(deleteMuted);
+            await Capture("source-unselected");
+            await ClickAsync(singleRow);
+            await WaitAsync(deleteActive);
+            await ClickAsync("[data-source-delete]");
+            await WaitAsync("!!document.querySelector('.cloudig-dialog-danger footer button')");
+            await ClickAsync(".cloudig-dialog-danger footer .cloudig-button-outline");
+            if (!File.Exists(single)) throw new InvalidDataException("Cancel removed a file.");
+            await WaitAsync("!document.querySelector('[data-source-delete]').disabled");
+            await ClickAsync("[data-source-delete]");
+            await WaitAsync("!!document.querySelector('.cloudig-dialog-danger footer button')");
+            await ClickAsync(".cloudig-dialog-danger footer .cloudig-button-filled");
+            await WaitAsync("document.querySelectorAll('.archiver-source-row').length===2");
+            if (File.Exists(single) || sources.Keys.Where(f=>f!=single).Any(f=>!File.Exists(f))) throw new InvalidDataException("Single source recycle scope changed.");
+            await ClickAsync("[data-source-select-all]");
+            await WaitAsync("document.querySelectorAll('.archiver-source-row[data-selected=true]').length===2");
+            await WaitAsync("""
+                (()=>{const sel=['[data-source-delete]','[data-archiver-parse-settings]','[data-archiver-parse-all]'];
+                const [a,b,c]=sel.map(s=>document.querySelector(s).getBoundingClientRect());
+                return a.right<=b.left && b.right<=c.left && Math.abs(a.top+a.height/2-c.top-c.height/2)<2 &&
+                  sel.every(s=>{const n=document.querySelector(s),r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))});})()
+                """);
+            await Capture("source-toolbar");
+            await ClickAsync("[data-source-delete]");
+            await WaitAsync("!!document.querySelector('.cloudig-dialog-danger') && /还有 1 篇会话未解析|Unparsed conversations: 1/.test(document.querySelector('.cloudig-dialog-danger').innerText)");
+            await Capture("source-confirm");
+            await ClickAsync(".cloudig-dialog-danger footer .cloudig-button-filled");
+            await WaitAsync("document.querySelectorAll('.archiver-source-row').length===0 && !document.querySelector('[data-delete-progress]')");
+            if(Directory.GetFiles(inbox).Length != 0 || archives.Concat(marks).Any(kv=>!File.ReadAllBytes(kv.Key).SequenceEqual(kv.Value)))
+                throw new InvalidDataException("Source recycle changed a Conversation or Mark.");
+            TraceVisualAudit("source-recycle-passed","single=1;batch=2;unparsed=1;cancel=passed;archives=2;marks=2;native-recycle=true");
+            return;
+        }
         await WaitAsync("document.querySelectorAll('.archiver-source-dismiss').length===3");
         await ClickAsync(".archiver-source-dismiss");
         await WaitAsync("document.querySelectorAll('[data-missing-record-choice]').length===2");
@@ -1921,11 +1975,14 @@ public partial class MainWindow : Window
                 await WaitFor("[...document.querySelectorAll('.bookmark-retry-dialog footer button')].every(b=>{const r=document.createRange();r.selectNodeContents(b);return r.getClientRects().length===1 && r.getBoundingClientRect().width+16<=b.clientWidth;})");
                 await using(var screenshot=File.Create(Path.ChangeExtension(audit.OutputFile,".wait-chrome.png")))
                     await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,screenshot);
+                await Click(waiting+" .bookmark-live-choice > span");
                 await Click(waiting+" footer button:first-child");
                 await WaitFor("!document.querySelector('dialog[open]') && !document.querySelector('.archiver-page').dataset.bookmarkBusy");
+                if ((await _deviceSettings.LoadAsync()).AllowLiveInstall) throw new InvalidOperationException("Cancellation saved a draft installation method");
                 await Click(selector);
                 await WaitFor($"!!document.querySelector('{waiting}')");
             }
+            else await Click(waiting+" .bookmark-live-choice > span");
             _bookmarkAuditState=BookmarkBrowserState.Closed;
             await Click(waiting+" footer button:last-child");
             JsonElement outcome = default;
@@ -1962,7 +2019,8 @@ public partial class MainWindow : Window
                 || choices.RootElement.GetProperty("scroll").GetBoolean())
                 throw new InvalidOperationException($"Bookmark target chooser lost later folders: {targets}");
         TraceVisualAudit("bookmark-complete-target-list-passed", targets);
-        await WaitFor("document.querySelector('.archiver-bookmark-method input[value=closed]').checked");
+        await WaitFor("document.querySelector('.archiver-bookmark-method input[value=auto]').checked");
+        if (!(await _deviceSettings.LoadAsync()).AllowLiveInstall) throw new InvalidOperationException("The confirmed installation method was not saved");
         await using (var preview = File.Create(Path.ChangeExtension(audit.OutputFile, ".bookmark-targets.png")))
             await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, preview);
         foreach (var type in new[] { "keyDown", "keyUp" })
@@ -2272,7 +2330,12 @@ public partial class MainWindow : Window
                 archiver_archive_header: "[data-page='archiver'] .archiver-archive-columns",
                 archiver_library_address: "[data-page='archiver'] .archiver-library-address",
                 archiver_topbar_actions: "[data-page='archiver'] .archiver-topbar-actions",
+                archiver_new_directory: "[data-archive-directory-new]",
+                archiver_manage_directories: "[data-archive-directory-manage]",
                 archiver_selected_actions: "[data-page='archiver'] [data-archive-selected-actions]",
+                archiver_export_action: "[data-archive-action='export']",
+                archiver_move_action: "[data-archive-action='move']",
+                archiver_archive_action: "[data-archive-action='archive'], [data-archive-action='restore'], [data-archive-action='archive-choice']",
                 archiver_delete_action: "[data-page='archiver'] [data-archive-action='delete']",
                 archiver_workflow: "[data-page='archiver'] .archiver-workflow:not([hidden])",
                 archiver_brand_title_dawn: "[data-page='archiver'] .archiver-brand-title.archiver-theme-dawn",
@@ -2287,6 +2350,7 @@ public partial class MainWindow : Window
                 archiver_doc_card: "[data-page='archiver'] .archiver-doc-card",
                 archiver_import_html: "[data-page='archiver'] [data-archiver-shell-action='import-html']",
                 archiver_import_claude: "[data-page='archiver'] [data-archiver-shell-action='import-claude']",
+                archiver_source_delete: "[data-page='archiver'] [data-source-delete]",
                 archiver_parse_settings_button: "[data-page='archiver'] [data-archiver-parse-settings]",
                 archiver_parse_all: "[data-page='archiver'] .archiver-parse-all",
                 archiver_cock: "[data-page='archiver'] .archiver-cock",
@@ -2315,6 +2379,10 @@ public partial class MainWindow : Window
                   client_width: node.clientWidth, client_height: node.clientHeight,
                   scroll_width: node.scrollWidth, scroll_height: node.scrollHeight
                 };
+                if (node.closest('.archiver-command-line')) {
+                  const style = getComputedStyle(node);
+                  Object.assign(geometry[name], { color: style.color, opacity: style.opacity, font_size: style.fontSize, disabled: node.matches(':disabled') });
+                }
               }
               return JSON.stringify({
                 parser_history_releases: document.querySelectorAll('[data-parser-release]').length,
@@ -3034,6 +3102,7 @@ public partial class MainWindow : Window
                 TraceVisualAudit("example-download-complete", result.GetRawText());
             }
             else if (request.Command == "shell.recycleArchive") result = await RecycleArchiveAsync(request.Payload, cancellation.Token);
+            else if (request.Command == "shell.recycleSource") result = await RecycleSourceAsync(request.Payload, cancellation.Token);
             else if (request.Command == "shell.pickSource") result = await PickSourcesAsync(request, request.Payload, cancellation.Token);
             else if (request.Command == "shell.pickIdentityAvatar") result = await PickIdentityAvatarAsync(request.Payload, cancellation.Token);
             else if (request.Command == "shell.discardIdentityAvatar") result = await DiscardIdentityAvatarAsync(request.Payload, cancellation.Token);
@@ -3086,6 +3155,10 @@ public partial class MainWindow : Window
         catch (InvalidDataException) when (request.Command == "shell.checkUpdates")
         {
             PostError(request, "CLOUDIG_UPDATE_REQUEST_INVALID", "检查更新请求无效");
+        }
+        catch (Exception error) when (request.Command == "shell.recycleSource" && error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            PostError(request, "CLOUDIG_SOURCE_RECYCLE_FAILED", "来源文件已变化、被占用或无法访问，请刷新后重试。 / The source changed, is in use, or cannot be accessed. Refresh and try again.");
         }
         catch (InvalidDataException)
         {
@@ -3265,11 +3338,14 @@ public partial class MainWindow : Window
             else if (request.Command is "shell.bookmarks.install" or "shell.bookmarks.remove")
             {
                 var store = payload.TryGetProperty("store", out _) ? RequiredString(payload, "store") : null;
+                var switchMethod = request.Command == "shell.bookmarks.install" && payload.TryGetProperty("allow_live_install", out _);
                 if (store is null) ExactProperties(payload, "platforms", "profile");
+                else if (switchMethod) ExactProperties(payload, "allow_live_install", "platforms", "profile", "store");
                 else ExactProperties(payload, "platforms", "profile", "store");
                 var platforms = RequiredStringArray(payload, "platforms");
                 var mutation = request.Command.EndsWith("install", StringComparison.Ordinal)
-                    ? await _bookmarks.InstallAsync(RequiredString(payload, "profile"), platforms, cancellation.Token, store)
+                    ? await _bookmarks.InstallAsync(RequiredString(payload, "profile"), platforms, cancellation.Token, store,
+                        switchMethod && RequiredBoolean(payload, "allow_live_install"))
                     : await _bookmarks.RemoveAsync(RequiredString(payload, "profile"), platforms, cancellation.Token, store);
                 result = BookmarkJson(mutation);
             }
@@ -3579,6 +3655,27 @@ public partial class MainWindow : Window
         start.ArgumentList.Add(target);
         Process.Start(start);
         return Json("{\"located\":true}");
+    }
+
+    private async Task<JsonElement> RecycleSourceAsync(JsonElement payload, CancellationToken cancellationToken)
+    {
+        if (_engine is null || _libraryRoot is null) throw new InvalidOperationException("Library is unavailable.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var file = await _engine.SendAsync("archiver.sources.recycle.take", payload, CancellationToken.None);
+        var recycled = false;
+        try
+        {
+            var target = await ArchiveRecycleBoundary.VerifyExactFileAsync(_libraryRoot, file.GetProperty("path").GetString()!,
+                file.GetProperty("bytes").GetInt64(), file.GetProperty("sha256").GetString()!, cancellationToken, inboxSource: true);
+            await Task.Run(() => FileSystem.DeleteFile(target, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin), cancellationToken);
+            if (File.Exists(target)) throw new IOException("Windows did not recycle the selected source file.");
+            recycled = true;
+            return JsonSerializer.SerializeToElement(new { status = "recycled" });
+        }
+        finally
+        {
+            await _engine.SendAsync("archiver.sources.recycle.release", JsonSerializer.SerializeToElement(new { plan = payload.GetProperty("plan").GetString(), index = payload.GetProperty("index").GetInt32(), recycled }), CancellationToken.None);
+        }
     }
 
     private async Task<JsonElement> RecycleArchiveAsync(JsonElement payload, CancellationToken cancellationToken)

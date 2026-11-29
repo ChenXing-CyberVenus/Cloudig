@@ -654,6 +654,16 @@ async function parseGrok(context: AdapterParseContext, profile: Profile, payload
     return item;
   });
   const items = profile === "tree" ? orderedTreeItems(rawItems, limitations) : rawItems;
+  const treeNodes = profile === "tree" ? new Set(items.map(item => item["response_id"])) : undefined;
+  if (treeNodes) {
+    const known = new Set(treeNodes);
+    for (const raw of values(context.payload["page_only_messages"])) {
+      const item = object(raw), id = sourceText(item?.["response_id"]);
+      if (!item || !id || known.has(id)) continue;
+      known.add(id); items.push({...item, parent_response_id:null});
+      limitations.push({code:"grok_page_only_message", detail:id});
+    }
+  }
   const localIds = new Map(items.flatMap((item, index) => {
     const id = sourceText(item["response_id"]);
     return id ? [[id, `m${index + 1}`] as const] : [];
@@ -685,7 +695,7 @@ async function parseGrok(context: AdapterParseContext, profile: Profile, payload
       return resources.addOccurrence(attachment, owner, limitations);
     });
     const panelClass = item["role"] === "user" ? "user-bubble" : "assistant-content";
-    const excluded = [...(item["role"] === "user" ? [] : ["thinking", "answer-sources", "assistant-model"]), ...(isBot ? ["bot-time"] : [])];
+    const excluded = [...(item["role"] === "user" ? [] : ["thinking", "answer-sources", "assistant-model", "grok-response-model"]), ...(isBot ? ["bot-time"] : [])];
     const textPanel = capturedTextPanel(reading.get(owner), panelClass, undefined, excluded);
     const captured: readonly JsonObject[] | undefined = textPanel ? [{ type: "html", html: textPanel }]
       : capturedPanelWithMermaid(reading.get(owner), panelClass, excluded)?.map(part => {
@@ -710,15 +720,17 @@ async function parseGrok(context: AdapterParseContext, profile: Profile, payload
       ...content.flatMap((block) => Array.isArray(block["sources"]) ? block["sources"].filter((value): value is string => typeof value === "string") : [])
     ]);
     if (allSourceIds.length > 0) content.push({ type: "citations", sources: allSourceIds });
-    const model = sourceText(item["model"] ?? response?.["model"]);
+    const mode = !isBot && item["role"] === "assistant" ? sourceText(item["model_mode"]) : undefined;
+    if (mode) content.unshift({type:"status", title:"Grok request mode", text:mode});
+    const model = item["role"] === "assistant" ? sourceText(item["model"] ?? response?.["model"]) : undefined;
     if (model && !models.includes(model)) models.push(model);
     const role = item["role"] === "user" ? "user" : item["role"] === "assistant" ? "assistant" : item["role"] === "system" ? "system" : "other";
     const parentRaw = sourceText(item["parent_response_id"]);
-    const parent = profile === "tree" && parentRaw ? localIds.get(parentRaw) : undefined;
+    const parent = parentRaw && treeNodes?.has(parentRaw) ? localIds.get(parentRaw) : undefined;
     const recordId = rawResponseId ?? owner;
     const previous = index > 0 ? items[index - 1]! : undefined;
     const previousId = sourceText(previous?.["response_id"]) ?? (sourceText(previous?.["source_id"]) ? responseId(sourceText(previous?.["source_id"])!) ?? sourceText(previous?.["source_id"]) : undefined) ?? `grok-message-${index - 1}`;
-    const recordParent = profile === "tree" ? parentRaw : index > 0 ? previousId : undefined;
+    const recordParent = profile === "tree" ? (parent ? parentRaw : undefined) : index > 0 ? previousId : undefined;
     context.record?.message(index, { id: recordId, ...(recordParent ? { parent: recordParent } : {}), role, ...(model ? { model } : {}) });
     const message: JsonObject = {
       ...(profile === "tree" ? { id: `m${index + 1}`, ...(parent ? { parent } : {}) } : {}),
@@ -790,11 +802,11 @@ async function parseGrok(context: AdapterParseContext, profile: Profile, payload
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
   return {
     id,
-    version: "3.0.8",
+    version: "3.0.9",
     family: "grok",
     routes: [{ format: "exporter-html", platform: "grok", payload, profile }],
     target: "cloudig/conversation/1.0.2",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
   };
 }
 

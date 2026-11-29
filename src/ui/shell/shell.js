@@ -8,7 +8,7 @@ import {
 import { labels as readerRendererLabels } from "./pages/reader/reader-conversation.js";
 import { openContentSearch } from "./content-search.js";
 import { chooseMarkdown, MARKDOWN_SELECTION_LIMITS } from "./markdown-options.js";
-import { archiverPreload, mountArchiver, visualArchiverEmptyFixture, visualArchiverFixture } from "./pages/archiver/archiver.js";
+import { archiverPreload, formatBytes, mountArchiver, visualArchiverEmptyFixture, visualArchiverFixture } from "./pages/archiver/archiver.js";
 import { visualClaudeContainerFixture } from "./pages/archiver/claude-container.js";
 import { platformJsonDefinitions } from "./pages/archiver/platform-json-presentation.js";
 import {
@@ -284,6 +284,16 @@ function translated(key, fallback) {
 function archiveActionCopy(operation) {
   const english = state.language === "en";
   const rows = operation.rows ?? (operation.row ? [operation.row] : []);
+  if (operation.action === "delete-source") {
+    const count = rows.length;
+    return {
+      title: english ? `Move ${count} source ${count === 1 ? "file" : "files"} to the Recycle Bin?` : `将 ${count} 个来源文件移入回收站？`,
+      message: english ? "Saved conversations and your edits will be kept. Restore or reimport the source to parse it again." : "已生成的对话和你的编辑会保留。重新解析时，请恢复或重新导入来源文件。",
+      fileLabel: english ? "Source files" : "来源文件",
+      filename: (count === 1 ? rows[0].filename + " · " : "") + formatBytes(operation.bytes),
+      confirm: english ? "Move to Recycle Bin" : "移入回收站"
+    };
+  }
   const filename = rows.length > 1
     ? (english ? `${rows.length} selected archives` : `已选择 ${rows.length} 份档案`)
     : operation.row?.filename ?? operation.row?.title ?? (english ? "Selected archive" : "所选档案");
@@ -327,7 +337,8 @@ function showArchiveConfirmation(operation) {
     const layer = document.createElement("div");
     layer.className = "cloudig-dialog-layer";
     const dialog = document.createElement("section");
-    dialog.className = `cloudig-dialog${operation.action === "delete" ? " cloudig-dialog-danger" : ""}`;
+    dialog.className = `cloudig-dialog${["delete","delete-source"].includes(operation.action) ? " cloudig-dialog-danger" : ""}`;
+    if (operation.action === "delete-source") dialog.dataset.sourceRecycle = "";
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", `cloudig-dialog-title-${ordinal + 1}`);
@@ -338,7 +349,7 @@ function showArchiveConfirmation(operation) {
     message.textContent = copy.message;
     const facts = document.createElement("dl");
     const fileLabel = document.createElement("dt");
-    fileLabel.textContent = translated("reader.archiveFile", state.language === "en" ? "Archive file" : "档案文件");
+    fileLabel.textContent = copy.fileLabel ?? translated("reader.archiveFile", state.language === "en" ? "Archive file" : "档案文件");
     const fileValue = document.createElement("dd");
     fileValue.textContent = copy.filename;
     fileValue.title = copy.filename;
@@ -353,7 +364,7 @@ function showArchiveConfirmation(operation) {
     }
     const rows = operation.rows ?? (operation.row ? [operation.row] : []);
     let exactFiles;
-    if (rows.length > 1 || operation.action === "delete" && rows.some(row => row.mark_file)) {
+    if (rows.length > 1 || operation.action === "delete" && rows.some(row => row.mark_file) || operation.action === "delete-source" && rows.some(row => row.remaining !== undefined && row.remaining !== 0)) {
       exactFiles = document.createElement("ul");
       exactFiles.className = "cloudig-dialog-list";
       exactFiles.dataset.scrollRegion = "";
@@ -362,9 +373,19 @@ function showArchiveConfirmation(operation) {
         const name = document.createElement("strong");
         name.textContent = row.filename ?? row.title;
         item.append(name);
+        if (operation.action === "delete-source" && row.remaining !== undefined && row.remaining !== 0) {
+          const warning = document.createElement("span");
+          warning.textContent = row.remaining === null
+            ? (state.language === "en" ? "Could not count unparsed conversations in this file." : "无法确认此文件中还有多少篇会话未解析。")
+            : (state.language === "en" ? `Unparsed conversations: ${row.remaining}` : `还有 ${row.remaining} 篇会话未解析`);
+          item.append(warning);
+        }
         if (operation.action === "delete" && row.mark_file) { const mark = document.createElement("span"); mark.textContent = `Mark · ${row.mark_file}`; item.append(mark); }
         exactFiles.append(item);
       }
+    }
+    if (operation.retained) {
+      message.append(document.createElement("br"), state.language === "en" ? `Shared files kept for other sessions: ${operation.retained}.` : `另外 ${operation.retained} 个分片仍被其他会话使用，将予以保留。`);
     }
     let agreement;
     if (copy.agreement) {
@@ -1648,16 +1669,18 @@ async function bookmarkCopy(profile, platform) {
   );
 }
 
-function waitForChromeExit(installed, scope, retried) {
+function waitForChromeExit(installed, scope, retried, canSwitch) {
   const english = state.language === "en";
   const dialog = document.createElement("dialog");
   dialog.className = "cloudig-dialog bookmark-retry-dialog";
   dialog.setAttribute("aria-labelledby", "bookmark-retry-title");
   const heading = document.createElement("h2");
   heading.id = "bookmark-retry-title";
-  heading.textContent = retried ? (english ? "Chrome is still running" : "Chrome 仍在运行") : (english ? "Exit Chrome to continue" : "请先退出 Chrome");
+  const exitTitle = retried ? (english ? "Chrome is still running" : "Chrome 仍在运行") : (english ? "Exit Chrome to continue" : "请先退出 Chrome");
+  heading.textContent = exitTitle;
   const message = document.createElement("p");
-  message.textContent = english ? "Fully exit Chrome, including any background processes, then continue." : "请完全退出 Chrome（包括后台进程），再点继续。";
+  const exitMessage = english ? "Fully exit Chrome, including any background processes, then continue." : "请完全退出 Chrome（包括后台进程），再点继续。";
+  message.textContent = exitMessage;
   const selection = document.createElement("p");
   selection.textContent = scope;
   const footer = document.createElement("footer");
@@ -1670,18 +1693,37 @@ function waitForChromeExit(installed, scope, retried) {
   retry.className = "cloudig-button cloudig-button-filled";
   retry.textContent = installed ? (english ? "Continue installation" : "继续安装") : (english ? "Continue removal" : "继续卸载");
   cancel.onclick = () => dialog.close();
-  retry.onclick = () => dialog.close("continue");
+  dialog.append(heading, selection);
+  if (canSwitch) {
+    const choice = document.createElement("label");
+    choice.className = "cloudig-choice cloudig-checkbox bookmark-live-choice";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    const label = document.createElement("span");
+    label.textContent = translated("archiver.bookmarkMethodAuto", english ? "Allow installation while Chrome is running" : "允许在 Chrome 运行时安装");
+    choice.append(input, label);
+    dialog.append(choice);
+    input.onchange = () => {
+      heading.textContent = input.checked ? (english ? "Install with Chrome open" : "在 Chrome 运行时安装") : exitTitle;
+      message.textContent = input.checked
+        ? (english ? "Chrome will install the local bookmarks. Cloudig will remember this choice on this device after installation." : "Chrome 将安装本地书签。安装成功后，采云会在本设备记住这个选择。")
+        : exitMessage;
+    };
+    retry.onclick = () => dialog.close(input.checked ? "live" : "continue");
+  } else {
+    retry.onclick = () => dialog.close("continue");
+  }
   footer.append(cancel, retry);
-  dialog.append(heading, selection, message, footer);
+  dialog.append(message, footer);
   overlayRoot.append(dialog);
   return new Promise(resolve => {
-    dialog.addEventListener("close", () => { dialog.remove(); resolve(dialog.returnValue === "continue"); }, {once:true});
+    dialog.addEventListener("close", () => { dialog.remove(); resolve(dialog.returnValue); }, {once:true});
     dialog.showModal();
     retry.focus();
   });
 }
 
-async function bookmarkMutation(command, profile, platforms, store, scope) {
+async function bookmarkMutation(command, profile, platforms, store, scope, canSwitch = false) {
   const installed = command.endsWith("install");
   const payload = {profile, platforms: [...platforms], ...(store ? {store} : {})};
   let result;
@@ -1692,7 +1734,9 @@ async function bookmarkMutation(command, profile, platforms, store, scope) {
     try { result = await request(command, payload); break; }
     catch (error) { if (error?.code !== "CLOUDIG_CHROME_OPEN") throw error; }
     finally { dismissPending(); }
-    if (!(await waitForChromeExit(installed, scope, retried))) return;
+    const choice = await waitForChromeExit(installed, scope, retried, canSwitch && !payload.allow_live_install);
+    if (!choice) return;
+    if (choice === "live") payload.allow_live_install = true;
     retried = true;
   }
   showForegroundNotice(
@@ -2471,6 +2515,50 @@ async function performMarkdownExport(rows, selectedLeaf, branchChoices, settings
   }
 }
 
+let sourceDeleteBusy = false;
+async function deleteArchiverSources(selected) {
+  if (!selected.length || sourceDeleteBusy || activeParseOperation) return;
+  sourceDeleteBusy = true;
+  const page = currentPage, english = state.language === "en", failures = [];
+  let plan, confirmed = false;
+  try {
+    page?.setProgress?.({phase:english ? "Checking selected files" : "正在核对所选文件"}, []);
+    let selection;
+    for (let i=0; i<selected.length; i+=500) {
+      const group = selected.slice(i,i+500).map(row=>row.capability);
+      selection = (await request("archiver.sources.select",{sources:group,...(selection?{selection}:{})})).selection;
+    }
+    const preview = beginRequest("archiver.sources.recycle.preview",{selection});
+    activeParseOperation = preview;
+    let first;
+    try { first = await preview.promise; }
+    finally { if (activeParseOperation === preview) activeParseOperation = null; }
+    plan = first.plan;
+    const rows = [...first.items];
+    while (rows.length < first.total) {
+      const next = await request("archiver.sources.recycle.items",{snapshot:first.snapshot,offset:rows.length,limit:200});
+      if (!next.items.length) throw new Error(english ? "Refresh the source list." : "请刷新来源文件列表。");
+      rows.push(...next.items);
+    }
+    page?.clearProgress?.();
+    if (page !== currentPage || !rows.length || !await showArchiveConfirmation({action:"delete-source",rows,bytes:first.bytes,retained:first.retained})) return;
+    confirmed = true;
+    let index = 0;
+    await runArchiveDeletion({host:app,rows,language:state.language,recycle:async row => {
+      try { await request("shell.recycleSource",{plan,index:index++}); }
+      catch (error) { failures.push(row.filename + " · " + (error?.message ?? String(error))); }
+    }});
+  } catch (error) { await showActionError(error); }
+  finally {
+    try {
+      if (plan) await request("archiver.sources.recycle.finish",{plan});
+      if (confirmed && page === currentPage) await page?.refreshSources?.();
+    } catch (error) { await showActionError(error); }
+    page?.clearProgress?.(); sourceDeleteBusy = false;
+  }
+  if (failures.length) await showActionError(new Error(failures.join("\n")));
+}
+
 async function performArchiverArchiveAction(action, rows, directories) {
   if (!Array.isArray(rows) || rows.length === 0 || !["export", "move", "archive", "restore", "delete"].includes(action)) return false;
   if (action === "export") return performMarkdownExport(rows);
@@ -2512,7 +2600,7 @@ async function performArchiverArchiveAction(action, rows, directories) {
 }
 
 async function performArchiverParse(rows, settings = {}) {
-  if (!Array.isArray(rows) || rows.length === 0 && !settings.one_click || activeParseOperation) return false;
+  if (!Array.isArray(rows) || rows.length === 0 && !settings.one_click || activeParseOperation || sourceDeleteBusy) return false;
   // The new plan reads only metadata and resolves the complete one-click scope.
   // No parser workers or output records exist until the following confirmation.
   activeParseOperation = { cancel: () => undefined };
@@ -2941,6 +3029,7 @@ async function mountArchiverPage() {
         throw error;
       }
     },
+    onDeleteSources: deleteArchiverSources,
     onRead: (row) => openArchiveFromArchiver(row).catch(() => undefined),
     onEdit: (row) => openConversationInfo(row).catch((error) => showActionError(error)),
     onDirectoryNew: () => openDirectoryManager("new"),

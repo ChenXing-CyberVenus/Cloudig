@@ -528,7 +528,7 @@ async function parseZai(context: AdapterParseContext, profile: Profile, payloadN
     ];
     const model = sourceText(message["model"]);
     if (model && !models.includes(model)) models.push(model);
-    const time = timestamp(message["timestamp"]);
+    const time = timestamp(message["timestamp"]) ?? timestamp(object(message["native_times"])?.["created_at"]);
     if (time) messageTimes.push(time);
     const role = message["role"] === "user" ? "user" : message["role"] === "assistant" ? "assistant" : message["role"] === "system" ? "system" : "other";
     const parentRaw = sourceText(message["parent_id"]);
@@ -589,11 +589,11 @@ async function parseZai(context: AdapterParseContext, profile: Profile, payloadN
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
   return {
     id,
-    version: "3.0.5",
+    version: "3.0.6",
     family: "zai",
     routes: [{ format: "exporter-html", platform: "zai", payload, profile }],
     target: "cloudig/conversation/1.0.0",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
   };
 }
 

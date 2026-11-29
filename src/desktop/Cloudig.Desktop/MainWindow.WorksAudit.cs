@@ -150,6 +150,59 @@ public partial class MainWindow
                     if(page==63)throw new InvalidDataException("Work audit did not finish loading the source message range");
                 }
             }
+            if (audit.Query.Contains("archive-content=", StringComparison.Ordinal))
+            {
+                var kind = System.Web.HttpUtility.ParseQueryString(audit.Query.TrimStart('?')).Get("archive-content");
+                if (kind == "activity")
+                {
+                    const string target = "details[data-work-steps] > summary";
+                    await Read("""
+                        [...document.querySelectorAll('details.cloudig-reasoning')].find(n=>n.querySelector(':scope > summary')?.innerText.includes('Sites'))?.setAttribute('data-work-steps','1')
+                        """);
+                    await Wait("!!document.querySelector('details[data-work-steps]')");
+                    if (await Read("document.querySelector('[data-work-steps]').open") == "true") await Pointer(target);
+                    await Pointer(target);
+                    await Wait("document.querySelector('[data-work-steps]').open && document.querySelector('[data-work-steps]').innerText.includes('检查静态网站配置')");
+                    await Capture("activity-expanded");
+                }
+                else if (kind == "schedule")
+                {
+                    const string target = ".cloudig-schedule-task > summary";
+                    await Wait("document.querySelectorAll('.cloudig-schedule-task').length===18");
+                    await Pointer(target);
+                    await Wait("document.querySelector('.cloudig-schedule-task[open] .cloudig-fold-body').innerText.trim().length>0");
+                    await Capture("schedule-expanded");
+                }
+                else if (kind == "space")
+                {
+                    const string target = ".cloudig-space-files .cloudig-resource-preview";
+                    await Wait("!!document.querySelector('.cloudig-space-files .cloudig-resource-preview')");
+                    await Point(target);
+                    await Capture("space-files");
+                    await Pointer(target);
+                    await Wait($"!!document.querySelector('{modal}[data-state=ready] iframe')");
+                    var fileFrame = await CurrentFrame();
+                    await Wait("document.querySelector('#cloudig-file-preview')?.dataset.previewReady==='true'", fileFrame);
+                    await Capture("space-file-preview");
+                    await Close(fileFrame);
+                }
+                else if (kind == "snapshot")
+                {
+                    const string target = ".cloudig-work-preview:has(img[alt*='贪吃蛇'])";
+                    await Wait("document.querySelector(\"img.cloudig-work-snapshot[alt*='贪吃蛇']\")?.naturalHeight>0");
+                    await Point(target);
+                    await Capture("snapshot");
+                    await Pointer(target);
+                    await Wait($"!!document.querySelector('{modal}[data-state=ready] iframe')");
+                    var work = await CurrentFrame();
+                    await Wait("!!document.querySelector('canvas')", work);
+                    await Capture("snapshot-work-open");
+                    await Close(work);
+                }
+                else throw new InvalidDataException("Unrecognized archive content audit");
+                TraceVisualAudit("reader-saved-works-pointer-passed", "Archive content: " + kind);
+                return;
+            }
             if (audit.Query.Contains("file-info=1", StringComparison.Ordinal))
             {
                 const string summary = ".cloudig-file-details > summary";
@@ -211,6 +264,13 @@ public partial class MainWindow
                 return;
             }
             if(audit.Query.Contains("reader-header-review=1",StringComparison.Ordinal)) {
+                if(audit.Query.Contains("grok-modes=1",StringComparison.Ordinal)) {
+                    const string mode = ".cloudig-message-header .cloudig-request-mode";
+                    await Wait("Array.from(document.querySelectorAll('.cloudig-request-mode')).some(n=>n.textContent.includes('expert'))");
+                    await Point(mode); await Capture("grok-mode");
+                    await Pointer("[data-i18n='reader.hideThoughtsTools']");
+                    await Wait("!!document.querySelector('.cloudig-message-header .cloudig-request-mode')");
+                }
                 var metrics=await Read("(()=>{const rect=n=>n?{x:n.getBoundingClientRect().x,y:n.getBoundingClientRect().y,w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height}:null;const heads=[...document.querySelectorAll('.cloudig-message-identity:has(.cloudig-avatar)')].slice(0,6).map(n=>({avatar:rect(n.querySelector('.cloudig-avatar')),name:rect(n.querySelector('.cloudig-message-name')),time:rect(n.querySelector('time')),timeText:n.querySelector('time')?.textContent,heading:rect(n)}));const elapsed=[...document.querySelectorAll('.cloudig-process-static')].filter(n=>n.textContent.includes('共用时')).map((n,i)=>{n.dataset.auditElapsed=String(i);const next=n.nextElementSibling;return {text:n.textContent,status:rect(n),next:rect(next),html:next?.outerHTML.slice(0,2000),gap:next?next.getBoundingClientRect().top-n.getBoundingClientRect().bottom:null};});const dots=[...document.querySelectorAll('.cloudig-process,.cloudig-message-content')].slice(0,12).map(n=>({class:n.className,display:getComputedStyle(n,'::before').display,fill:getComputedStyle(n,'::before').backgroundColor,ring:getComputedStyle(n,'::before').borderColor,left:getComputedStyle(n,'::before').left}));return{heads,elapsed,dots};})()");
                 await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile,".reader-header.json"),metrics);
                 await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile,".model-labels.json"),await Read("({platform:document.querySelector('[data-reader-conversation-platform]')?.textContent,platformTip:document.querySelector('[data-reader-conversation-platform]')?.title,models:[...document.querySelectorAll('[data-reader-conversation-models] .reader-conversation-model-tag')].map(n=>({text:n.textContent,tip:n.title}))})"));

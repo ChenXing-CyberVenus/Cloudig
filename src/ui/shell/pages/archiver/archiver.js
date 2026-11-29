@@ -89,7 +89,7 @@ function copyIcon() {
   return svg;
 }
 
-function formatBytes(value) {
+export function formatBytes(value) {
   if (!Number.isFinite(value) || value < 1) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
   let size = value;
@@ -586,6 +586,7 @@ export function mountArchiver(options) {
   let sourceSort = options.state.workflowParser?.sort === "title" ? "title" : options.state.workflowParser?.sort === "time_asc" ? "captured_asc" : "captured_desc";
   let sourceSelection = new Set((sourceModel.items ?? []).filter((row) => row.selected === true).map((row) => row.capability));
   let archiveSelection = new Set((archiveModel.items ?? []).filter((row) => row.selected === true).map((row) => row.capability));
+  let recyclingSources = false;
   const knownRows = { source: new Map((sourceModel.items ?? []).map(row => [row.capability, row])), archive: new Map((archiveModel.items ?? []).map(row => [row.capability, row])) };
   const selecting = { source: false, archive: false };
   const selectionEdits = { source: 0, archive: 0 };
@@ -618,6 +619,12 @@ export function mountArchiver(options) {
   const installScope = platform => {
     const label = platform ? platformLabel(platform, root.lang) : (root.lang === "en" ? "All platforms" : "全部平台");
     return `${label} · ${profileName(profile, root.lang)}`;
+  };
+  const installBookmarks = platform => {
+    const target = bookmarkModel?.target?.store;
+    const local = bookmarkModel?.stores?.some(store => store.capability === target && store.kind === "local");
+    const platforms = platform ? [platform] : platformDefinitions.map(([id]) => id);
+    return options.onBookmarkInstall?.(profile, platforms, target, installScope(platform), local && bookmarkModel.require_chrome_closed !== false);
   };
   function cancelBookmarkSettings() {
     if (root.dataset.bookmarkBusy === "true") return;
@@ -902,6 +909,9 @@ export function mountArchiver(options) {
     sourceSelectAll.textContent = sourceAllSelected ? (root.lang === "en" ? "Cancel" : "取消") : (root.lang === "en" ? "Select all" : "全选");
     sourceSelectAll.setAttribute("aria-pressed", String(sourceAllSelected));
     sourceSelectAll.disabled = selecting.source;
+    root.querySelector("[data-source-delete]").disabled = recyclingSources || selecting.source || ![...sourceSelection].some(cap => {
+      const row = knownRows.source.get(cap); return row && row.status !== "missing";
+    });
     const archiveAllSelected = archiveModel.total > 0 && archiveSelection.size === archiveModel.total;
     const archiveSelectAll = root.querySelector("[data-archive-select-all]");
     archiveSelectAll.textContent = archiveAllSelected ? (root.lang === "en" ? "Cancel" : "取消") : (root.lang === "en" ? "Select all" : "全选");
@@ -1108,7 +1118,7 @@ export function mountArchiver(options) {
       return;
     }
     if (event.target.closest("[data-bookmark-install-all]")) {
-      runBookmarkAction(() => options.onBookmarkInstall?.(profile, platformDefinitions.map(([platform]) => platform), bookmarkModel?.target?.store, installScope())).catch(() => undefined);
+      runBookmarkAction(() => installBookmarks()).catch(() => undefined);
       return;
     }
     const bookmarkOperation = event.target.closest("[data-bookmark-operation]");
@@ -1116,7 +1126,7 @@ export function mountArchiver(options) {
       const platform = bookmarkOperation.dataset.bookmarkPlatform;
       runBookmarkAction(() => bookmarkOperation.dataset.bookmarkOperation === "remove"
         ? options.onBookmarkRemove?.(profile, [platform], bookmarkModel?.target?.store, installScope(platform))
-        : options.onBookmarkInstall?.(profile, [platform], bookmarkModel?.target?.store, installScope(platform))).catch(() => undefined);
+        : installBookmarks(platform)).catch(() => undefined);
       return;
     }
     const bookmarkCopy = event.target.closest("[data-bookmark-copy]");
@@ -1236,6 +1246,15 @@ export function mountArchiver(options) {
       return;
     }
     if (event.target.closest("[data-source-refresh]")) { Promise.all([refreshSources(), refreshArchives()]).catch(options.onError ?? (() => undefined)); return; }
+    if (event.target.closest("[data-source-delete]")) {
+      const rows = [...sourceSelection].map(cap => knownRows.source.get(cap)).filter(row => row && row.status !== "missing");
+      if (rows.length && !recyclingSources) {
+        recyclingSources = true; render();
+        Promise.resolve(options.onDeleteSources?.(rows)).catch(options.onError ?? (() => undefined))
+          .finally(() => { recyclingSources = false; if (!controller.signal.aborted) render(); });
+      }
+      return;
+    }
     if (event.target.closest("[data-archiver-parse-all]")) {
       setWorkflowOpen(false);
       const selected = [...sourceSelection].map(cap => knownRows.source.get(cap)).filter(Boolean);
@@ -1352,6 +1371,7 @@ export function mountArchiver(options) {
   }
   return {
     element: root,
+    refreshSources,
     setProgress(event, filenames = []) {
       const region = root.querySelector("[data-archiver-progress]");
       updateOperationProgress(region, event, filenames);

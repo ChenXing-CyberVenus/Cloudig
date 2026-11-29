@@ -1,5 +1,28 @@
 # 书签导出 HTML 契约与厂商适配指南
 
+Claude 1.1.92：Chat 的定时任务用原消息内的 `details.schedule-card` 表示；`data-osis-reminder` 为 `scheduled`（成功创建）、`operation`（管理或安排尝试）或 `fired`（实际收到触发通知）。`data-schedule-call` 是模型调用 ID；有证据时 `data-schedule-id` 是任务 ID，两者不能互换。工具块可有 `schedule_presentation`：原生消息卡回执／明确停止标记，及按相同任务 ID 只读获取的 `current` 状态快照（含观察时间）。创建回执不是当前启用证明，操作停止不是任务暂停，计划时间不是实际触发。字段缺失可读旧档，不据此猜更新、删除或成功。卡面可离线展开，但不能从档案控制线上任务。
+
+Claude 1.1.89 候选：阅读面 `data-osis-reminder="scheduled|fired"` 分别属于创建、接收通知的消息，不是新消息。归档的原始工具调用和返回仍保留。在消息、工具调用与触发 ID 均匹配时，结果块可带来自原站呈现的 `scheduled_task_receipt`（含任务身份、名称、原站时区及显示时间）；没有此字段不等于没有任务。计划时间不是实际触发时间；没有可验证的触发记录，不生成已触发状态。仅有耗时的思考不是缺失的文字。
+
+### 六站原生时间与引用（`2026.11.23.2` 已按用户委托验收）
+
+以下为各站现有 JSON 中的**可选**数据，不改变消息顺序、父链、正文或图表。仅保存有来源的值；旧 HTML 无字段仍有效。不要用归档导出时刻补空值，也不要据平台更新时间推算用户编辑或生成时长。
+
+| 消费位置 | 字段及含义 |
+| --- | --- |
+| GPT 普通会话、Work | `chatgpt-export-data.conversation_times.{create_time,update_time}` 与消息项 `updated_at` 均为原生 Unix 秒，可带小数。标记为已合并的消息有 `merge_provenance.{is_merged_message,source_message_ids,continuation_message_id}`；被引用对象未必另有正文。分页思考、前言按自身 ID，整树折叠重复项的原始项在 `original_items`；不要与导出器的 `merged_duplicates` 混用。 |
+| GPT Dots | 消息项的 `dots_times.{created_at,updated_at}` 为原站 ISO 字符串，保留小数精度；不伪造会话时间。 |
+| DeepSeek | `deepseek-export-data.conversation_times.{inserted_at,updated_at}` 是会话的 Unix 秒；轻装 `items[].attachments[].file_times` 用相同键但属于附件。轻装消息另存原生 `conversation_mode`、`accumulated_token_usage`，不解释成模型名或本条费用。全量／整树沿用原消息与原附件。 |
+| 千问、Z.ai | 各站 payload 的 `conversation_times.{created_at,updated_at}` 是会话的 Unix 秒；Z.ai 消息另有同名键的 `native_times`，原有消息 `timestamp` 不变。 |
+| ChatGLM | `chatglm-export-data.pair_times[pair_id].{create_time,update_time}` 为原站问答包的时间字符串，维持原格式，不补时区。问、答都以 `pair_id` 指向同一包，不另造两份时间。 |
+| Kimi 轻装 | `kimi-export-data.conversation_times.{createTime,updateTime}` 为当前会话缓存的时间，每个值为 `{seconds: 十进制字符串, nanos: 整数}`。全量／整树仍在原有 `chat` 对象。 |
+
+Kimi 三档的公开思考仍在原消息的折叠入口。平台改用新的工具流程控件后，已匹配的 `public_processes[]` 思考项可带 `block_id`，与同一消息里的原生思考块对应；不要把展开时的控件文字「收起」当摘要，也不要按相邻消息或全局序号借标题。
+
+ChatGPT Work 回复中的 Space 作品页：若回复明确引用了可识别的作品页，可选 JSON 元素 `chatgpt-space-page-files` 与既有会话 payload 并存，不改变原附件语义。没有相应引用的旧档和普通会话不需要这个元素。`messages[].message_id/page_id` 指定入口，`originals` 把已核实的页内文件 ID 对应到这条消息的原附件键。`pages[].files[]` 按作品页文件卡顺序保存 `block_id/file_id/name`；全量和整树的字节在 `src`，或由 `resource_id` 指向原有附件（Full 的 `items[].parts[].id`，Tree 的 `resources`）。`size_bytes` 是已取得的实际字节数；`error` 不冒充原件。轻装只列作品页文件身份。无法证明历史同版的文件属于被引用作品页在采集时的版本，不回填同名历史附件；一页被多次引用，清单及页内字节不按消息复制。
+
+**ChatGPT Work 公开活动组**（候选 `2026.11.22.1`）：`chatgpt-export-data` 的既有 `kind: "thinking"` 项可携带 `activity_group`。它是原活动组件的 `appData`：`title` 是组标题，`items[]` 的顺序就是可展开的步骤顺序；原生 `tool_count` 不一定等于可见行数。步骤可含类型、标识、显示文字、图标描述、搜索词和来源。按原项的 `message_id` 定位；整树按原 `items_by_node` 归属，不把步骤变成新消息，不合并其他分支的同名步骤。原始结构只作数据，不能作为脚本执行。旧 HTML 没有此可选字段，继续按既有思考项读取。
+
 ChatGPT Work Site（候选 `2026.11.20.6`）：可选的 `script#chatgpt-site-data[type="application/json"]` 包含 `projects[]` 和 `messages[]`。按 `message_id / project_id` 关联原位卡；`deployment_id` 只有同一轮的原站记录能唯一对应时才填写。项目的 `version_at_capture` 和 `preview` 是采集时的版本号和画面，不证明旧回复当时的外观。可选 `document` 是 data URL，`document_bytes` 是部署 HTML 原始字节数，两者不表示源码包或所有外部依赖。没有文件字节不能从预览图、链接或登录壳构造正文。普通会话及旧导出可完全没有这个数据块。
 
 > 本文件是 Parser / Reader 所需的机器级技术合同。第一次了解书签输出时，先读核心层 [`bookmarklets/HTML_ARCHIVE_SCHEMA.md`](bookmarklets/HTML_ARCHIVE_SCHEMA.md)；制作或修复书签先读重要层 [`bookmarklets/ENGINEERING_GUIDE.md`](bookmarklets/ENGINEERING_GUIDE.md)；十二站现行差异以 [`bookmarklets/platforms/README.md`](bookmarklets/platforms/README.md) 为维护入口。本文中按日期累积的平台段落只作技术兼容说明，版本事实不得覆盖机器注册表和平台现行档案。
@@ -292,6 +315,7 @@ return ADAPTERS[payloadSchema].parse({ document, manifest, payload });
 ### 7.1 ChatGPT
 
 - Dot时间线在三轨payload增加可选`dots_files: [{message_id, attachment}]`：attachment保留原接口完整对象（含内层file及非文件附件类型），message_id绑定所属消息；这是原始证据，不代表字节已保存。已取得图片/文件仍由既有items.parts及资源表承载，成功与否按实际data字节判定。Light沿1024px/WebP及非图片仅元数据策略，Full/Tree取原字节；Dot附件按原生列表在该消息文字前。旧HTML无此字段仍兼容，消费者不应把原件与展示parts重复显示。来源和验证见[Dot附件专项](docs/2026-11-02_ChatGPT-Dot附件资源补齐-承光织云.md)。
+- Dots 的原生线程附件保留于所属消息的 `dots_files`；另以该消息的可读 `items[].parts[]`（`type: html`、`thread_id`、`source_message_url`）显示一次。后者指向分享它的 Dot 房间原消息，不是子线程单独网址或已离线保存的子线程正文；无文字消息也有位置。同一目标可分别出现在不同消息里。
 - 具体 `/scheduled/{automation_id}` 任务页不是新的正文格式。导出器先从任务接口保存原始任务对象，再读取其 `conversation_id` 对应的普通会话 mapping；只把 `message.metadata.automation_id` 精确匹配当前任务的助手消息作为运行记录，并按 `create_time` 排序。其他任务、配置会话中的普通节点和未标记工具链不得混入。无运行记录时仍保存任务设置和原始指令。
 - Scheduled manifest 使用 `scope: scheduled_runs` 与 `capture.scheduled_task: true`；payload 增加 `entry_surface: scheduled_task`、原始 `scheduled_task` 和 `associated_conversation`，既有 `items` 及三轨资源策略保持不变。AllBranches 在普通会话仍保留完整树，在 Scheduled 页则保存该任务的完整运行时间线，不输出内部 `nodes`/`turns` 或伪分支控件。
 - 普通 `/c/{id}` 页面中的“已安排”不是 conversation API 消息正文，而是独立 `data-automation-list` 组件。导出器按组件所在助手消息保存 `scheduled_components.lists[]`，用任务接口把每个任务的完整对象归一到 `scheduled_components.tasks`；离线阅读层在原消息下显示“已安排”卡，每个任务行用 `<details>` 展开设置。带 `metadata.automation_id` 的自动运行消息必须使用匹配任务标题作为模型名小字，不得只写 ChatGPT。
@@ -366,6 +390,10 @@ return ADAPTERS[payloadSchema].parse({ document, manifest, payload });
 - 已验收任务模式`2.7.20-light / 1.0.16-full`沿用上述载荷，新增可选`task_turns`（事件数、父轮、自动续报身份）、`task_children`（子会话ID、完整原生轮及覆盖）、`task_schedules`（同会话排程与保存时状态）及`cloud_documents`。无用户输入的自动续报不造空用户消息，公开事件按顺序原位折叠，子任务当前完整内容与历史快照区分。消息时间保留`timestamp/timestamp_raw/timestamp_scope:turn`和来源，阅读层直接显示日期时刻，轮次语义与时区留在tooltip/元数据，不伪造独立发送/完成时间；Task混合模型字段标“记录模型”，不倒灌当前选择器。数字键扩展92保留完整组件HTML与已知组件数据，Task Canvas回退`artifact[14][0]`原源码；普通Chat旧字段仍优先。云Docs两档均保存实际DOCX至既有`resources`，`cloud_documents.resource`绑定资源键，另留`id/message_ids/url/filename/export_format/native_metadata/version_scope:current_at_export/captured_at/source_provenance`；同文档版本在导出前后核对，不把当前文件冒充历史版本，不含请求凭据。其他Light附件策略不变。[任务模式专项](docs/2026-11-12_Gemini任务模式采集专项与支持方案-承光织云.md)是实现证据，不代表Parser/Reader已接入这些新增字段。
 
 ### 7.4 Grok
+
+整树若出现原站页面可见、但尚无接口父子关系的消息，可选的 `page_only_messages` 以原生 `response_id` 单独保存这些记录，`parent_response_id` 为 null，阅读层另列。它们不计作已确认树节点或已确认分支，此时 `capture.complete` 为 false。旧档无此集合合法。
+
+普通会话的回复可选 `model`（响应本身的模型标识）和 `model_mode`（该响应的请求模式）。按 `response_id` 对应阅读层；整树同理，缺证据不从标题或邻居补。旧 HTML 缺 `model_mode` 合法；BOT 不依赖该字段。
 
 - BOT候选Light2.8.17／Full1.0.15／Tree1.0.17保留原`grok-export-data`与manifest格式，独立入口仅匹配`/bot/{id}`，`scope=bot_timeline`；普通`/c/`响应树路径不变。BOT为已证实的线性时间线，Tree范围等同Full，不产生虚构分支。
 - 可选`bot.format=osis.grok.bot-timeline/v1`：`agent_id/metadata`标识机器人；`records[]`保留`id/sequence/wire/raw`，其中wire是原分页条目，raw是其UTF-8/base64解码原文；按创建`seq`排序、按`updatedSeq`取同ID新修订，不能用更新时间重排消息。`history.pages/complete`记录逐页游标与真实结束；`projections[]`为阅读语义，不代替原件。未知卡片原结构保留在原位置，不尾追加。

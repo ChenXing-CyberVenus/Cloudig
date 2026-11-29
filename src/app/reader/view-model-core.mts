@@ -293,7 +293,7 @@ function party(message: JsonObject, resolved: ResolvedArchiveView | RecordPresen
 }
 
 function navigation(
-  pathMessages: readonly Readonly<{ sourceIndex: number; message: JsonObject; blocks: readonly JsonObject[] }>[],
+  pathMessages: readonly Readonly<{ sourceIndex: number; message: JsonObject; blocks: readonly JsonObject[]; mode?:JsonObject|undefined }>[],
   session: ReaderSessionPreferences,
   summaryCharacters: number
 ): JsonObject[] {
@@ -309,6 +309,7 @@ function navigation(
     }
     if (!session.navigation.process) continue;
     for (const [blockIndex, block] of entry.blocks.entries()) {
+      if (block === entry.mode) continue;
       const summary = excerpt(processSummary(block), summaryCharacters);
       if (!summary) continue;
       result.push({
@@ -347,15 +348,19 @@ export function buildConversationPageCore(
   const branch = conversationMessagePath(conversation, session.selectedLeaf, session.branchChoices);
   const pathMessages = branch.path.map((sourceIndex) => {
     const message = messages[sourceIndex]!;
+    const blocks = message["content"] as JsonObject[];
+    const mode = conversation["platform"] === "grok" && message["role"] === "assistant"
+      ? blocks.find(b => b["type"] === "status" && b["title"] === "Grok request mode" && typeof b["text"] === "string") : undefined;
     return {
       sourceIndex,
       message,
-      blocks: message["content"] as JsonObject[]
+      blocks, mode
     };
   });
   const visible = pathMessages.flatMap((entry) => {
     const messageAnchor = `message-${entry.sourceIndex + 1}`;
     const blocks = entry.blocks.flatMap((block, blockIndex) => {
+      if (block === entry.mode) return [];
       const category = blockCategory(block);
       if (category === "reasoning" && session.hidden.reasoning || category === "tool" && session.hidden.tools) return [];
       // Keep source references here. Expensive clones and reference expansion belong only to the requested page.
@@ -367,6 +372,7 @@ export function buildConversationPageCore(
       source_index: entry.sourceIndex,
       ...(typeof entry.message["id"] === "string" ? { id: entry.message["id"] } : {}),
       party: party(entry.message, input.resolved),
+      ...(entry.mode ? {request_mode:entry.mode["text"]!} : {}),
       ...(text(entry.message["model"]) ? { model: text(entry.message["model"])! } : {}),
       ...(text(entry.message["timestamp"]) ? { timestamp: text(entry.message["timestamp"])! } : {}),
       blocks

@@ -31,6 +31,10 @@ const officialSourceIndex = argumentsList.indexOf("--official-source");
 const claudeSource = officialSourceIndex >= 0 ? argumentsList[officialSourceIndex + 1] : claudeSourceIndex >= 0 ? argumentsList[claudeSourceIndex + 1] : null;
 const quick = argumentsList.includes("--quick");
 const recordUi = argumentsList.includes("--record-ui");
+const sourceRecycle = argumentsList.includes("--source-recycle");
+if (sourceRecycle && (!recordUi || argumentsList[argumentsList.indexOf("--surface")+1] !== "archiver" ||
+    !argumentsList.includes("--theme") || !argumentsList.includes("--language") || !argumentsList.includes("--viewport")))
+  throw new Error("Source recycle needs one explicitly sized/theme/language Archiver scenario with an owned record UI Library");
 const captureIndex = argumentsList.indexOf("--capture-time-json");
 const captureJson = captureIndex >= 0 ? argumentsList[captureIndex + 1] : null;
 if (captureIndex >= 0 && (!captureJson || !recordUi)) throw new Error("--capture-time-json requires a real Claude JSON and --record-ui");
@@ -333,6 +337,24 @@ async function prepareRealLibrary() {
       ]));
       const plan = await engine.request("archiver.parse.plan", { sources: [], one_click: true });
       assert.equal(plan.total, 1); assert.equal((await engine.request("archiver.parse.commit", { plan: plan.plan })).completed, 1);
+      if (sourceRecycle) {
+        const sources = await engine.request("archiver.sources.query",{offset:0,limit:20});
+        const official = sources.items.find(s=>s.source_file === "conversations.json");
+        const index = await engine.request("archiver.claude.index",{source:official.capability});
+        const found = await engine.request("archiver.claude.records.query",{container:index.container,offset:0,limit:20});
+        const one = found.items.find(s=>s.messages>0);
+        const chosen = await engine.request("archiver.claude.extract.preview",{container:index.container,selectors:[one.selector]});
+        assert.equal((await engine.request("archiver.claude.extract.commit",{plans:[chosen.plan]})).completed,1);
+        const archives = await engine.request("reader.archives.query",{offset:0,limit:20});
+        for (const row of archives.items) {
+          const info = await engine.request("reader.archive.info.query",{archive:row.capability});
+          info.draft.conversation_name = {state:"set",value:"Edit · " + row.title};
+          await engine.request("reader.archive.info.commit",{archive:row.capability,expected_conversation:info.revision.conversation,
+            expected_mark:info.revision.mark,draft:info.draft,touch_on_noop:false});
+        }
+        await writeFile(path.join(root,"Inbox","回收站单选测试.txt"),"Disposable source recycle fixture",{flag:"wx"});
+        sourceEvidence = {kind:"owned-source-recycle",files:3,conversations:2,marks:2}; return;
+      }
       if (captureJson) {
         const { fingerprintFile } = await import("../src/adapters/storage/stream.mts");
         const { recordImportOriginPath } = await import("../src/adapters/library-data/record-source-import.mts");
@@ -597,6 +619,16 @@ function assertSurfaceGeometry(surface, viewport, page, viewportScale = 1) {
     if (geometry.archiver_selected_actions && geometry.archiver_delete_action) {
       const bar = geometry.archiver_selected_actions, last = geometry.archiver_delete_action;
       assert.ok(last.x + last.width <= bar.x + bar.width, "The final Delete action is clipped from the archive action bar");
+      const directory = geometry.archiver_new_directory;
+      for (const control of [geometry.archiver_manage_directories, bar, geometry.archiver_export_action, geometry.archiver_move_action, geometry.archiver_archive_action, last]) {
+        assert.equal(control.height, directory.height, "Archive controls must share the directory button height");
+        assert.equal(control.font_size, directory.font_size, "Archive action labels must share the directory button type size");
+        assert.ok(control.scroll_width <= control.client_width + 1, "Archive action text must fit its control");
+      }
+      assert.equal(last.y, bar.y, "Delete must align vertically within the archive action group");
+      const sourceDelete = geometry.archiver_source_delete;
+      assert.equal(sourceDelete.color, page.theme === "star-night" ? "rgb(255, 169, 46)" : last.color, "Source Delete must use the theme's action color");
+      assert.equal(Number(sourceDelete.opacity), sourceDelete.disabled ? 0.48 : 1, "Source Delete must brighten only when available");
     }
     const bookmarks = viewport.width > 1600 ? 400 : viewport.width > 1320 ? 320 : 64;
     const docs = viewport.width > 1600 ? 248 : viewport.width > 1320 ? 216 : 200;
@@ -635,7 +667,9 @@ function assertSurfaceGeometry(surface, viewport, page, viewportScale = 1) {
           assert(Math.abs(button.y + button.height / 2 - (gear.y + gear.height / 2)) < 1, `${name} import must align with settings`);
         }
         assert(Math.abs(platform.x - html.x - html.width - 9.4) < 1, "Import entries must retain their shared gap");
-        assert(Math.abs(gear.x - platform.x - platform.width - 9.4) < 1, "Platform import must remain beside settings");
+        const remove = geometry.archiver_source_delete;
+        assert(Math.abs(remove.x - platform.x - platform.width - 9.4) < 1, "Delete follows both import controls");
+        assert(Math.abs(gear.x - remove.x - remove.width - 9.4) < 1, "Delete must remain immediately left of settings");
         exactGeometry(geometry.archiver_parse_settings_button, { x: 887.2, y: 133.3, width: 26.2, height: 26.2 }, "Archiver parse settings");
         exactGeometry(geometry.archiver_parse_all, { x: 922.79, y: 132.41, width: 89.21, height: 28 }, "Archiver parse all");
       }
@@ -685,10 +719,18 @@ function visualQuery(surface, theme, language) {
   if (argumentsList.includes("--work-media")) query.set("work-media", "1");
   if (argumentsList.includes("--work-deliveries")) query.set("work-deliveries", "1");
   if (argumentsList.includes("--file-info")) query.set("file-info", "1");
+  if (sourceRecycle) query.set("source-recycle","1");
+  const archiveProbe = argumentsList.indexOf("--archive-content");
+  if (archiveProbe !== -1) {
+    const kind = argumentsList[archiveProbe + 1];
+    assert.ok(["activity", "space", "schedule", "snapshot"].includes(kind));
+    query.set("archive-content", kind);
+  }
   if (argumentsList.includes("--work-review")) query.set("work-review", "1");
   if (argumentsList.includes("--work-media-files")) query.set("work-media-files", "1");
   if (argumentsList.includes("--work-kimi")) query.set("work-kimi", "1");
   if (argumentsList.includes("--reader-header-review")) query.set("reader-header-review", "1");
+  if (argumentsList.includes("--grok-modes")) query.set("grok-modes", "1");
   if (argumentsList.includes("--work-offline")) query.set("work-offline", "1");
   if (intelligentUiControls) query.set("intelligent-ui-controls-only", "1");
   if (intelligentUiGallery) query.set("intelligent-ui-gallery", "1");
@@ -789,6 +831,7 @@ for (const viewport of viewports) {
           "--visual-audit-height", String(viewport.height)
         ], errorFile);
         const nativeTrace = await readFile(output.replace(/\.png$/u, ".trace.txt"), "utf8");
+        if (sourceRecycle) assert.match(nativeTrace,/source-recycle-passed/u);
         if (minimumLineBoundaries) {
           const layout = JSON.parse(await readFile(output.replace(/\.png$/u, ".text-layout.json"), "utf8"));
           assert.ok(layout.boundaries >= minimumLineBoundaries, "No vacuous pass: the real source must expose the expected user line boundaries");

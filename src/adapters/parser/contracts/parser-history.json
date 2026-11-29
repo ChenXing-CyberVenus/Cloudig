@@ -1,6 +1,6 @@
 {
   "schema": "cloudig/parser-history/1.0.0",
-  "current_parser": "1.1.59",
+  "current_parser": "1.1.61",
   "releases": [
     {
       "version": "1.0.0",
@@ -976,6 +976,45 @@
         "chatgpt-light-items-v2": "3.0.13",
         "chatgpt-full-v1": "3.0.13",
         "chatgpt-all-branches-v1": "3.0.13"
+      }
+    },
+    {
+      "version": "1.1.60",
+      "date": "2026-11-27",
+      "source_commit": "6e2be2aaf0e6a97e1d79da78a1bf055d4c43ecf1",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.14",
+        "chatgpt-full-v1": "3.0.14",
+        "chatgpt-all-branches-v1": "3.0.14",
+        "deepseek-light-messages-v2": "3.0.7",
+        "deepseek-full-v1": "3.0.7",
+        "deepseek-all-branches-v1": "3.0.7",
+        "doubao-light-dom-v2": "3.0.10",
+        "doubao-full-dom-v1": "3.0.10",
+        "kimi-light-dom-v2": "3.0.12",
+        "kimi-full-dom-v1": "3.0.12",
+        "kimi-all-branches-v1": "3.0.12",
+        "qwen-light-messages-v2": "3.0.4",
+        "qwen-full-v1": "3.0.4",
+        "qwen-all-branches-v1": "3.0.4",
+        "zai-light-messages-v2": "3.0.6",
+        "zai-full-v1": "3.0.6",
+        "zai-all-branches-v1": "3.0.6",
+        "claude-light-dom-v1": "3.0.16",
+        "claude-full-capture-v1": "3.0.16",
+        "claude-all-branches-v1": "3.0.16",
+        "chatglm-light-messages-v2": "3.0.7",
+        "chatglm-full-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.61",
+      "date": "2026-11-28",
+      "source_commit": "8c3303157928ab2b140c3fc67f0b959e7e14583e",
+      "adapters": {
+        "grok-light-dom-v2": "3.0.9",
+        "grok-full-v1": "3.0.9",
+        "grok-all-branches-v1": "3.0.9"
       }
     }
   ]

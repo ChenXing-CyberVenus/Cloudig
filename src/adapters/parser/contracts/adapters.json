@@ -1,10 +1,10 @@
 {
   "schema": "cloudig/adapter-bundle/1.0.0",
-  "parser": "1.1.59",
+  "parser": "1.1.61",
   "adapters": [
     {
       "id": "chatgpt-light-items-v2",
-      "version": "3.0.13",
+      "version": "3.0.14",
       "family": "chatgpt",
       "routes": [
         {
@@ -95,12 +95,17 @@
           "adapter": "chatgpt-light-items-v2",
           "version": "3.0.12",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.13",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatgpt-full-v1",
-      "version": "3.0.13",
+      "version": "3.0.14",
       "family": "chatgpt",
       "routes": [
         {
@@ -191,12 +196,17 @@
           "adapter": "chatgpt-full-v1",
           "version": "3.0.12",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.13",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatgpt-all-branches-v1",
-      "version": "3.0.13",
+      "version": "3.0.14",
       "family": "chatgpt",
       "routes": [
         {
@@ -286,6 +296,11 @@
         {
           "adapter": "chatgpt-all-branches-v1",
           "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.13",
           "action": "reparse_source"
         }
       ]
@@ -464,7 +479,7 @@
     },
     {
       "id": "deepseek-light-messages-v2",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "deepseek",
       "routes": [
         {
@@ -525,12 +540,17 @@
           "adapter": "deepseek-light-messages-v2",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "deepseek-light-messages-v2",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "deepseek-full-v1",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "deepseek",
       "routes": [
         {
@@ -591,12 +611,17 @@
           "adapter": "deepseek-full-v1",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "deepseek-full-v1",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "deepseek-all-branches-v1",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "deepseek",
       "routes": [
         {
@@ -657,12 +682,17 @@
           "adapter": "deepseek-all-branches-v1",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "deepseek-all-branches-v1",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "grok-light-dom-v2",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "grok",
       "routes": [
         {
@@ -738,12 +768,17 @@
           "adapter": "grok-light-dom-v2",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-light-dom-v2",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "grok-full-v1",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "grok",
       "routes": [
         {
@@ -819,12 +854,17 @@
           "adapter": "grok-full-v1",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-full-v1",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "grok-all-branches-v1",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "grok",
       "routes": [
         {
@@ -900,12 +940,17 @@
           "adapter": "grok-all-branches-v1",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-all-branches-v1",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "doubao-light-dom-v2",
-      "version": "3.0.9",
+      "version": "3.0.10",
       "family": "doubao",
       "routes": [
         {
@@ -976,12 +1021,17 @@
           "adapter": "doubao-light-dom-v2",
           "version": "3.0.8",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "doubao-light-dom-v2",
+          "version": "3.0.9",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "doubao-full-dom-v1",
-      "version": "3.0.9",
+      "version": "3.0.10",
       "family": "doubao",
       "routes": [
         {
@@ -1052,12 +1102,17 @@
           "adapter": "doubao-full-dom-v1",
           "version": "3.0.8",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "doubao-full-dom-v1",
+          "version": "3.0.9",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "kimi-light-dom-v2",
-      "version": "3.0.11",
+      "version": "3.0.12",
       "family": "kimi",
       "routes": [
         {
@@ -1148,12 +1203,17 @@
           "adapter": "kimi-light-dom-v2",
           "version": "3.0.10",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-light-dom-v2",
+          "version": "3.0.11",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "kimi-full-dom-v1",
-      "version": "3.0.11",
+      "version": "3.0.12",
       "family": "kimi",
       "routes": [
         {
@@ -1244,12 +1304,17 @@
           "adapter": "kimi-full-dom-v1",
           "version": "3.0.10",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-full-dom-v1",
+          "version": "3.0.11",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "kimi-all-branches-v1",
-      "version": "3.0.11",
+      "version": "3.0.12",
       "family": "kimi",
       "routes": [
         {
@@ -1340,12 +1405,17 @@
           "adapter": "kimi-all-branches-v1",
           "version": "3.0.10",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-all-branches-v1",
+          "version": "3.0.11",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "qwen-light-messages-v2",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "family": "qwen",
       "routes": [
         {
@@ -1391,12 +1461,17 @@
           "adapter": "qwen-light-messages-v2",
           "version": "3.0.2",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "qwen-light-messages-v2",
+          "version": "3.0.3",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "qwen-full-v1",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "family": "qwen",
       "routes": [
         {
@@ -1442,12 +1517,17 @@
           "adapter": "qwen-full-v1",
           "version": "3.0.2",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "qwen-full-v1",
+          "version": "3.0.3",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "qwen-all-branches-v1",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "family": "qwen",
       "routes": [
         {
@@ -1493,12 +1573,17 @@
           "adapter": "qwen-all-branches-v1",
           "version": "3.0.2",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "qwen-all-branches-v1",
+          "version": "3.0.3",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatglm-light-messages-v2",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "chatglm",
       "routes": [
         {
@@ -1564,12 +1649,17 @@
           "adapter": "chatglm-light-messages-v2",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatglm-light-messages-v2",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatglm-full-v1",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "chatglm",
       "routes": [
         {
@@ -1635,12 +1725,17 @@
           "adapter": "chatglm-full-v1",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatglm-full-v1",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "zai-light-messages-v2",
-      "version": "3.0.5",
+      "version": "3.0.6",
       "family": "zai",
       "routes": [
         {
@@ -1696,12 +1791,17 @@
           "adapter": "zai-light-messages-v2",
           "version": "3.0.4",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "zai-light-messages-v2",
+          "version": "3.0.5",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "zai-full-v1",
-      "version": "3.0.5",
+      "version": "3.0.6",
       "family": "zai",
       "routes": [
         {
@@ -1757,12 +1857,17 @@
           "adapter": "zai-full-v1",
           "version": "3.0.4",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "zai-full-v1",
+          "version": "3.0.5",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "zai-all-branches-v1",
-      "version": "3.0.5",
+      "version": "3.0.6",
       "family": "zai",
       "routes": [
         {
@@ -1817,6 +1922,11 @@
         {
           "adapter": "zai-all-branches-v1",
           "version": "3.0.4",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "zai-all-branches-v1",
+          "version": "3.0.5",
           "action": "reparse_source"
         }
       ]
@@ -2208,7 +2318,7 @@
     },
     {
       "id": "claude-light-dom-v1",
-      "version": "3.0.15",
+      "version": "3.0.16",
       "family": "claude",
       "routes": [
         {
@@ -2324,12 +2434,17 @@
           "adapter": "claude-light-dom-v1",
           "version": "3.0.14",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-light-dom-v1",
+          "version": "3.0.15",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "claude-full-capture-v1",
-      "version": "3.0.15",
+      "version": "3.0.16",
       "family": "claude",
       "routes": [
         {
@@ -2450,12 +2565,17 @@
           "adapter": "claude-full-capture-v1",
           "version": "3.0.14",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-full-capture-v1",
+          "version": "3.0.15",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "claude-all-branches-v1",
-      "version": "3.0.15",
+      "version": "3.0.16",
       "family": "claude",
       "routes": [
         {
@@ -2575,6 +2695,11 @@
         {
           "adapter": "claude-all-branches-v1",
           "version": "3.0.14",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-all-branches-v1",
+          "version": "3.0.15",
           "action": "reparse_source"
         }
       ]

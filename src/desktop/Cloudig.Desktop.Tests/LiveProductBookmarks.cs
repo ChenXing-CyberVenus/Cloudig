@@ -117,13 +117,11 @@ internal static class LiveProductBookmarks
         try { await Host(BookmarkBrowserState.Open).InstallAsync("light",targets);throw new Exception("Closed-only preference allowed a live install"); }
         catch(BookmarkCapabilityException e) when(e.Code=="CLOUDIG_CHROME_OPEN"){}
         if(!File.ReadAllBytes(file).SequenceEqual(beforeWait)||browser.HasExited)throw new Exception("Waiting altered the fixture browser");
-        await live.SaveInstallMethodAsync("light",false);
-        log.WriteLine("PASS real running Chrome is untouched by default; explicit opt-in enables native updates.");
-        var installed=await live.QueryAsync("light");
-        var old=installed.Platforms.Where(p=>p.Status=="outdated").ToArray();
-        if(old.Length!=2) throw new Exception("Expected two outdated managed slots: "+string.Join(",",installed.Platforms.Select(p=>p.Status)));
-        var one=await live.InstallAsync("light",[old[0].Id]);
-        if(one.Updated!=1)throw new Exception("Single update count");
+        var old=preference.Platforms.Where(p=>p.Status=="outdated").ToArray();
+        if(old.Length!=2) throw new Exception("Expected two outdated managed slots: "+string.Join(",",preference.Platforms.Select(p=>p.Status)));
+        var one=await live.InstallAsync("light",[old[0].Id],storeCapability:preference.Target!.Store,allowLiveInstall:true);
+        if(one.Updated!=1 || one.Summary.RequireChromeClosed) throw new Exception("Opt-in did not update the selected local bookmark and remember the method");
+        log.WriteLine("PASS real running Chrome is untouched by default; opting in on retry updates the original target and saves the method.");
         var all=await live.InstallAsync("light",targets);
         if(all.Updated!=1 || all.Summary.Platforms.Any(p=>p.Status!="current" || p.InstalledVersion!=p.Version))throw new Exception("Batch update or version readback");
         var again=await Host(BookmarkBrowserState.Open).InstallAsync("light",targets);

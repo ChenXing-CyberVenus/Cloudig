@@ -1,4 +1,5 @@
 import { renderTaskList } from "./task-card.mts";
+import { workSnapshot } from "./work-snapshot.mts";
 import { hydrateDocumentCitations } from "./document-citations.mts";
 import { hydrateCapturedSvg, updateCapturedSvgTheme } from "./captured-svg.mts";
 import { containerDisplay } from "../../../core/records/content-container.mts";
@@ -1047,7 +1048,10 @@ export class ConversationRenderer {
       const files = Array.isArray(value["files"]) ? value["files"].filter(isJsonObject) : [], resources = resourceMap(block);
       const language = this.#options.language ?? (document.documentElement.lang.startsWith("en") ? "en" : "zh");
       const workFormat = String(value["format"]) as InteractiveFormat;
-      const inline = containerDisplay(value) === "box" && value["format"] === "html";
+      const savedView = isJsonObject(value["data"]) ? value["data"] : {};
+      const snapshot = value["source"] === "www.doubao.com_renderer" ? text(savedView["snapshot"]) : undefined;
+      const workFiles = snapshot ? files.filter(f => f["path"] !== snapshot) : files;
+      const inline = containerDisplay(value) === "box" && value["format"] === "html" && !(snapshot && savedView["display_mode"] === "source");
       const readFile = async (path: string, signal: AbortSignal): Promise<InteractiveFile | undefined> => {
         const file = files.find(f => f["path"] === path), resource = resources.get(String(file?.["resource"]));
         if (!resource || resource["availability"] !== "embedded" || !this.#options.resolveResource) {
@@ -1081,7 +1085,7 @@ export class ConversationRenderer {
         const primaryPath = text(primary?.["path"]), originalType = primaryPath?.split(".").at(-1)?.toUpperCase();
         info.append(element(document, "h3", "cloudig-box-heading cloudig-work-title", title));
         if (primaryPath && primaryPath !== title && !primaryPath.startsWith("__cloudig_")) info.append(element(document, "p", "cloudig-work-description", primaryPath));
-        info.append(element(document, "span", "cloudig-file-meta", [originals.length === 1 ? originalType : workFormat.toUpperCase(), files.length > 1 ? `${files.length} ${language === "en" ? "files" : "个文件"}` : ""].filter(Boolean).join(" · ")));
+        info.append(element(document, "span", "cloudig-file-meta", [originals.length === 1 ? originalType : workFormat.toUpperCase(), workFiles.length > 1 ? `${workFiles.length} ${language === "en" ? "files" : "个文件"}` : ""].filter(Boolean).join(" · ")));
         summary.append(resourceIcon(document, resourceKind(primaryPath ?? "", "")), info); host.append(summary);
       }
       if (entry && ["html", "react", "svg", "document", "slides", "design", "design-system"].includes(workFormat)) {
@@ -1094,7 +1098,7 @@ export class ConversationRenderer {
             onClose: () => { if (release) { const at = this.#releases.indexOf(release); if (at >= 0) this.#releases.splice(at, 1); } },
             stateKey: JSON.stringify([this.#view?.["conversation_id"] ?? this.#view?.["archive"], block["anchor"], value["source"], files.map(f => [f["path"], resources.get(String(f["resource"]))?.["sha256"] ?? f["resource"]])]),
             readFiles: async signal => {
-              const output = await mapInteractiveAssets(files, signal, file => readFile(String(file["path"]), signal));
+              const output = await mapInteractiveAssets(workFiles, signal, file => readFile(String(file["path"]), signal));
               return output.filter((file): file is InteractiveFile => file !== undefined);
             },
             dependencies: (files, signal, format) => loadInteractiveDependencies(files, signal, this.#options.workRuntime?.dependencies ?? new URL("/runtime/dependencies/", document.baseURI).href, format)
@@ -1105,7 +1109,16 @@ export class ConversationRenderer {
           const open = element(document, "button", "cloudig-box-button cloudig-box-primary cloudig-work-open", language === "en" ? "Open" : "打开"); open.type = "button";
           open.addEventListener("click", launch); host.append(open);
           const preview = resources.get(String(value["preview"]));
-          if (preview) {
+          if (snapshot) {
+            const button = element(document, "button", "cloudig-work-preview"); button.type = "button";
+            button.setAttribute("aria-label", open.textContent + " · " + title); button.addEventListener("click", launch);
+            host.insertBefore(button, open);
+            const signal = this.#abort.signal;
+            void readFile(snapshot, signal).then(file => {
+              if (!file || signal.aborted || generation !== this.#generation) { button.remove(); return; }
+              button.append(workSnapshot(document, file.bytes, title, savedView["height"]));
+            }).catch(() => button.remove());
+          } else if (preview) {
             const previewButton = element(document, "button", "cloudig-work-preview"); previewButton.type = "button"; previewButton.title = title;
             previewButton.setAttribute("aria-label", `${language === "en" ? "Preview" : "预览"}：${title}`); previewButton.addEventListener("click", launch);
             host.insertBefore(previewButton, open);
@@ -1120,9 +1133,9 @@ export class ConversationRenderer {
       // Inline glyph/source files are implementation inputs, not extra cards.
       // They remain available without filling the conversation with icon rows.
       const attachments = element(document, "details", "cloudig-box-files");
-      attachments.append(element(document, "summary", "", `${language === "en" ? "Files" : "文件"} (${files.length})`));
-      for (const file of files) attachments.append(this.#renderAttachment(block, { resource: file["resource"]!, name: file["path"]! }));
-      if (files.length) host.append(attachments);
+      attachments.append(element(document, "summary", "", `${language === "en" ? "Files" : "文件"} (${workFiles.length})`));
+      for (const file of workFiles) attachments.append(this.#renderAttachment(block, { resource: file["resource"]!, name: file["path"]! }));
+      if (workFiles.length) host.append(attachments);
       return host;
     }
     return element(this.#root.ownerDocument, "div", "cloudig-unknown");
@@ -1214,6 +1227,8 @@ export class ConversationRenderer {
       meta.append(timestamp);
     }
     if (text(message["model"])) meta.append(element(document, "span", "cloudig-model-tag", text(message["model"])!));
+    if (role === "assistant" && text(message["request_mode"])) meta.append(element(document, "span", "cloudig-message-time cloudig-request-mode",
+      (this.#options.language === "en" ? "Mode · " : "模式 · ") + String(message["request_mode"])));
     if (meta.childElementCount > 0) {
       // The name and source time are one caption beside the avatar. A second
       // article grid row placed the time below the entire avatar and inflated
