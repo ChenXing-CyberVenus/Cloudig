@@ -678,7 +678,7 @@ test("Grok Light preserves public thought, user newlines, owned images, Mermaid,
   const first = await parseExporterHtmlToDraft({ filePath: filePath(grokFixture) });
   const second = await parseExporterHtmlToDraft({ filePath: filePath(grokFixture) });
   assert.equal(first.adapter.id, "grok-light-dom-v2");
-  assert.equal(first.adapter.version, "3.0.9");
+  assert.equal(first.adapter.version, "3.0.10");
   assert.deepEqual(first.draft, second.draft);
   const conversation = fullConversation(first.draft, { id: first.adapter.id, version: first.adapter.version });
   assert.deepEqual(conversation["models"], ["grok-fixture"]);

@@ -1,5 +1,16 @@
 # 书签导出 HTML 契约与厂商适配指南
 
+同一档案中没有 `learning_state` 不代表公式不存在。整树旧分支若只有接口定义，支持的组件可按自己的初值呈现「接口初始图」；该图不是原页现场快照，不伪造原页控件或当前值。 可选的 `learning_definition_slot` 只证明原页占位与该引用一致，不证明绘图器已挂载。
+
+GPT 学习组件另有可选放置记录 `method: learning_state`：`reference_index` 是**本消息**原始 `content_references` 的下标；`client_version` 为原页实际绘图版本，不替代服务端版本。`values` 是保存时组件的数值/公式行，`inputs` 是现场可证的变量、数值、范围和步长；接口原始初值仍在引用中。`scene` 若存在，保存原生绘图计划、后缀运算、颜色、定义域、点、视口等实际提供的项，不含运行闭包。阅读面按组件和运算能力激活，未知保留原始渲染。原快照和同一组数学关系的可操作副本不是两条消息。
+
+GPT 函数图放置记录 `method: native_function_graph`：`resource_id` 对应原生图，`reference_index` 在能确证同一消息内原生引用时填写，`rows` 保留本图的公式。可选 `parameters` 是该图实际采集到的滑轨状态（原生 `label/now/min/max` 等）；同名参数不会跨图合并。未记录不等于零，也不是可离线重算的声明。原始公式、定义域和初始定义仍在原来的机器区。
+
+**单文件物理存储 v1（2026-12-03 候选；不改变平台逻辑数据）。** 有重复才使用，未命中沿用旧表示。[参考解码器](scripts/read-bookmark-storage.mjs)输入原文件 UTF-8 文本，不执行档案脚本、不联网，返回各机器区原有的逻辑 JSON。先解字节，再解呈现片段，最后才交给原适配器。不要从浏览器重排过的 `outerHTML` 读取精确源码，也不能把未解的引用当作空数据。正式 Parser 更新由总包接入，本候选不是该更新。
+
+- `script[type="application/vnd.cloudig.bytes-v1+json"]` 中 `~cgB序号~` 代表与已存原件**逐字符相等**的一段 Base64；`~cgB序号=~` 后的 Base64 是本脚本的本地字节源，或由前方静态元素的 `data-cloudig-b序号="href|src"` 指向该属性中的原字节。解码仅替换字节串，不替换外层 URI、类型、文件记录、位置和身份。原文出现保留标记或没有净收益时，不写此表示。阅读面的图片和下载链接仍是原件；离线引导只同步恢复惰性 JSON，再由原有阅读脚本处理。
+- 负载声明 `cloudig_ui_storage:1` 时，同一对象可以用 `html_ref`（GPT 部件）、`preview_html_ref`（Mistral 指定消息和版本的作品）或 `public_reasoning_html_ref`（元宝指定消息的公开思考）替代对应的 HTML 字符串。边界是原始源码中的成对注释 `<!--cloudig-ui-v1:N-->` 和 `<!--/cloudig-ui-v1:N-->`。GPT 非当前树节点只从该节点的 `rendered_nodes` 还原；不能从当前可见分支借用。确认消息／作品归属、边界与唯一性后还原原字段；未知版本、悬空引用、错主均报解析失败，不能吞成空字符串。原生数据、源码、作品和动作定义不从截图逆推。
+
 Claude 1.1.92：Chat 的定时任务用原消息内的 `details.schedule-card` 表示；`data-osis-reminder` 为 `scheduled`（成功创建）、`operation`（管理或安排尝试）或 `fired`（实际收到触发通知）。`data-schedule-call` 是模型调用 ID；有证据时 `data-schedule-id` 是任务 ID，两者不能互换。工具块可有 `schedule_presentation`：原生消息卡回执／明确停止标记，及按相同任务 ID 只读获取的 `current` 状态快照（含观察时间）。创建回执不是当前启用证明，操作停止不是任务暂停，计划时间不是实际触发。字段缺失可读旧档，不据此猜更新、删除或成功。卡面可离线展开，但不能从档案控制线上任务。
 
 Claude 1.1.89 候选：阅读面 `data-osis-reminder="scheduled|fired"` 分别属于创建、接收通知的消息，不是新消息。归档的原始工具调用和返回仍保留。在消息、工具调用与触发 ID 均匹配时，结果块可带来自原站呈现的 `scheduled_task_receipt`（含任务身份、名称、原站时区及显示时间）；没有此字段不等于没有任务。计划时间不是实际触发时间；没有可验证的触发记录，不生成已触发状态。仅有耗时的思考不是缺失的文字。
@@ -522,6 +533,8 @@ return ADAPTERS[payloadSchema].parse({ document, manifest, payload });
 
 ### 7.12 Claude
 
+Claude 三档 1.1.97 候选：会话重读正常仍使用当次接口回包。仅在传输中断或服务端暂时失败后，若原页已取得同一组织、同一会话的消息树，且原生末行、当前叶、消息 ID 唯一、每条父链均闭合到真实起点（可以有多个），才可从当前标签抢救。此时 `capture.data_source=native_page_tree_after_interruption`，诊断码 `native-chat-tree-recovered`；Full／Tree 将页内快照保存在 `page_conversation_snapshot`，`raw_scope=native_page_tree_snapshot`、`http_capture=null`、`raw_conversation=null`。这不是 HTTP 原始字节；继续使用 `messages`、`resources`、`artifacts` 及其原有归属。Light 不因此新增整树原件。正常回包、Cowork 和旧档的字段语义不变。私有上传原图的下载响应即使只声明通用二进制，重档也按已识别的文件头设置离线图片 MIME；原始响应头仍在资源 retrieval 里，文件字节不重编码。
+
 - `1.1.81`候选的原生 Mermaid 资源可带 `mermaid:{theme:"light"|"dark",source,group_key,provenance:"native-page-render"}`。同一消息、同一源码/出现位置的两个原站主题SVG共享`group_key`（原job key），各有独立resource key；不由导出器重新绘图或反色。默认阅读仍用捕获时主题，备用主题`display_eligible:false`表示不重复插入阅读正文，不表示资源不可用。Full/Tree沿用`data_url`/`data_ref`字节池；Light默认图继续由`dom_resource_key`引用HTML，备用图直接保留`resources[].data_url`。Parser应保全两份字节及关系，不能把备用图当失败或额外正文图片；旧无`mermaid`字段的HTML不变。`capture.dom_enrichment.native_mermaid`的`graphs/current/paired`只报告本次证据，不伪造缺失主题。主题补采恢复原auto/light/dark设置与滚动位置，局部失败保留原图/源码、只记诊断。
 
 - Full/Tree `1.1.60`起可选内嵌字节池：`resource_data`是`短ID -> 完整data URL`字典；`resources[].data_ref`、`artifacts[].file_data_ref/svg_data_ref`分别替代原`data_url/file_data_url/svg_data_url`。只共用完全相同的数据字符串，不合并resource key、消息、分支、候选、下载名或失败记录，不转码。旧直接字段仍须可读；若直接字段与ref同时存在须一致，悬空、非data或冲突引用不得静默当作未下载。外层阅读HTML的`img[data-osis-data-src]`与`a[download][data-osis-data-href]`指向同一字典，本地脚本原位恢复后照常显示/下载，绝不联网。Parser惰性解引用，不执行HTML脚本；本轮不改payload富HTML、raw API/HTTP/DOM证据、工具参数和源码。Light保持原格式。无JS环境不能仅凭空src判为图片丢失，应读取字典；优化失败时保留原直接嵌入形式继续导出。
@@ -676,6 +689,8 @@ canonical JSON 不默认重复保存逐字段 locator、evidence、coverage、�
 
 1.1.71补充：压缩节点进入历史分页时，按当前分支身份加载必要的原生历史段并重读状态，不依赖此前滚动/导出形成的暖缓存；取得证据后停止，不能以无证据的空节点猜状态。既有`capture.dom_enrichment`增加`compaction_history_loads`和`compaction_states`，分别表示本次主动加载历史段次数与确认状态数；不是滚动次数或新错误框架。
 
+1.1.99：新版 Chat 直接提供同会话消息投影或已完成的原生分隔条时，`provenance` 也可为 `page-state.compactionDividerBefore` 或 `page-state.turn.items.divider`；后者的原位归属可标 `placement_provenance: "page-state.turn.sourceIds"`。原始计数仍含机器节点；HTML 阅读页的消息/回答数不含已证实的独立压缩状态。未知空节点不因此消失。
+
 ### ChatGPT 子代理及资料库文件（2026-11-20候选）
 
 同一厂商 payload 可另含 `subagent_cards`（Chat 或 Work，候选 3.7.89-light / 1.0.86-full / 1.0.86-all-branches）。每条以 `thread_id` 标识子线程，`displayName/status/icon_data` 属于原站目录；`turns[].id/status/items` 属于该子线程接口。完成事件的 `events[].raw.id` 与子轮 ID 对应，`node_id/parent` 分别标识父会话节点与消息，`turn` 是父轮标识。一个子线程可以多次回复；目录状态不等于其中每个子轮的状态。阅读层按 `items[].kind="subagent_activity"`（Tree 为 `items_by_node`）原位打开离线详情；保留无接收者的父轮等待，不冒认子代理正文。没有这组字段的旧 HTML 照常读取。此字段独立于下述 Intelligent UI 扩展。
@@ -683,6 +698,12 @@ canonical JSON 不默认重复保存逐字段 locator、evidence、coverage、�
 Work 文件的 `library_file_id` 是资料库文件身份，与消息 ID、执行器路径分别保存；`retrieval_route: "library-file-content"` 只表示确实从资料库取得原件，不表示在线链接已等同离线原件。Full/Tree 的 `embedded_size` 为实际字节；Tree 用 `resource_id` 关联内嵌数据。Light 的非图文件沿用元数据策略。消息中引用旧文件并不等于再次发送附件。没有这些可选字段的旧 HTML 不需要迁移。
 
 ### ChatGPT Intelligent UI 扩展（2026-10-15候选）
+
+GPT 轻装 3.7.104／全量和整树 1.0.103 起，已有 `basic_interaction` 计划可选含 `definition_roots: number[]`：其中每个索引指向本消息 `roots` 内按接口定义恢复的基础交互区。它不是原页当时已挂载的证明；同一计划已有的观测状态优先，未观测状态取可解释的定义初值。阅读面对应 `data-osis-bui-origin="definition"`。不得据此把整条消息升级为 `api_and_dom`、推断用户的操作，或执行原始作品代码。无此字段的旧档案保持原语义。
+
+函数图的原生呈现是同消息的离线图像资源；`placements[].method=native_function_graph` 与 `resource_id` 关联其图层快照。只有能唯一匹配原始引用时才写 `reference_index`。原始组件数据中的公式／定义域仍保留；不要把静态快照当作可编辑绘图器。
+
+该 placement 可选的 `rows` 是**这张图**的只读公式行，顺序与组件一致。`id` 是卡内行 ID，同消息不同图可以重复；`tex` 保留取得的表达式，`literal:true` 表示普通输入框或原始绘图语法而非已排版编辑器的 LaTeX。只有能实证的行色点和隐藏状态才分别写入 `color`、`hidden:true`。这些字段均可缺省；不要从第几条、颜色或行 ID 推断跨图归属。
 
 本节定义Intelligent UI三轨扩展；首次候选为3.7.59-light / 1.0.56-full / 1.0.56-all-branches，现行版本/验收状态以书签README及机器注册表为准。普通消息及现有厂商payload格式不改。
 

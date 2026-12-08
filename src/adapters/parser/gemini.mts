@@ -510,20 +510,20 @@ async function parseGemini(context: AdapterParseContext, profile: Profile, paylo
 
 export const GEMINI_LIGHT_MANIFEST: AdapterManifest = {
   id: "gemini-light-dom-v2",
-  version: "3.0.11",
+  version: "3.0.12",
   family: "gemini",
   routes: [{ format: "exporter-html", platform: "gemini", payload: "osis.gemini.chat-export/light-dom-v2", profile: "light" }],
   target: "cloudig/conversation/1.0.2",
-  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10"].map(version => ({ adapter: "gemini-light-dom-v2", version, action: "reparse_source" as const }))
+  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11"].map(version => ({ adapter: "gemini-light-dom-v2", version, action: "reparse_source" as const }))
 };
 
 export const GEMINI_FULL_MANIFEST: AdapterManifest = {
   id: "gemini-full-v1",
-  version: "3.0.11",
+  version: "3.0.12",
   family: "gemini",
   routes: [{ format: "exporter-html", platform: "gemini", payload: "osis.gemini.chat-export/full-v1", profile: "full" }],
   target: "cloudig/conversation/1.0.2",
-  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10"].map(version => ({ adapter: "gemini-full-v1", version, action: "reparse_source" as const }))
+  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11"].map(version => ({ adapter: "gemini-full-v1", version, action: "reparse_source" as const }))
 };
 
 export const geminiLightAdapter: SourceAdapter = Object.freeze({

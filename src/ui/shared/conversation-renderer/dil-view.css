@@ -81,7 +81,7 @@
 .cloudig-dil-carousel[data-dil-carousel="scroll"]>.cloudig-dil-carousel-stage {display:flex;overflow-x:auto;max-width:100%;align-items:stretch;scroll-snap-type:x proximity;padding-bottom:10px;}
 .cloudig-dil-carousel[data-dil-carousel="scroll"]>.cloudig-dil-carousel-stage>[data-dil-tag="carousel-item"] {flex:0 0 auto;width:280px;max-width:100%;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px;}
 .cloudig-dil-carousel-controls {display:flex;justify-content:flex-end;gap:8px;margin-top:10px;}
-.cloudig-dil-svg {display:block;width:100%;height:auto;max-height:440px;}
+.cloudig-dil-svg {display:block;width:100%;max-width:100%;height:auto;max-height:440px;}
 .cloudig-dil-view .cloudig-dil-icon {display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.25em;flex:0 0 auto;vertical-align:middle;color:inherit;}
 .cloudig-dil-view .cloudig-dil-icon img {width:100%;height:100%;object-fit:contain;}
 .cloudig-dil-view .cloudig-dil-icon>.cloudig-box-image {width:100%;height:100%;min-height:0;flex:1;margin:0;border:0;border-radius:0;}
@@ -136,3 +136,49 @@
 @media(max-width:600px){.cloudig-dil-window>.cloudig-interactive-body{padding:16px;}}
 @media(prefers-reduced-motion:reduce){.cloudig-dil-loading::before{animation:none}}
 }
+.cloudig-function-graph [hidden] { display:none; }
+.cloudig-function-graph { container-type:inline-size; --graph-rule:color-mix(in srgb,currentColor 20%,transparent); --graph-tone:#473326; --graph-paper:#f6e8d5; display:grid; gap:1rem; box-sizing:border-box; width:100%; max-width:64rem; padding:clamp(.75rem,2%,1.4rem); border:1px solid var(--graph-rule); border-radius:.75rem; background:color-mix(in srgb,var(--graph-paper) 46%,transparent); }
+.cloudig-conversation-renderer[data-theme="star-night"] .cloudig-function-graph { --graph-paper:#29263a; --graph-tone:#ede4fa; }
+.cloudig-graph-comparison { display:grid; gap:.85rem; align-items:start; }
+.cloudig-graph-live,.cloudig-graph-original { min-width:0; margin:0; }
+.cloudig-graph-heading,.cloudig-graph-original>summary { display:flex; align-items:center; gap:.45rem; min-height:2.3rem; box-sizing:border-box; margin:0 0 .4rem; font:600 .95rem/1.4 var(--cloudig-font-ui,sans-serif); color:inherit; }
+.cloudig-graph-heading { justify-content:space-between; }
+.cloudig-graph-original>summary { cursor:pointer; }
+.cloudig-graph-original>summary::before { content:""; border:solid currentColor; border-width:0 .12em .12em 0; width:.42em; height:.42em; transform:rotate(-45deg); margin-inline:.16em .3em; }
+.cloudig-graph-original[open]>summary::before { transform:rotate(45deg); }
+.cloudig-graph-original .cloudig-box-image { display:grid; place-items:center; margin:0; aspect-ratio:21/17; min-width:0; overflow:hidden; border-radius:.45rem; background:color-mix(in srgb,var(--graph-paper) 70%,transparent); }
+.cloudig-graph-original .cloudig-box-image img { display:block; margin:0 auto; max-width:100%; width:100%; height:100%; min-height:0; max-height:100%; object-fit:contain; }
+@container (min-width:35rem) {
+  .cloudig-graph-comparison:has(.cloudig-graph-original[open]):has(.cloudig-graph-live:not([hidden])) { grid-template-columns:1fr 1fr; }
+}
+.cloudig-graph-original:not([open])>summary { min-height:1.5rem; margin:0; }
+.cloudig-function-plot { width:100%; height:auto; display:block; color:var(--cloudig-text); touch-action:none; user-select:none; cursor:grab; background:color-mix(in srgb,currentColor 3%,transparent); border-radius:.3rem; }
+.cloudig-function-plot:active { cursor:grabbing; }
+.cloudig-learning-readout {display:block;text-align:center;font-variant-numeric:tabular-nums;margin:.35em 0;}
+.cloudig-learning-readout:empty,.cloudig-graph-parameters:empty,.cloudig-graph-formulas:empty {display:none;}
+.cloudig-function-plot .cloudig-graph-point {fill:var(--cloudig-accent);stroke:var(--graph-paper);stroke-width:2;cursor:grab;}
+.cloudig-function-plot .graph-grid { stroke:currentColor; opacity:.15; stroke-dasharray:2 3; }
+.cloudig-function-plot .graph-axes { stroke:currentColor; opacity:.65; stroke-width:1.4; }
+.cloudig-function-plot .graph-labels { fill:currentColor; font:12px system-ui,sans-serif; }
+.cloudig-function-toolbar { display:flex; gap:.4rem; justify-content:flex-end; }
+.cloudig-function-toolbar button,.cloudig-graph-formulas button { min-width:2rem; padding:.2rem .65rem; font:inherit; line-height:1.35; color:var(--cloudig-text); background:transparent; border:1px solid color-mix(in srgb,currentColor 38%,transparent); border-radius:.4em; cursor:pointer; }
+.cloudig-function-toolbar button:hover,.cloudig-graph-formulas button:hover { background:color-mix(in srgb,var(--cloudig-dil-action) 12%,transparent); }
+.cloudig-function-graph .cloudig-function-plot { width:100%; max-height:25rem; background:color-mix(in srgb,var(--graph-paper) 78%,transparent); border:1px solid var(--graph-rule); box-sizing:border-box; }
+.cloudig-function-plot [data-curve],.cloudig-graph-formulas svg path { stroke:color-mix(in srgb,var(--curve-source) 72%,var(--graph-tone)); }
+.cloudig-function-graph details summary { cursor:pointer; }
+.cloudig-graph-parameters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.6rem 1.3rem; padding:.7rem 0; border-block:1px solid var(--graph-rule); }
+.cloudig-graph-parameters label { display:grid; align-items:center; grid-template-columns:auto minmax(3em,1fr) minmax(2.6em,auto); gap:.55em; }
+.cloudig-graph-parameters input[type=range] { appearance:none; display:block; width:100%; height:1.1em; margin:0; background:transparent; cursor:pointer; }
+.cloudig-graph-parameters input[type=range]::-webkit-slider-runnable-track { height:.28em; border-radius:.2em; background:color-mix(in srgb,var(--cloudig-text) 35%,transparent); }
+.cloudig-graph-parameters input[type=range]::-webkit-slider-thumb { appearance:none; width:1em; height:1em; margin-top:-.36em; border-radius:50%; background:var(--cloudig-dil-action); border:1px solid var(--cloudig-text); }
+.cloudig-graph-parameters output { text-align:end; font-variant-numeric:tabular-nums; }
+.cloudig-graph-formulas { display:grid; gap:.3em; }
+.cloudig-graph-formulas>div { display:flex; align-items:center; flex-wrap:wrap; gap:.4em; }
+.cloudig-graph-formulas label { display:flex; align-items:center; flex:1; min-width:0; gap:.55em; overflow-x:auto; }
+.cloudig-graph-formulas label input { flex:none; }
+.cloudig-graph-formulas label svg { flex:none; }
+.cloudig-graph-formulas>div:has(input[type=checkbox]:not(:checked)) label { opacity:.65; }
+.cloudig-graph-editor { flex:1 1 50%; min-width:5em; color:inherit; background:transparent; border:1px solid currentColor; padding:.3em; }
+.cloudig-function-graph details>img { max-width:100%; height:auto; }
+
+.cloudig-dil-original-svg img{display:block;max-width:100%;width:100%;height:auto}

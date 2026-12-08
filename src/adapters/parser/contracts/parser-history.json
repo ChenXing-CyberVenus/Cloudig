@@ -1,6 +1,6 @@
 {
   "schema": "cloudig/parser-history/1.0.0",
-  "current_parser": "1.1.61",
+  "current_parser": "1.1.65",
   "releases": [
     {
       "version": "1.0.0",
@@ -1015,6 +1015,64 @@
         "grok-light-dom-v2": "3.0.9",
         "grok-full-v1": "3.0.9",
         "grok-all-branches-v1": "3.0.9"
+      }
+    },
+    {
+      "version": "1.1.62",
+      "date": "2026-12-06",
+      "source_commit": "9e2086702e1c493e018302562eee5a6d5f33b4c7",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.15",
+        "chatgpt-full-v1": "3.0.15",
+        "chatgpt-all-branches-v1": "3.0.15",
+        "gemini-light-dom-v2": "3.0.12",
+        "gemini-full-v1": "3.0.12",
+        "deepseek-light-messages-v2": "3.0.8",
+        "deepseek-full-v1": "3.0.8",
+        "deepseek-all-branches-v1": "3.0.8",
+        "grok-light-dom-v2": "3.0.10",
+        "grok-full-v1": "3.0.10",
+        "grok-all-branches-v1": "3.0.10",
+        "doubao-light-dom-v2": "3.0.11",
+        "doubao-full-dom-v1": "3.0.11",
+        "yuanbao-light-dom-v2": "3.0.8",
+        "yuanbao-full-dom-v1": "3.0.8",
+        "mistral-light-dom-rsc-v2": "3.0.10",
+        "mistral-full-v1": "3.0.10",
+        "mistral-all-branches-v1": "3.0.10",
+        "claude-light-dom-v1": "3.0.17",
+        "claude-full-capture-v1": "3.0.17",
+        "claude-all-branches-v1": "3.0.17"
+      }
+    },
+    {
+      "version": "1.1.63",
+      "date": "2026-12-06",
+      "source_commit": "e66bfe0ad0d1c6c3e439049d8f63aa05154d7b46",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.16",
+        "chatgpt-full-v1": "3.0.16",
+        "chatgpt-all-branches-v1": "3.0.16"
+      }
+    },
+    {
+      "version": "1.1.64",
+      "date": "2026-12-07",
+      "source_commit": "f18f96c47adbb760b459c1e33b165ede5cdcac7c",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.17",
+        "chatgpt-full-v1": "3.0.17",
+        "chatgpt-all-branches-v1": "3.0.17"
+      }
+    },
+    {
+      "version": "1.1.65",
+      "date": "2026-12-07",
+      "source_commit": "ff007459088d4d1c1e40a75477ee861134d80593",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.18",
+        "chatgpt-full-v1": "3.0.18",
+        "chatgpt-all-branches-v1": "3.0.18"
       }
     }
   ]

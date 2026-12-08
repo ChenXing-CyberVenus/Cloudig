@@ -9,7 +9,7 @@ export type BoxContext = Readonly<{
   document: Document;
   language: "zh" | "en";
   signal: AbortSignal;
-  image: (path: string, alt: string, tone?: "current") => HTMLElement;
+  image: (path: string, alt: string, tone?: "current" | "drawing") => HTMLElement;
   file?: (resource: string, name: string) => HTMLElement;
   /** Shared safe Markdown/math renderer; never raw HTML from a card. */
   richText?: (source: string) => HTMLElement;

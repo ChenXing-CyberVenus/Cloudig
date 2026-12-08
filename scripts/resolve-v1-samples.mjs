@@ -16,7 +16,7 @@ export async function resolveV1Samples(root, batches) {
   const selected = new Map();
   for(const folder of folders) {
     const names = (await readdir(folder,{withFileTypes:true})).filter(e=>e.isFile()&&/\.html$/iu.test(e.name)).map(e=>e.name).sort();
-    const batchKeys = new Set();
+    const captures = new Map();
     for(const name of names) {
       const file = path.join(folder,name), manifest = await probeExporterManifest(file);
       if(!manifest) throw Error(`Sample has no supported manifest: ${file}`);
@@ -28,12 +28,13 @@ export async function resolveV1Samples(root, batches) {
       // Case name retains deliberately different branches/cases of one chat.
       // A missing source identity cannot justify replacing an older original.
       const key = JSON.stringify([manifest.platform,profile,identity ?? file,caseName]);
-      if(batchKeys.has(key)) throw Error(`Ambiguous duplicate Sample case/profile: ${file}`);
-      batchKeys.add(key);
-      selected.set(key,{file,name,batch:path.basename(folder),platform:manifest.platform,profile,version,caseName});
+      const group = captures.get(key) ?? [];
+      group.push({file,name,batch:path.basename(folder),platform:manifest.platform,profile,version,caseName});
+      captures.set(key,group);
     }
+    for (const [key, group] of captures) selected.set(key,group);
   }
-  const values=[...selected.values()].sort((a,b)=>a.file.localeCompare(b.file,'en'));
+  const values=[...selected.values()].flat().sort((a,b)=>a.file.localeCompare(b.file,'en'));
   const counts=new Map(); for(const v of values) counts.set(v.name.toLowerCase(),(counts.get(v.name.toLowerCase())??0)+1);
   const used = new Set();
   for(const value of values) {

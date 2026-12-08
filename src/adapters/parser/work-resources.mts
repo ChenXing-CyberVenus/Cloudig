@@ -19,8 +19,10 @@ export class WorkResources {
       if (typeof meta["size"] === "number" && meta["size"] !== embedded.byteLength) throw new TypeError("Saved work resource byte size mismatch");
       resource = { kind: embedded.mime.startsWith("image/") ? "image" : "file", availability: "embedded", ...(name ? { name } : {}),
         mime: embedded.mime, bytes: embedded.byteLength, sha256: embedded.sha256, ...(embedded.byteLength ? { data_base64: embedded.dataBase64 } : {}), ...(url ? { original: { url } } : {}) };
+    } else if (meta["metadata_only"] === true) {
+      resource = {kind:"file", availability:"metadata_only", mime, ...(name ? {name} : {}), ...(url ? {original:{url}} : {})};
     } else resource = { kind: mime.startsWith("image/") ? "image" : "file", availability: url ? "external" : "metadata_only", mime, ...(name ? { name } : {}), ...(url ? { url } : {}) };
-    const key = JSON.stringify([name, resource["mime"], resource["sha256"], url]);
+    const key = JSON.stringify([name, resource["mime"], resource["sha256"], url, resource["availability"], meta["identity"]]);
     const existing = this.#ids.get(key); if (existing) return existing;
     const id = `r${this.values.length + 1}`;
     this.values.push({ id, ...resource }); this.#ids.set(key, id); return id;

@@ -723,6 +723,31 @@ function projectMessageContent(input: Readonly<{
   const visibleText = blocks.filter(raw => object(raw)?.["type"] === "text" && object(raw)?.["reading_surface_visible"] !== false);
   const useCapturedText = capturedText.length > 0 && capturedText.length === visibleText.length;
   const capturedActivities = input.cowork === true && useCapturedText && capturedText.some(panel => /data-osis-cowork-tool-id|data-osis-cowork-activity-label|class="thinking activity"/u.test(panel));
+  // Some native tools have no rendered disclosure. If the immediately surrounding
+  // recorded calls belong to the same activity, that activity owns the gap too.
+  const activityAnchor = new Map<string,string>();
+  if (capturedActivities) {
+    const panels = new Map<string,number>();
+    let ordinal = 0;
+    for (const html of capturedText) for (const node of elements(parseFragment(html))) {
+      if (node.tagName !== "details" || !hasClass(node,"activity")) continue;
+      ordinal++;
+      for (const child of elements(node)) {
+        const id = attr(child,"data-osis-cowork-tool-id");
+        if (id) panels.set(id,ordinal);
+      }
+    }
+    const calls = values(message["cowork_page_tools"]).flatMap(raw => {
+      const b=object(raw); return b?.["type"]==="tool_use" && typeof b["id"]==="string" ? [b["id"]] : [];
+    });
+    let previous: string | undefined;
+    let gap: string[] = [];
+    for (const id of calls) {
+      if (!panels.has(id)) { gap.push(id); continue; }
+      if (previous && panels.get(previous)===panels.get(id)) for (const missing of gap) activityAnchor.set(missing,id);
+      previous=id;gap=[];
+    }
+  }
   const capturedStepLabels = new Set(capturedActivities ? capturedText.flatMap(panel => elements(parseFragment(panel))
     .filter(n => hasClass(n, "activity") && elements(n).some(c => hasClass(c, "thinking-step")))
     .map(n => n.childNodes.find(c => "tagName" in c && c.tagName === "summary"))
@@ -849,7 +874,10 @@ function projectMessageContent(input: Readonly<{
       const label = heading && "childNodes" in heading ? plain(heading).trim() : "";
       if (label) activityLabels.add(label);
       const ids = new Set(elements(node).flatMap(n => attr(n, "data-osis-cowork-tool-id") ? [attr(n, "data-osis-cowork-tool-id")!] : []));
-      const matchingTools = allTools.filter(b => ids.has(String(b["id"] ?? b["tool_use_id"])) && ["tool_use", "tool_result"].includes(String(b["type"])));
+      const matchingTools = allTools.filter(b => {
+        const id = String(b["id"] ?? b["tool_use_id"]);
+        return ids.has(activityAnchor.get(id) ?? id) && ["tool_use", "tool_result"].includes(String(b["type"]));
+      });
       // If an ID has no structured witness, keep the captured process content.
       // Never discard an unfamiliar tool merely because its vendor name is new.
       const knownIds = new Set(matchingTools.map(b => String(b["id"] ?? b["tool_use_id"])));
@@ -1213,29 +1241,29 @@ async function parseClaudeWeb(context: AdapterParseContext, profile: Profile, pa
 
 export const CLAUDE_LIGHT_MANIFEST: AdapterManifest = {
   id: "claude-light-dom-v1",
-  version: "3.0.16",
+  version: "3.0.17",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/light-dom-v1", profile: "light" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15"].map(version => ({ adapter: "claude-light-dom-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16"].map(version => ({ adapter: "claude-light-dom-v1", version, action: "reparse_source" as const }))
 };
 
 export const CLAUDE_FULL_MANIFEST: AdapterManifest = {
   id: "claude-full-capture-v1",
-  version: "3.0.16",
+  version: "3.0.17",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/full-capture-v1", profile: "full" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15"].map(version => ({ adapter: "claude-full-capture-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16"].map(version => ({ adapter: "claude-full-capture-v1", version, action: "reparse_source" as const }))
 };
 
 export const CLAUDE_TREE_MANIFEST: AdapterManifest = {
   id: "claude-all-branches-v1",
-  version: "3.0.16",
+  version: "3.0.17",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/all-branches-v1", profile: "tree" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15"].map(version => ({ adapter: "claude-all-branches-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16"].map(version => ({ adapter: "claude-all-branches-v1", version, action: "reparse_source" as const }))
 };
 
 export const claudeLightAdapter: SourceAdapter = Object.freeze({

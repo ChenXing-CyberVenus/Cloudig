@@ -141,17 +141,20 @@ test("Cowork repeated activity labels retain distinct IDs, unknown tools and tra
     payload['resources'] = []; payload['artifacts'] = []; m['media'] = []; m['attachments'] = [];
     delete m['public_activity_summary'];
     m['blocks'] = [{type:'text',markdown:'first last'}];
-    m['cowork_page_tools'] = ['one','two','unplaced'].flatMap(id => [
+    m['cowork_page_tools'] = ['one','hidden','next','two','unplaced'].flatMap(id => [
       {type:'tool_use',id,name:'NewVendorTool',input:{id}}, {type:'tool_result',tool_use_id:id,content:[{type:'text',text:id}]}]);
-    const group = (id: string) => `<details class="thinking activity"><summary>Same heading</summary><div class="thinking-body"><details class="tool cowork-tools"><summary>Tools</summary><details data-osis-cowork-tool-id="${id}"><summary>captured ${id}</summary><p>visible ${id}</p></details></details><div class="activity-done">Done</div></div></details>`;
+    const group = (...ids: string[]) => {
+      const tools = ids.map(id => `<details data-osis-cowork-tool-id="${id}"><summary>captured ${id}</summary><p>visible ${id}</p></details>`).join("");
+      return `<details class="thinking activity"><summary>Same heading</summary><div class="thinking-body"><details class="tool cowork-tools"><summary>Tools</summary>${tools}</details><div class="activity-done">Done</div></div></details>`;
+    };
     await writeFile(scope.file,html(manifest('light',String(payload['format'])),payload,
-      `<article data-message-id="assistant-1"><div class="markdown"><p>first</p>${group('one')}<p>last</p></div>${group('two')}${group('unknown')}</article>`));
+      `<article data-message-id="assistant-1"><div class="markdown"><p>first</p>${group('one','next')}<p>last</p></div>${group('two')}${group('unknown')}</article>`));
     const e = await extractHtmlRecord({filePath:scope.file,temporaryRoot:scope.base});
     const content = ((e.parsed.draft['messages'] as JsonObject[])[1]!['content'] as JsonObject[]);
-    assert.equal(content.filter(b=>b['type']==='tool' && b['kind']==='call').length,3);
+    assert.equal(content.filter(b=>b['type']==='tool' && b['kind']==='call').length,5);
     const call = (id: string) => content.findIndex(b=>(b['input'] as JsonObject)?.['id']===id);
     const last = content.findIndex(b=>String(b['html']??'').includes('last'));
-    assert.ok(call('one')<last && last<call('two'));
+    assert.ok(call('one')<call('hidden') && call('hidden')<call('next') && call('next')<last && last<call('two'));
     assert.ok(content.some(b=>b['type']==='reasoning' && String(b['text']).includes('visible unknown')));
     assert.ok(!content.some(b=>String(b['html']??'').includes('captured one')));
     assert.doesNotThrow(()=>assembleConversationRecord({...e,parserVersion:'1.1.38',timestamp:'2026-10-17T12:00:00Z'}));

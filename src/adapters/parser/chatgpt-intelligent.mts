@@ -1,10 +1,11 @@
+import { capturedPlotSurface } from "./captured-plot-surface.mts";
 import { ownedTaskView } from "../../core/records/chatgpt-task.mts";
 import { workContainer } from "./work-container.mts";
 import { parseFragment, serializeOuter, type DefaultTreeAdapterTypes as Tree } from "parse5";
 import { isJsonObject, type JsonObject, type JsonValue } from "../../core/contracts/types.mts";
 import { parseDilProgram, unwrapDil, isDilJsx, walkDil, dilLiteral, dilVisibleText, DIL_VIEW_FORMAT, DIL_SOURCE_FORMAT, type DilAst } from "../../core/records/dil-program.mts";
 import { inertStandaloneSvg, inertHtmlEvidence } from "./inert-html.mts";
-import { staticDilEvidence } from "./dil-static-evidence.mts";
+import { immutableSvg, staticDilEvidence } from "./dil-static-evidence.mts";
 import { projectSearchReferences } from "./chatgpt-search-references.mts";
 const obj = (v: JsonValue | undefined): JsonObject => isJsonObject(v) ? v : {};
 const list = (v: JsonValue | undefined): JsonObject[] => Array.isArray(v) ? v.filter(isJsonObject) : [];
@@ -99,6 +100,30 @@ export class ChatGptIntelligentUi {
       const svg = elements(element).find(n => n.tagName === "svg"), clean = svg && inertStandaloneSvg(serializeOuter(svg));
       if (clean) { const path = register(`chart-${index}`, { src: svgUrl(clean), mime_type: "image/svg+xml" }, `chart-${index}.svg`); if (path) snapshots[index] = path; }
     }
+    const staticSvgs: JsonObject = {};
+    const drawn = new Map<string,DilAst[]>(), captured = new Map<string,string[]>();
+    for (const root of program.roots) walkDil(root, n=>{
+      if (!isDilJsx(n) || n["arguments"][0]?.value !== "svg") return;
+      const box = str(obj(dilLiteral(n["arguments"][1],constants))["viewBox"]).trim();
+      if (box) drawn.set(box,[...(drawn.get(box)??[]),n]);
+    });
+    if (drawn.size) for(const img of dom){
+      if(img.tagName !== "img") continue;
+      const id = attr(img,"data-osis-ui-resource");
+      if(!id || !resourcePaths[id]) continue;
+      const original=str(resolve(id)["src"]);
+      const header=/^data:image\/svg\+xml((?:;[^,]*)?),/iu.exec(original);
+      if(!header)continue;
+      let xml:string;
+      try{const data=original.slice(header[0].length);xml=/;base64(?:;|$)/i.test(header[1]!)?Buffer.from(data,"base64").toString("utf8"):decodeURIComponent(data);}
+      catch{continue;}
+      const box=/<svg\b[^>]*?\bviewBox=["']([^"']+)["']/iu.exec(xml)?.[1]?.trim();
+      if(box&&drawn.has(box))captured.set(box,[...(captured.get(box)??[]),str(resourcePaths[id])]);
+    }
+    for(const [box, nodes] of drawn){
+      const paths=captured.get(box);
+      if(nodes.length===1 && paths?.length===1 && immutableSvg(nodes[0]!)) staticSvgs[String(nodes[0]!.start)]=paths[0]!;
+    }
     const basic = obj(record["basic_interaction"]), icons: JsonObject = {};
     for (const [name, value] of Object.entries(obj(basic["icons"]))) if (typeof value === "string") { const clean = inertStandaloneSvg(value); if (clean) { const path = register(`icon-${name}`, { src: svgUrl(clean), mime_type: "image/svg+xml" }, `${name}.svg`); if (path) icons[name] = path; } }
     // Associate captured glyphs only inside an unambiguous, message-owned
@@ -167,7 +192,51 @@ export class ChatGptIntelligentUi {
       }
     };
     for (const root of program.roots) visit(staticDilEvidence(root, constants), []);
-    for (const placement of list(record["placements"])) if (placement["method"] === "owner_scoped_map") { const p = resourcePaths[str(placement["resource_id"])]; if (p) snapshots[String(placement["reference_index"])] = p; }
+    const graphs: JsonObject = {};
+    for (const placement of list(record["placements"])) {
+      const index = placement["reference_index"];
+      if (typeof index !== "number" || !Number.isSafeInteger(index) || !references[index]) continue;
+      const asset = resourcePaths[str(placement["resource_id"])];
+      if (placement["method"] === "owner_scoped_map" && asset) snapshots[String(index)] = asset;
+      if (placement["method"] === "native_function_graph" && references[index]["category"] === "learning_block") {
+        graphs[String(index)] = { ...obj(graphs[String(index)]), rows: list(placement["rows"]), parameters: list(placement["parameters"]) };
+        if (asset) snapshots[String(index)] = asset;
+      }
+      if (placement["method"] === "learning_state" && references[index]["category"] === "learning_block") {
+        const siblings=list(record["placements"]).filter(p=>p["method"]==="learning_state"&&p["reference_index"]===index);
+        if(siblings.length!==1)continue;
+        graphs[String(index)]={...obj(graphs[String(index)]),state:placement};
+      }
+    }
+    // Match evidence within the original learning slot, independently of the
+    // presence or order of captured-state records. An overlaid label may belong
+    // to the plot even though it is a sibling of the SVG or canvas image.
+    for (const [index, ref] of references.entries()) {
+      if (ref["category"] !== "learning_block") continue;
+      const slots = dom.filter(n => attr(n, "data-osis-learning") === String(index));
+      if (slots.length !== 1) continue;
+      const slot = slots[0]!;
+      const owned = (node: Tree.Element): boolean => {
+        for (let p=node.parentNode; p && "tagName" in p; p=p.parentNode) {
+          if(p===slot)return true;
+          if(attr(p,"data-osis-learning")!==undefined)return false;
+        }
+        return false;
+      };
+      const children=elements(slot).filter(owned);
+      const plots=children.filter(n => n.tagName==="svg" && ["img","group"].includes(attr(n,"role")??"") && attr(n,"aria-label"));
+      const pictures=children.filter(n => n.tagName==="img" && attr(n,"data-osis-ui-resource"));
+      const surface=capturedPlotSurface(slot,plots.length?plots:pictures,key=>resourcePaths[key]?str(resolve(key)["src"]):undefined);
+      if (!surface && snapshots[String(index)]) continue;
+      const svg=surface ?? (plots.length===1 ? inertStandaloneSvg(serializeOuter(plots[0]!)) : undefined);
+      if (svg) {
+        const path=register("learning-"+index,{src:svgUrl(svg),mime_type:"image/svg+xml"},"graph.svg");
+        if(path)snapshots[String(index)]=path;
+      } else if (!plots.length && pictures.length===1) {
+        const path=resourcePaths[attr(pictures[0]!,"data-osis-ui-resource")!];
+        if(path)snapshots[String(index)]=path;
+      }
+    }
     // Preserve existing source-owned Mermaid pictures rather than repaint them.
     const mermaids = dom.filter(n => (attr(n, "class") || "").split(/\s/u).some(c => c === "osis-mermaid-card" || c === "osis-ui-mermaid"));
     const diagram = (ref: JsonObject): JsonObject => {
@@ -191,6 +260,8 @@ export class ChatGptIntelligentUi {
     });
     const bundle: JsonObject = { format: DIL_SOURCE_FORMAT, source_message: id, code: source, constants, app_data: obj(dil["appData"]), widgets, references,
       ...(taskIds.size ? { task_snapshots: taskSnapshots } : {}), captured_state: capturedState, resource_paths: resourcePaths, source_links: sourceLinks, snapshots, icons,
+      ...(Object.keys(staticSvgs).length ? { static_svgs: staticSvgs } : {}),
+      ...(Object.keys(graphs).length ? { function_graphs: graphs } : {}),
       styles: obj(basic["styles"]), colors: obj(basic["colors"]), media: list(record["media"]),
       original: raw["content"] ?? {}, captured: obj(record["capture"]) };
     const output: JsonObject[] = [];
@@ -215,6 +286,8 @@ export class ChatGptIntelligentUi {
       const assetNodes: DilAst[] = []; walkDil(root, node => { if (isDilJsx(node)) assetNodes.push(node); });
       for (const node of assetNodes.sort((a,b) => a.start-b.start)) {
         const props = obj(dilLiteral(node["arguments"][1], constants));
+        const originalSvg = staticSvgs[String(node.start)];
+        if(typeof originalSvg==="string")addAsset(originalSvg,str(props["ariaLabel"]),"image");
         const resolution = str(props["__resolutionId"]);
         if (resolution) collect(obj(obj(obj(dil["appData"])["opGenui"])["componentResults"])[resolution]);
         if (props["url"]) collect(props["url"]);

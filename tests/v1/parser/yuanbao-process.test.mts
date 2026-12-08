@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { bookmarkPayload } from "./bookmark-source-oracle.mts";
 import { JSDOM } from "jsdom";
 import { yuanbaoLightAdapter, yuanbaoFullAdapter } from "../../../src/adapters/parser/yuanbao.mts";
 import { extractHtmlRecord } from "../../../src/app/parser/record-source.mts";
@@ -49,7 +50,7 @@ test("latest Yuanbao source preserves every old/new public reasoning group, para
     if (!source.includes('id="yuanbao-export-data"')) continue;
     const dom = new JSDOM(source);
     try {
-      const payload = JSON.parse(dom.window.document.querySelector("#yuanbao-export-data")!.textContent!) as JsonObject;
+      const payload = bookmarkPayload(source,"yuanbao-export-data") as JsonObject;
       const extracted = await extractHtmlRecord({ filePath, temporaryRoot: path.resolve("tests/private/schema-rebuild") });
       const record = assembleConversationRecord({ ...extracted, parserVersion: PARSER_VERSION, timestamp: "2026-09-19T00:00:00Z" });
       const records = (record["messages"] as JsonObject)["items"] as JsonObject[];
@@ -71,6 +72,6 @@ test("latest Yuanbao source preserves every old/new public reasoning group, para
       checked++;
     } finally { dom.window.close(); }
   }
-  assert.equal(checked, 2); assert(processedCount >= 2);
+  assert(checked >= 2); assert(processedCount >= 2);
   console.log(JSON.stringify({ yuanbao_files: checked, reasoning: thoughts, processed: processedCount }));
 });

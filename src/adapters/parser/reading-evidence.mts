@@ -7,7 +7,7 @@ import { inertStandaloneSvg } from "./inert-html.mts";
 const CARD_CLASS = "osis-mermaid-card";
 const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 
-function parseAttributes(startTag: string): Record<string, string> {
+export function parseAttributes(startTag: string): Record<string, string> {
   const result: Record<string, string> = {};
   // A Full export can put tens of megabytes of base64 in one attribute.
   // V8's two-byte regexp path (e.g. a Chinese filename beside that data URL)

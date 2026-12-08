@@ -112,7 +112,8 @@ export class GeminiRichContent {
   #mediaBlock(raw: JsonObject, owner: string, companion?: Readonly<{ caption?: string; lyrics?: string; poster?: string; title?: string }>): JsonObject[] {
     if (raw["message_id"] !== owner) throw new TypeError("Gemini media belongs to a different source message");
     const key = text(raw["resource"]), mime = text(raw["mime"]) ?? "application/octet-stream", name = text(raw["name"]) ?? "media";
-    const resource = key ? this.#resource(key, owner) : this.pool.add({ name, mime, source_url: raw["access_url"] ?? raw["url"] ?? "" });
+    const infoOnly = !key && Object.hasOwn(raw,"access_url");
+    const resource = key ? this.#resource(key, owner) : this.pool.add({ name, mime, metadata_only: infoOnly, identity:raw["key"]??name, source_url: raw["access_url"] ?? raw["url"] ?? "" });
     if (!/^(?:audio|video)\//u.test(mime)) return [{ type: "attachment", resource }];
     const local = key ? this.#resources.get(key) : undefined;
     const mediaPath = `media/${mime.startsWith("video") ? "video" : "audio"}`;
@@ -120,6 +121,10 @@ export class GeminiRichContent {
     if (local) files.push({ path: mediaPath, resource });
     const tag = mime.startsWith("video") ? "video" : "audio";
     const poster = companion?.poster ?? text(raw["poster_resource"]);
+    if (infoOnly) {
+      return [...(poster ? [{type:"image",resource:this.#resource(poster,owner)}] : []), {type:"attachment", resource},
+        ...(companion?.lyrics ? [{type:"text",text:companion.lyrics}] : [])];
+    }
     if (poster) files.push({ path: "cover", resource: this.#resource(poster, owner) });
     if (companion?.caption) files.push({ path: "captions.vtt", resource: this.#resource(companion.caption, owner) });
     const track=companion?.caption?'<track kind="captions" src="captions.vtt" default>':"";
@@ -183,7 +188,10 @@ export class GeminiRichContent {
         const titleNode=nodes.find(n=>/^h[1-6]$/u.test(n.tagName)),lyricNode=nodes.find(n=>(a(n,"class")??"").split(/\s/u).includes("plain-text"));
         const poster=members.map(m=>text(m["poster_resource"])).find(Boolean);
         const block=this.#mediaBlock(audio[0]!,owner,{...(captions[0]?{caption:String(captions[0]["resource"])}:{}),...(poster?{poster}:{}),...(titleNode?{title:plain(titleNode)}:{}),...(lyricNode?{lyrics:plain(lyricNode)}:{})});
-        for(const member of members){this.#used.add(String(member["key"]));if(member!==audio[0]){const key=text(member["resource"]);block.push({type:"attachment",resource:key?this.#resource(key,owner):this.pool.add({name:member["name"]??"media",mime:member["mime"]??"application/octet-stream",source_url:member["access_url"]??member["url"]??""})});}}
+        for(const member of members){this.#used.add(String(member["key"]));if(member!==audio[0]){
+          if(String(member["mime"]).startsWith("video/"))block.push(...this.#mediaBlock(member,owner));
+          else {const key=text(member["resource"]);block.push({type:"attachment",resource:key?this.#resource(key,owner):this.pool.add({name:member["name"]??"media",mime:member["mime"]??"application/octet-stream",metadata_only:Object.hasOwn(member,"access_url"),identity:member["key"]??"",source_url:member["access_url"]??member["url"]??""})});}
+        }}
         const description=nodes.filter(n=>n.tagName==="p"&&n.parentNode===node).map(plain).join("\n");
         return [...(description?[{type:"text",text:description}]:[]),...block];
       }

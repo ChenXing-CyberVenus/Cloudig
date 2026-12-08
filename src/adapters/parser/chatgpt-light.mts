@@ -15,7 +15,7 @@ import { isSourceSummary, prepareChatGptActivities, sourceSummaryIsDerived } fro
 
 export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
   id: "chatgpt-light-items-v2",
-  version: "3.0.14",
+  version: "3.0.18",
   family: "chatgpt",
   routes: [{
     format: "exporter-html",
@@ -28,7 +28,7 @@ export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
     adapter: "chatgpt-light-items-v2",
     version: "1.3.0",
     action: "reparse_source"
-  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
+  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
 };
 
 function object(value: JsonValue | undefined): JsonObject | undefined {
@@ -543,7 +543,15 @@ function projectParts(
   additionalOwnerIds: readonly string[] = [],
   reading?: ReadonlyMap<string, string>
 ): JsonObject[] {
-  const recorded = recordedTextBody(item, additionalOwnerIds, reading, resources, mermaid);
+  const origin = object(item["assistant_origin"]);
+  const commentary = item["kind"] === "assistant" && item["presentation"] === "public_preamble" && origin?.["channel"] === "commentary";
+  const completion = (part: JsonObject | undefined): string | undefined => {
+    if (!commentary || part?.["type"] !== "md" || typeof part["text"] !== "string") return;
+    const match = /^::browser-complete\{title=("(?:[^"\\\r\n]|\\.)*")\}$/u.exec(part["text"].trim());
+    if (!match) return;
+    try { return sourceText(JSON.parse(match[1]!)); } catch { return; }
+  };
+  const recorded = values(item["parts"]).some(raw => completion(object(raw))) ? undefined : recordedTextBody(item, additionalOwnerIds, reading, resources, mermaid);
   if (recorded) return recorded;
   const result: JsonObject[] = [];
   const ownerIds = unique([
@@ -554,6 +562,8 @@ function projectParts(
     const part = object(raw);
     if (!part) continue;
     const type = sourceText(part["type"]);
+    const completed = completion(part);
+    if (completed) { result.push({ type: "status", title: completed }); continue; }
     const intelligent = resources.intelligent?.project(part, ownerIds, source => { const evidence = mermaid.take(ownerIds, source); return evidence ? resources.addRenderedDiagram(evidence.dataUrl) : undefined; });
     if (intelligent) result.push(...intelligent);
     else if (type === "html") {

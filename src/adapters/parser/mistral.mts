@@ -743,7 +743,7 @@ async function parseMistral(context: AdapterParseContext, profile: Profile, payl
 }
 
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
-  return { id, version: "3.0.9", family: "mistral", routes: [{ format: "exporter-html", platform: "mistral", payload, profile }], target: "cloudig/conversation/1.0.2", update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8"].map(version => ({ adapter: id, version, action: "reparse_source" as const })) };
+  return { id, version: "3.0.10", family: "mistral", routes: [{ format: "exporter-html", platform: "mistral", payload, profile }], target: "cloudig/conversation/1.0.2", update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9"].map(version => ({ adapter: id, version, action: "reparse_source" as const })) };
 }
 
 export const MISTRAL_LIGHT_MANIFEST = manifest("mistral-light-dom-rsc-v2", "osis.mistral.chat-export/light-dom-rsc-v2", "light");

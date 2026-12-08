@@ -34,6 +34,41 @@ public partial class MainWindow
         async Task Key(string key,int code){foreach(var type in new[]{"keyDown","keyUp"})await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",JsonSerializer.Serialize(new{type,key,code=key,windowsVirtualKeyCode=code}));await Task.Delay(100);}
         const string views="[...document.querySelectorAll('.reader-conversation-scroll .cloudig-dil-view')]";
         string View(string prefix)=>$"{views}.find(n=>n.innerText.trim().startsWith({JsonSerializer.Serialize(prefix)}))";
+        if(audit.Query.Contains("function-graph=1",StringComparison.Ordinal))
+        {
+            const string graph="document.querySelector('.cloudig-function-graph:has(input[type=range])')";
+            const string input="("+graph+").querySelector('input[type=range]')";
+            const string curve="("+graph+").querySelector('path[data-curve]')";
+            await Wait($"!!{graph} && ({curve})?.getAttribute('d')?.length>10");
+            await Read($"({graph}).querySelector('.cloudig-graph-comparison').scrollIntoView({{block:'start'}})");
+            await Wait($"({graph}).querySelector('details[open] img')?.naturalWidth>0 && !!({graph}).querySelector('svg[data-captured-axes=true],svg[data-axis-source=saved-scene]')");
+            const string siblings="[...document.querySelectorAll('.cloudig-function-graph')].filter(g=>g!=="+graph+").flatMap(g=>[...g.querySelectorAll('[data-curve]')].map(p=>p.getAttribute('d')))";
+            var siblingPaths=await Read(siblings);
+            var center=await Point(input);
+            var initial=await Read($"({curve}).getAttribute('d')");
+            var start=await Read($"({input}).value");
+            await Mouse("mousePressed",center.X,center.Y,true);
+            await Mouse("mouseMoved",center.X+43,center.Y,true);
+            await Mouse("mouseReleased",center.X+43,center.Y);
+            await Wait($"({input}).value!=={start} && ({curve}).getAttribute('d')!=={initial}");
+            if(await Read(siblings)!=siblingPaths)throw new InvalidDataException("Dragging one graph changed another graph");
+            await Read($"({graph}).querySelector('.cloudig-graph-comparison').scrollIntoView({{block:'start'}})");
+            await Task.Delay(150);
+            await Capture("function-graph");
+            await Pointer($"({graph}).querySelectorAll('.cloudig-function-toolbar button')[2]");
+            await Wait($"({input}).value==={start} && ({curve}).getAttribute('d')==={initial}");
+            var factsJson=await Read($"({{graphs:document.querySelectorAll('.cloudig-function-graph').length,curves:({graph}).querySelectorAll('[data-curve]').length,parameters:({graph}).querySelectorAll('input[type=range]').length,initial:({input}).value,reset:true}})");
+            await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile,"function-graph.json"),factsJson);
+            const string annotated="document.querySelector('.cloudig-function-graph:has([data-point]) .cloudig-graph-original[open] img')";
+            if(await Read($"!!{annotated}")=="true"){
+                await Read($"({annotated}).scrollIntoView({{block:'center'}})");
+                await Wait($"({annotated}).complete && ({annotated}).naturalWidth>0");
+                await Task.Delay(150);
+                await Capture("annotated-plot");
+            }
+            TraceVisualAudit("function-graph-passed","native pointer changed value and curve; reset restored both");
+            return;
+        }
         await Wait($"{views}.length>=40&&!document.querySelector('.cloudig-dil-loading')");
         if(audit.Query.Contains("search-gallery-review=1",StringComparison.Ordinal))
         {

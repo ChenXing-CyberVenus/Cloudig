@@ -13,6 +13,7 @@ import type { ByteFingerprint } from "../storage/stream.mts";
 import { extractStaticReadingEvidence } from "./reading-evidence.mts";
 import { parseStreamingJson } from "./json-object-stream.mts";
 import { parseRecordJson } from "../../core/records/json.mts";
+import { BYTE_SECTION_TYPE, restoreBookmarkSection, type ScriptLocation } from "./bookmark-storage.mts";
 import { exporterCapture, type CapturedSourceTime } from "../../core/records/source-time.mts";
 
 const SCRIPT_OPEN = Buffer.from("<script", "ascii");
@@ -72,8 +73,9 @@ async function collectJsonScripts(
     onProgress?: (phase: "fingerprint" | "extract", completed: number, total: number) => void;
     signal?: AbortSignal;
   }>
-): Promise<Readonly<{ scripts: ReadonlyMap<string, JsonScriptBody>; fingerprint: ByteFingerprint }>> {
+): Promise<Readonly<{ scripts: ReadonlyMap<string, JsonScriptBody>; locations: ReadonlyMap<string,ScriptLocation>; fingerprint: ByteFingerprint }>> {
   const scripts = new Map<string, JsonScriptBody>();
+  const locations = new Map<string, ScriptLocation>();
   const hash = createHash("sha256");
   let bytes = 0;
   let pending = Buffer.alloc(0);
@@ -142,12 +144,15 @@ async function collectJsonScripts(
           return;
         }
         const attrs = attributes(pending.subarray(0, end + 1));
-        captureId = attrs["type"]?.toLowerCase() === "application/json" ? attrs["id"] : undefined;
+        const mime = attrs["type"]?.toLowerCase();
+        if (mime?.startsWith("application/vnd.cloudig.bytes-") && mime !== BYTE_SECTION_TYPE) throw new TypeError("Unsupported archive byte storage version");
+        captureId = mime === "application/json" || mime === BYTE_SECTION_TYPE ? attrs["id"] : undefined;
         if (input.onlyScriptId && captureId !== input.onlyScriptId) captureId = undefined;
         state = captureId ? "capture" : "skip";
         captured = [];
         capturedBytes = 0;
         captureStart = bytes - pending.byteLength + end + 1;
+        if (captureId) locations.set(captureId, {start:bytes-pending.byteLength, end:captureStart, packed:mime===BYTE_SECTION_TYPE});
         pending = pending.subarray(end + 1);
       }
       if (state === "capture" || state === "skip") {
@@ -162,6 +167,7 @@ async function collectJsonScripts(
           await appendCaptured(pending.subarray(0, end));
           if (!captureId || scripts.has(captureId)) throw new TypeError("HTML contains a duplicate JSON script id");
           scripts.set(captureId, await finishCapture());
+          locations.get(captureId)!.end = captureStart + capturedBytes;
           if (input.onlyScriptId) return;
         }
         pending = pending.subarray(end + SCRIPT_CLOSE.byteLength);
@@ -183,11 +189,11 @@ async function collectJsonScripts(
       pending = pending.byteLength === 0 ? chunk : Buffer.concat([pending, chunk]);
       await processPending();
       input.onProgress?.("extract", bytes, input.total);
-      if (input.onlyScriptId && scripts.has(input.onlyScriptId)) return { scripts, fingerprint: { bytes, sha256: hash.digest("hex") } };
+      if (input.onlyScriptId && scripts.has(input.onlyScriptId)) return { scripts, locations, fingerprint: { bytes, sha256: hash.digest("hex") } };
     }
     await processPending();
     if (state !== "outside") throw new TypeError("HTML ended inside a script element");
-    return { scripts, fingerprint: { bytes, sha256: hash.digest("hex") } };
+    return { scripts, locations, fingerprint: { bytes, sha256: hash.digest("hex") } };
   } catch (error) {
     if (captureHandle) await captureHandle.close().catch(() => undefined);
     throw error;
@@ -318,19 +324,24 @@ export async function readExporterEnvelope(input: Readonly<{
       ?? nonEmptyString(descriptor?.["script_id"])
       ?? fallbackPayloadId(platform);
     if (!payloadId) throw new TypeError("Exporter HTML has no registered payload script id");
-    const payload = await parseObject(extracted.scripts.get(payloadId), "Vendor payload", input.signal);
+    const section = async (id: string, label: string): Promise<JsonObject> => {
+      const data = await parseObject(extracted.scripts.get(id), label, input.signal);
+      await restoreBookmarkSection(handle, extracted.locations, id, data, input.signal);
+      return data;
+    };
+    const payload = await section(payloadId, "Vendor payload");
     const extensions: { -readonly [K in keyof ExporterExtensions]: ExporterExtensions[K] } = {};
     const declaredExtensions = isJsonObject(manifest["extensions"]) ? manifest["extensions"] : {};
     if (platform === "chatgpt" && extracted.scripts.has("chatgpt-site-data")) {
-      extensions.chatgptSites = await parseObject(extracted.scripts.get("chatgpt-site-data"), "ChatGPT Sites", input.signal);
+      extensions.chatgptSites = await section("chatgpt-site-data", "ChatGPT Sites");
     }
     const intelligent = declaredExtensions["chatgpt_intelligent_ui"];
     if (platform === "chatgpt" && extracted.scripts.has("chatgpt-space-page-files")) {
-      extensions.chatgptSpaceFiles = await parseObject(extracted.scripts.get("chatgpt-space-page-files"), "ChatGPT Space files", input.signal);
+      extensions.chatgptSpaceFiles = await section("chatgpt-space-page-files", "ChatGPT Space files");
     }
     if (platform === "chatgpt" && isJsonObject(intelligent)) {
       if (intelligent["format"] !== "chatgpt-intelligent-ui/1.0" || intelligent["element_id"] !== "chatgpt-intelligent-ui-data") throw new TypeError("Unsupported ChatGPT Intelligent UI extension");
-      const data = await parseObject(extracted.scripts.get("chatgpt-intelligent-ui-data"), "ChatGPT Intelligent UI", input.signal);
+      const data = await section("chatgpt-intelligent-ui-data", "ChatGPT Intelligent UI");
       if (data["format"] !== "chatgpt-intelligent-ui/1.0") throw new TypeError("ChatGPT Intelligent UI format mismatch");
       extensions.chatgptIntelligentUi = data;
     }
@@ -347,7 +358,7 @@ export async function readExporterEnvelope(input: Readonly<{
       if (spec.declared !== undefined && (!isJsonObject(spec.declared)
         || (spec.declared["element_id"] ?? spec.declared["script_id"]) !== spec.id
         || (spec.declared["format"] ?? spec.declared["schema"]) !== spec.schema)) throw new TypeError(`Unsupported ${spec.platform} rich content descriptor`);
-      const data = await parseObject(extracted.scripts.get(spec.id), `${spec.platform} rich content`, input.signal);
+      const data = await section(spec.id, `${spec.platform} rich content`);
       if ((data["format"] ?? data["schema"]) !== spec.schema) throw new TypeError(`${spec.platform} rich content format mismatch`);
       extensions[spec.key] = data;
     }

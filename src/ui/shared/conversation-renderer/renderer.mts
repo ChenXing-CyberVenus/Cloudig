@@ -1,7 +1,7 @@
 import { renderTaskList } from "./task-card.mts";
 import { workSnapshot } from "./work-snapshot.mts";
 import { hydrateDocumentCitations } from "./document-citations.mts";
-import { hydrateCapturedSvg, updateCapturedSvgTheme } from "./captured-svg.mts";
+import { bindCapturedDrawing, hydrateCapturedSvg, updateCapturedSvgTheme } from "./captured-svg.mts";
 import { containerDisplay } from "../../../core/records/content-container.mts";
 import type { JsonObject, JsonValue } from "../../../core/contracts/types.mts";
 import { isJsonObject } from "../../../core/contracts/types.mts";
@@ -127,6 +127,39 @@ function toolData(document: Document, value: string): HTMLElement {
   return node;
 }
 
+// A series of one-cell blank Markdown headers separated by prose is a common
+// paste artifact. Work only on the reading DOM; source and Markdown export
+// must retain meaningful whitespace and literal entity examples.
+function omitProseSpacerTables(root: HTMLElement): void {
+  const parents=new Set<Element>();
+  const spacers=new Set<Element>();
+  for(const table of root.querySelectorAll<HTMLTableElement>("table")){
+    const cell=table.tHead?.rows[0]?.cells[0];
+    if(!cell||cell.tagName!=="TH"||table.rows.length!==1||table.rows[0]!.cells.length!==1||
+      cell.colSpan!==1||cell.rowSpan!==1||cell.childElementCount||
+      table.closest("pre,code,svg,math,td,th")||table.matches("[id],[title],[aria-label],[aria-labelledby]")||
+      table.querySelector("caption,colgroup,tfoot,[id],[title],[aria-label],[aria-labelledby]")||
+      !/^(?:[\t\r\n \u00a0]|&#(?:x0*20|0*32|x0*a0|0*160);|&nbsp;)*$/iu.test(cell.textContent??""))continue;
+    const wrapper=table.parentElement;
+    const sole=wrapper?.tagName==="DIV"&&wrapper!==root&&wrapper.childElementCount===1&&
+      !wrapper.matches("[id],[title],[aria-label],[aria-labelledby]")&&Array.from(wrapper.childNodes).every(n=>n===table||!n.textContent?.trim());
+    const candidate=sole?wrapper:table;
+    if(candidate.parentElement){parents.add(candidate.parentElement);spacers.add(candidate);}
+  }
+  for(const parent of parents){
+    let previous:Element|undefined,hasProse=false;
+    for(const child of Array.from(parent.childNodes)){
+      if(child.nodeType===3&&!child.textContent?.trim())continue;
+      const el=child.nodeType===1?child as Element:undefined;
+      if(el&&spacers.has(el)){
+        if(previous&&hasProse){previous.remove();el.remove();}
+        previous=el;hasProse=false;
+      }else if(el?.tagName==="P"&&el.textContent?.trim()){hasProse=true;}
+      else {previous=undefined;hasProse=false;}
+    }
+  }
+}
+
 function rich(document: Document, html: string, className = "cloudig-rich", generated = false, preserveUserLines = false, theme?: RendererTheme): HTMLElement {
   const node = element(document, "div", className);
   // Bundled KaTeX computes layout values, not a pre-enumerable static stylesheet.
@@ -181,6 +214,7 @@ function rich(document: Document, html: string, className = "cloudig-rich", gene
       else styled.setAttribute("style", `${property}: ${value};`);
     }
   }
+  if(node.classList.contains("cloudig-rich"))omitProseSpacerTables(node);
   // Keep the table formatting context intact: the wrapper owns overflow, not
   // a display:block table. Reuse captured table-only wrappers, including old
   // archives whose exporter stripped the wrapper's original class name.
@@ -1007,7 +1041,14 @@ export class ConversationRenderer {
           return { path, mime: text(resource["mime"]) ?? "application/octet-stream", bytes };
         }, image: (path, alt, tone) => {
           const host = element(document, "div", "cloudig-box-image"), resource = lookup(path);
-          if (resource) void this.#resolvedImage(host, resource, "image", alt, generation).then(() => { if (tone !== "current" || generation !== this.#generation) return; const img = host.querySelector("img"); if (!img) return; host.style.maskImage = `url(${JSON.stringify(img.src)})`; host.style.maskSize = "contain"; host.style.maskRepeat = "no-repeat"; host.style.maskPosition = "center"; host.style.backgroundColor = "currentColor"; img.remove(); });
+          if (resource) void this.#resolvedImage(host, resource, "image", alt, generation).then(async () => {
+              if(generation!==this.#generation)return;
+              if(tone==="drawing" && resource["mime"]==="image/svg+xml" && resource["availability"]==="embedded"){
+                const img=host.querySelector("img");
+                if(img)try{const response=await fetch(img.src,{signal:this.#abort.signal});if(response.ok){const xml=await response.text();if(generation===this.#generation)bindCapturedDrawing(img,xml,this.#theme);}}catch{ /* The archived image remains visible. */ }
+                return;
+              }
+              if (tone !== "current") return; const img = host.querySelector("img"); if (!img) return; host.style.maskImage = `url(${JSON.stringify(img.src)})`; host.style.maskSize = "contain"; host.style.maskRepeat = "no-repeat"; host.style.maskPosition = "center"; host.style.backgroundColor = "currentColor"; img.remove(); });
           else void this.#resolvedImage(host, { availability:"metadata_only", ...(/^https?:\/\//iu.test(path) ? {url:path} : {}) }, "image", alt, generation);
           return host;
         }, attachment: (path, title) => this.#renderAttachment(block, { resource: lookup(path)?.["id"] ?? "", ...(title ? { name: title } : {}) }),

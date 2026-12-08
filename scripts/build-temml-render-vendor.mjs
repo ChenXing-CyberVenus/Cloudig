@@ -46,7 +46,16 @@ try {
     const upstreamMhchem = readFileSync(upstreamMhchemPath, "utf8");
     const macroCalls = upstreamMhchem.match(/temml\.__defineMacro/g) || [];
     if (macroCalls.length !== 8) throw new Error(`Temml mhchem 上游宏注册数量异常：${macroCalls.length}`);
-    const adapter = `import defineMacro from "../../src/defineMacro.js";\n${upstreamMhchem.replaceAll("temml.__defineMacro", "defineMacro")}`;
+    // The chemistry parser already knows the pre-subscript (p), pre-superscript
+    // (b) and base (o). Legacy phantom/llap positioning loses multi-digit labels
+    // in Chrome MathML. Temml 0.13.3's prescript takes LOWER then UPPER.
+    const preScripts = "if (b5.b || b5.p) {";
+    if (upstreamMhchem.split(preScripts).length !== 2) throw new Error("Unexpected mhchem prescript emitter");
+    const semantic = upstreamMhchem.replace(preScripts, () => String.raw`if ((b5.b || b5.p) && b5.o) {
+            res += "\\prescript{" + (b5.p || "") + "}{" + (b5.b || "") + "}{{" + b5.o + "}}";
+            b5.o = "";
+          } else ` + preScripts);
+    const adapter = `import defineMacro from "../../src/defineMacro.js";\n${semantic.replaceAll("temml.__defineMacro", "defineMacro")}`;
     writeFileSync(adapterPath, adapter, "utf8");
   }
   const packageEntry = join(packageRoot, basename(entryPath));

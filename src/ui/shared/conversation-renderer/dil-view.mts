@@ -8,6 +8,7 @@ import { paintDil, morphDilChildren, dilColor, bindDilCarousels, type DilAction 
 import { boxImages, boxLink, type BoxContext } from "./box-controls.mts";
 import { chartBox } from "./data-boxes.mts";
 import { savedDilChart } from "./dil-chart-evidence.mts";
+import { functionGraph } from "./function-graph.mts";
 import { mapBox } from "./map-box.mts";
 import { savedMediaBox } from "./media-box.mts";
 import { bindDilDatePicker } from "./dil-date-picker.mts";
@@ -133,6 +134,10 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
   });
   const widget=(v:DilNode,key:string):HTMLElement|undefined=>{
     const p=v.props;
+    if(v.tag==="svg"){
+      const asset=obj(bundle["static_svgs"])[v.key.split(":")[0]!];
+      if(typeof asset==="string")return placeholder(v,key,h=>{h.classList.add("cloudig-dil-original-svg");h.append(options.image(asset,str(p["ariaLabel"]),p["color"]||p["style"]?undefined:"drawing"));});
+    }
     if(v.tag==="icon"){
       const n=placeholder(v,key,h=>{const name=String(p["name"]),path=obj(bundle["icons"])[name];if(typeof path==="string")h.append(options.image(path,name,"current"));else {const glyph=semanticGlyph(document,name);if(glyph)h.append(glyph);else h.textContent="◇";}});n.className="cloudig-dil-icon";n.setAttribute("aria-hidden","true");
       return n;
@@ -171,6 +176,10 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
     if(v.tag!=="__chatgptClientDefinedWidget")return;
     const refIndex=Number(obj(obj(bundle["widgets"])[String(p["invocationId"])])["refIndex"]),ref=list(bundle["references"])[refIndex];if(!ref)return document.createElement("span");
     const data=obj(ref["data"]),snapshot=obj(bundle["snapshots"])[String(refIndex)];
+    if(ref["category"]==="learning_block")return placeholder(v,key,host=>{
+      const graphs=obj(bundle["function_graphs"]);
+      host.append(functionGraph(options,data,obj(graphs[String(refIndex)]),typeof snapshot==="string"?snapshot:undefined,options.stateKey+":graph:"+index+":"+refIndex));
+    });
     if(ref["category"]==="visualization")return placeholder(v,key,host=>{
       if(typeof snapshot==="string")host.append(savedDilChart(options,snapshot,data));
       else {const spec=obj(data["content"]),series=list(spec["series"]).map(s=>({...s,type:spec["chartType"]}));host.append(chart(options,{tag:spec["chartType"]==="pie"?"pie-chart":"chart",key:v.key,children:[],props:{data:spec["data"],series,xAxis:spec["xKey"]??spec["nameKey"]}}));}

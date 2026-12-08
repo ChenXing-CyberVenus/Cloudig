@@ -21,5 +21,10 @@ test('incremental Sample replaces one identified case/profile and keeps other pl
     assert.equal(selected.filter(x=>x.platform==='claude').length,1);assert.equal(selected.filter(x=>x.profile==='full').length,1);
     assert.equal(new Set(selected.map(x=>x.importName)).size,6);assert.deepEqual(await readFile(original),bytes);
     assert.equal((await resolveV1Samples(path.join(root,batches[1]),batches)).length,2);
+    await put(batches[1],'case (1).html','chatgpt','chat-1','1.0.1-light');
+    const merged=await resolveV1Samples(root,batches);
+    assert.equal(merged.length,7);
+    assert.deepEqual(merged.filter(x=>x.caseName==='case' && x.profile==='light').map(x=>x.batch),[batches[1],batches[1]]);
+    assert.equal(new Set(merged.map(x=>x.importName)).size,7);
   } finally {assert.equal(path.dirname(root),parent);await rm(root,{recursive:true});}
 });

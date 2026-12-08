@@ -102,6 +102,7 @@ export class DoubaoRichContent {
     const data = this.#urls.get(key), size = raw["embedded_bytes"];
     if (raw["status"] === "embedded" && !data) throw new TypeError("Doubao embedded resource has no saved DOM bytes");
     id = this.pool.add({ name: raw["name"] ?? "", mime: raw["mime_type"] ?? "application/octet-stream", ...(data ? { data_url: data, ...(typeof size === "number" ? { size } : {}) } : {}),
+      ...(raw["status"] === "metadata_only" && raw["kind"] !== "image" && raw["resource_locator"] ? {metadata_only:true,identity:key} : {}),
       ...(text(raw["url"]) ? { source_url: raw["url"]! } : {}) });
     this.#ids.set(key, id); return id;
   }
@@ -174,6 +175,9 @@ export class DoubaoRichContent {
       const poster = cover ? this.#resource(cover, owner) : undefined;
       if (cover) this.#used.add(`resource:${cover}`);
       const song=this.#songs.get(`${owner}:${raw["block_id"]}`),files:JsonObject[]=[];
+      if (!data && raw["status"] === "metadata_only" && raw["resource_locator"]) {
+        return [...(poster ? [{type:"image",resource:poster}] : []), {type:"attachment",resource:id}];
+      }
       let track="",lyrics="";
       if(song){
         let captions:JsonObject={};try{captions=object(JSON.parse(text(song["captions_result"])??"{}"));}catch{ /* The source lyrics still survive without usable timing. */ }

@@ -1,4 +1,4 @@
-import { dilLiteral, unwrapDil, type DilAst, DIL_LIMITS } from "../../core/records/dil-program.mts";
+import { isDilJsx, dilLiteral, unwrapDil, type DilAst, DIL_LIMITS } from "../../core/records/dil-program.mts";
 import type { JsonObject, JsonValue } from "../../core/contracts/types.mts";
 
 /** Expand only literal-array .map templates for matching saved HTML evidence.
@@ -43,4 +43,31 @@ export function staticDilEvidence(root: DilAst, constants: JsonObject): DilAst {
     }
   };
   number(result); return result;
+}
+
+/** Only an immutable SVG expression can use its captured picture. A reference
+ * to live state or any event binding keeps the drawing in the evaluator. */
+export function immutableSvg(node: DilAst): boolean {
+  const check = (n: DilAst, names: Set<string>): boolean => {
+    switch (n.type) {
+      case "Identifier": return names.has(n["name"]);
+      case "Literal": case "TemplateElement": return true;
+      case "MemberExpression": return check(n["object"],names) && (!n["computed"] || check(n["property"],names));
+      case "Property": return !n["computed"] && !/^on[A-Z]/.test(n["key"].name ?? n["key"].value) && check(n["value"],names);
+      case "ArrowFunctionExpression": {
+        if (n["params"].some((p:DilAst)=>p.type!=="Identifier")) return false;
+        return check(n["body"], new Set([...names,...n["params"].map((p:DilAst)=>p["name"])]));
+      }
+      case "CallExpression": {
+        const c=n["callee"];
+        if (!(isDilJsx(n) || c.name==="__dilSafe" || c.type==="MemberExpression" && ["map","slice","reduce"].includes(c.property?.name))) return false;
+        break;
+      }
+      case "ObjectExpression": case "ArrayExpression": case "TemplateLiteral": case "UnaryExpression":
+      case "BinaryExpression": case "ConditionalExpression": case "LogicalExpression": break;
+      default: return false;
+    }
+    return Object.values(n).every(value=>Array.isArray(value)?value.every(x=>!x?.type||check(x,names)):!value?.type||check(value,names));
+  };
+  return check(node,new Set(["__dil","__dilSafe","__dilConstants"]));
 }

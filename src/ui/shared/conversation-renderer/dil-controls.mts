@@ -26,6 +26,14 @@ function style(element: HTMLElement, node: DilNode): void {
   const dimension=(v:unknown):string=>typeof v==="number"&&Number.isFinite(v)?`${v}px`:typeof v==="string"&&/^(?:\d+(?:\.\d+)?(?:px|%|rem|em|vh|vw|dvh|dvw)|auto|fit-content|min-content|max-content)$/u.test(v)?v:"";
   const spacing=(v:unknown):string=>typeof v==="number"&&Number.isFinite(v)?`${Math.max(0,v)*4}px`:dimension(v);
   if(container){s.display="flex";s.flexDirection=direction;}
+  if(t==="row" && p["gap"]==null && p["columnGap"]==null && !p["disableAutoSpacing"]){
+    const illustration=node.children.some(child=>{
+      if(!["AsyncImage","AsyncImageGroup"].includes(child?.tag))return false;
+      const width=child.props.maxWidth??child.props.width;
+      return width==null || (typeof width==="number"?width>=48:!/^\d+(?:\.\d+)?px$/.test(width)||parseFloat(width)>=48);
+    });
+    if(illustration && node.children.some(child=>["box","col","text","title"].includes(child?.tag))) s.columnGap="1rem";
+  }
   for(const [key,css]of [["gap","gap"],["rowGap","row-gap"],["columnGap","column-gap"],["padding","padding"],["paddingX","padding-inline"],["paddingY","padding-block"]]){const value=spacing(p[key!]);if(value)s.setProperty(css!,value);}
   if(p["padding"]&&typeof p["padding"]==="object")for(const [key,value]of Object.entries(p["padding"])){const side=({top:"top",bottom:"bottom",left:"left",right:"right",x:"inline",y:"block",inline:"inline",block:"block",inlineStart:"inline-start",inlineEnd:"inline-end",blockStart:"block-start",blockEnd:"block-end"}as Record<string,string>)[key];if(side&&spacing(value))s.setProperty(`padding-${side}`,spacing(value));}
   const width=p["width"]??(container?p["size"]:undefined),height=p["height"]??(container?p["size"]:undefined);
@@ -101,7 +109,8 @@ export function paintDil(ctx: DilPaint, value: any, path="r", group?: { value: u
       else encoded=encoded.replace(/url\(#([^\s()]+)\)/gu,(_all,id:string)=>`url(#${ctx.idPrefix}-${id})`);
       n.setAttribute(["viewBox","preserveAspectRatio","gradientUnits","gradientTransform"].includes(a)?a:a.replace(/[A-Z]/gu,x=>"-"+x.toLowerCase()),encoded);
     }
-    if(t==="svg"){n.setAttribute("role","img");n.setAttribute("class","cloudig-dil-svg");}
+    if(t==="svg"){n.setAttribute("role","img");n.setAttribute("class","cloudig-dil-svg");
+      const width=p["width"];if(typeof width==="number"&&Number.isFinite(width)&&width>0)n.style.width=width+"px";else if(typeof width==="string"&&/^\d+(?:\.\d+)?(?:px|%|em|rem)$/u.test(width))n.style.width=width;}
     n.append(paintDil(ctx,v.children,key,group,true));return n;
   }
   const tags: Record<string,string>={box:"div",row:"div",col:"div",card:"section",grid:"div","grid-item":"div",flow:"div","flow-item":"div",text:"div",title:"h3",bold:"strong",italic:"em",underline:"u",strikethrough:"s",code:"code",caption:"figcaption",divider:"hr",spacer:"span",badge:"span",table:"table","table-row":"tr","table-cell":"td","table-section":"tbody",list:p["ordered"]?"ol":"ul","list-item":"li",blockquote:"blockquote",label:"label",form:"form",button:"button",pressable:"button",slider:"input",checkbox:"label",input:"input",textarea:"textarea",select:"select","date-picker":"input","segmented-control":"div","radio-group":"div",radio:"label",carousel:"section","carousel-item":"div",popover:"div","popover-trigger":"button","popover-content":"div"};

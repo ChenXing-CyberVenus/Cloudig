@@ -1081,3 +1081,16 @@ test("theme updates retain the exact message, process, media and work DOM",async
  renderer.setTheme('dawn');await new Promise(r=>setTimeout(r,0));assert.equal(root.querySelector('iframe'),frame);assert.equal(box?.getAttribute('data-theme'),'dawn');
  }finally{renderer.destroy();dom.window.close()}
 });
+
+test("reader suppresses alternating single blank headers only within the same prose section",()=>{
+  const dom=new JSDOM("<main></main>"),root=dom.window.document.querySelector("main")!;
+  const table=(cell:string,body="")=>"<table><thead><tr><th>"+cell+"</th></tr></thead>"+body+"</table>";
+  const renderer=createConversationRenderer({root,labels,theme:"dawn"});
+  const html=table("&amp;#x20;")+"<p>First</p>"+table("&nbsp;")+"<h2>Second</h2>"+table(" ")+"<p>Second</p>"+table("value","<tbody><tr><td></td></tr></tbody>")+table("<code>&amp;#x20;</code>");
+  try{renderer.render({messages:[{party:{role:"user"},blocks:[{category:"content",value:{type:"html",html}}]}]});
+    assert.equal(root.querySelectorAll("table").length,3);
+    assert.equal(root.querySelectorAll("td").length,1);
+    assert.equal(root.querySelector("th code")?.textContent,"&#x20;");
+    assert.deepEqual([...root.querySelectorAll(".cloudig-rich p")].map(p=>p.textContent),["First","Second"]);
+  }finally{renderer.destroy();dom.window.close();}
+});

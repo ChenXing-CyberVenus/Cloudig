@@ -5,7 +5,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { parse } from 'acorn';
 
 const supportedSha = 'ea1b1ca203a8bfff4ecb49db949eca7e00dc7bb3ae9e03f36df7186d3ef11161';
-export function packTemmlSymbols(source, { packStrings = true, shareKeys = false } = {}) {
+export function packTemmlSymbols(source, { packStrings = true, shareKeys = false, combined = false } = {}) {
   if (createHash('sha256').update(source).digest('hex') !== supportedSha) throw Error('Unsupported Temml symbol packing input');
   const ast = parse(source, { ecmaVersion: 'latest' });
   const values = new Map(), declarations = new Map(), writes = new Set(), sequences = [];
@@ -86,9 +86,9 @@ export function packTemmlSymbols(source, { packStrings = true, shareKeys = false
     for(const [i,k] of keys.entries())for(const [start,end] of uses.get(k))changes.push({start,end,text:'[osisTemmlField'+i+']'});
     for(const e of changes.sort((a,b)=>b.start-a.start))source=source.slice(0,e.start)+e.text+source.slice(e.end);
   }
-  const json = JSON.stringify(shareKeys?[tables,literals,keys]:[tables,literals]), gzip = gzipSync(Buffer.from(json), { level: 9 });
+  const json = JSON.stringify(shareKeys?[tables,literals,keys]:[tables,literals]), gzip = gzipSync(Buffer.from(json), { level: 9,memLevel:shareKeys?5:8 });
   if (gunzipSync(gzip).toString('utf8') !== json) throw Error('Temml symbols did not round-trip');
   gzip.fill(0, 4, 8); gzip[9] = 255;
   const prelude = `const [osisTemmlSymbolTables,osisTemmlLiterals${shareKeys?', ['+keys.map((_,i)=>'osisTemmlField'+i).join(',')+']':''}]=JSON.parse(await new Response(new Blob([Uint8Array.from(atob(${JSON.stringify(gzip.toString('base64'))}),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());\n`;
-  return { source, prelude, tables, literals, registrations: tables.reduce((sum, rows) => sum+rows.length,0) };
+  return { source, prelude:combined?prelude.slice(0,prelude.indexOf('=JSON.parse('))+'=osisBuildTemml;\n':prelude, values:JSON.parse(json), tables, literals, registrations: tables.reduce((sum, rows) => sum+rows.length,0) };
 }

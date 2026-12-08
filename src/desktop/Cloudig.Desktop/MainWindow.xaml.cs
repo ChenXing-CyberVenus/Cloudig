@@ -336,6 +336,25 @@ public partial class MainWindow : Window
                 else await VerifyReaderResourceScrollAsync(audit);
                 if (audit.Query.Contains("gemini-review=1", StringComparison.Ordinal)) await VerifyGeminiReviewAsync(audit);
                 if (audit.Query.Contains("native-diagrams=1", StringComparison.Ordinal)) await VerifyNativeDiagramsAsync(audit);
+                if (audit.Query.Contains("math-glyphs=1", StringComparison.Ordinal))
+                {
+                    var stats = await WebView.CoreWebView2.ExecuteScriptAsync("""
+                        (()=>{const shells=[...document.querySelectorAll('.cloudig-message-body .katex, .cloudig-rich .katex')].filter(k=>k.getBoundingClientRect().height>0);
+                          const matrices=shells.filter(k=>k.querySelector('.mtable')&&k.querySelector('.mopen svg')&&k.querySelector('.mclose svg'));
+                          if(!matrices.length)return {matrices:0};
+                          const glyphs=matrices.flatMap(k=>[...k.querySelectorAll('.mopen svg,.mclose svg')]).filter(g=>['width','height'].every(a=>/^\d*\.?\d+em$/.test(g.getAttribute(a)??'')));
+                          const boxes=glyphs.map(g=>{const r=g.getBoundingClientRect(),em=parseFloat(getComputedStyle(g).fontSize);return [r.width/em,r.height/em,parseFloat(g.getAttribute('width')),parseFloat(g.getAttribute('height'))];});
+                          (matrices.find(k=>k.querySelector('.mopen svg[width="0.875em"]'))??matrices[0]).closest('.osis-math')?.scrollIntoView({block:'center'});
+                          return {matrices:matrices.length,boxes,ok:boxes.length>=2&&boxes.every(([w,h,ew,eh])=>Math.abs(w-ew)<.02&&Math.abs(h-eh)<.02)};
+                        })()
+                        """);
+                    using var glyphEvidence=JsonDocument.Parse(stats);
+                    if(!glyphEvidence.RootElement.TryGetProperty("ok",out var correctGeometry)||!correctGeometry.GetBoolean())throw new InvalidDataException("Matrix delimiter geometry: "+stats);
+                    await Task.Delay(150);
+                    await using var image=File.Create(Path.ChangeExtension(audit.OutputFile,".math-glyphs.png"));
+                    await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,image);
+                    TraceVisualAudit("matrix-delimiters-passed",stats);
+                }
                 if (audit.Query.Contains("reading-fixes=1", StringComparison.Ordinal)) await VerifyReadingFixesAsync(audit);
                 if (audit.Query.Contains("reader-seven=1", StringComparison.Ordinal)) await VerifyReaderFinalReviewAsync(audit);
                 if (audit.Query.Contains("intelligent-ui=1", StringComparison.Ordinal)) await VerifyIntelligentUiAsync(audit);

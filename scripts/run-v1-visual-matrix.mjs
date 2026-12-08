@@ -23,7 +23,8 @@ const geminiReview = argumentsList.includes("--gemini-review");
 const readingFixes = argumentsList.includes("--reading-fixes");
 const intelligentUiControls = argumentsList.includes("--intelligent-ui-controls");
 const dilFidelity = argumentsList.includes("--dil-fidelity");
-const intelligentUi = argumentsList.includes("--intelligent-ui") || argumentsList.includes("--search-gallery-review") || argumentsList.includes("--dil-primitives") || intelligentUiControls || dilFidelity;
+const functionGraphAudit = argumentsList.includes("--function-graph");
+const intelligentUi = argumentsList.includes("--intelligent-ui") || argumentsList.includes("--search-gallery-review") || argumentsList.includes("--dil-primitives") || intelligentUiControls || dilFidelity || functionGraphAudit;
 const intelligentUiGallery = argumentsList.includes("--intelligent-ui-gallery");
 const readerLayoutFixes = argumentsList.includes("--reader-layout-fixes");
 const claudeSourceIndex = argumentsList.indexOf("--claude-source");
@@ -242,11 +243,12 @@ if (selectedSurfaces.some(surface => ["archiver-parse-destination", "archiver-pa
 const rows = [];
 let sourceEvidence = null;
 let readerBoundary = null;
+const fullScrollSurfaces = new Set(["reader-conversation", "reader-nested-process"]);
 
 async function prepareReaderBoundary() {
   // Direct JSON's existing branch-only journey intentionally has no full-scroll
   // claim. Do not attach an unverified completion boundary to that evidence.
-  if (!realFixture || realConversation && !readerResources || !selectedSurfaces.some(surface => surface.id === "reader-conversation")) return;
+  if (!realFixture || realConversation && !readerResources || !selectedSurfaces.some(surface => fullScrollSurfaces.has(surface.id))) return;
   const { startRecordEngine } = await import("./record-engine-client.mjs");
   const engine = startRecordEngine({ packageRoot: path.dirname(executable), libraryRoot: path.join(outputRoot, "Library") });
   let token;
@@ -702,9 +704,11 @@ function visualQuery(surface, theme, language) {
   if (claudeContext) query.set("claude-context", "1");
   if (geminiReview) query.set("gemini-review", "1");
   if (argumentsList.includes("--native-diagrams")) query.set("native-diagrams", "1");
+  if (argumentsList.includes("--math-glyphs")) query.set("math-glyphs","1");
   if (readingFixes) query.set("reading-fixes", "1");
   if (argumentsList.includes("--reader-seven")) query.set("reader-seven", "1");
   if (intelligentUi) query.set("intelligent-ui", "1");
+  if (functionGraphAudit) query.set("function-graph", "1");
   if (argumentsList.includes("--search-gallery-review")) query.set("search-gallery-review", "1");
   if (dilFidelity) query.set("dil-fidelity", "1");
   if (argumentsList.includes("--dil-primitives")) query.set("dil-primitives", "1");
@@ -740,7 +744,7 @@ function visualQuery(surface, theme, language) {
   if (indexReopen) query.set("index-reopen", "1");
   if (surface.motion) query.set("motion", surface.motion);
   if (resizeRoundtrip) query.set("resize", "roundtrip");
-  if (surface.id === "reader-conversation" && readerBoundary) {
+  if (fullScrollSurfaces.has(surface.id) && readerBoundary) {
     query.set("expected-messages", String(readerBoundary.messages));
     if (readerBoundary.last_message) query.set("expected-last-message", readerBoundary.last_message);
     if (readerBoundary.last_navigation) query.set("expected-last-navigation", readerBoundary.last_navigation);
@@ -846,7 +850,7 @@ for (const viewport of viewports) {
         if (surface.interaction === "record-compatibility") assert.match(nativeTrace, /record-compatibility-passed/u);
         if (surface.id === "archiver-capture-time") assert.match(nativeTrace, /source-capture-time-pointer-passed/u);
         if (surface.directoryFonts) assert.match(nativeTrace, /reader-directory-fonts-pointer-passed/u);
-        if (surface.id === "reader-conversation" && readerBoundary && (!realConversation || readerResources)) {
+        if (fullScrollSurfaces.has(surface.id) && readerBoundary && (!realConversation || readerResources)) {
           const scroll = JSON.parse(await readFile(output.replace(/\.png$/u, ".resource-scroll.json"), "utf8"));
           assert.equal(scroll.messages, readerBoundary.messages, "Native scroll stopped before the complete default Reader path");
           assert.match(nativeTrace, /reader-complete-pagination-passed/u);

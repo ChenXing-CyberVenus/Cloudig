@@ -18,6 +18,22 @@ import { isSourceSummary, sourceSummaryIsDerived } from "../../../src/adapters/p
 const rows = (value: JsonValue | undefined): JsonObject[] => Array.isArray(value) ? value.filter(isJsonObject) : [];
 const object = (value: JsonValue | undefined): JsonObject => isJsonObject(value) ? value : {};
 
+test("only a standalone browser completion in assistant commentary becomes activity", async () => {
+  const marker='::browser-complete{title="Ready"}';
+  const make=(kind:string,channel:string,text:string)=>({kind,presentation:"public_preamble",assistant_origin:{channel},parts:[{type:"md",text}]});
+  for(const [item,activity] of [
+    [make("assistant","commentary",marker),true],
+    [make("assistant","final",marker),false],
+    [make("user","commentary",marker),false],
+    [make("assistant","commentary","`"+marker+"`"),false]
+  ] as const){
+    const draft=await chatGptLightAdapter.parse({manifest:{},source:{file:"capture.html",bytes:1,sha256:"0".repeat(64)},payload:{items:[{...item,message_id:"entry"}]}});
+    const content=rows(draft["messages"]).flatMap(m=>rows(m["content"]));
+    assert.equal(content.some(b=>b["type"]==="status" && b["title"]==="Ready"),activity);
+    assert.equal(JSON.stringify(content).includes("::browser-complete"),!activity);
+  }
+});
+
 test("ChatGPT prefers corrected captured prices/math and keeps search excerpts literal", async () => {
   const snippet = "Price $0.435/$0.87; `echo $HOME`; <b>plain quote</b>";
   const html = '<div class="answer"><p>Price $0.435/$0.87 <span class="osis-emoji">👩🏽‍💻✨</span></p><math><mi>x</mi><mo>+</mo><mn>1</mn></math></div>';

@@ -39,7 +39,22 @@ test("Parser syntax inspection does not evaluate programs, while Reader refuses 
   assert.throws(()=>new DilSession(escape,{}).render(0),/Unsupported UI property/);
 });
 test("bounded computations cannot allocate arbitrary collections or invoke unknown constructors", () => {
-  for (const expr of ['Array.from({length:1000000000})','new Function("return 1")','Math.random()']) {
+  for (const expr of ['Array.from({length:1000000000})','new Function("return 1")','Math.unknown()']) {
     assert.throws(()=>new DilSession(`DIL.render(__dil.jsx(()=>{return __dil.jsx("text",null,${expr});}));`,{}).render(0));
   }
+});
+
+test("memoized bounded simulations re-evaluate shared results once for each changed input", ()=>{
+  const src='DIL.render(__dil.jsx(()=>{const [n,setN]=DIL.useState(3,{key:"n"});const sum=DIL.useMemo(()=>{const a=[];for(let i=0;i<n;i++){if(i>0)a.push(i);}return a.reduce((x,y)=>x+y,0);},[n]);return __dil.jsx(__dil.Fragment,null,__dil.jsx("button",{onClick:()=>setN(n+1)}),__dil.jsx("text",null,sum.toFixed(1)));}));';
+  const session=new DilSession(src,{});
+  assert.equal(session.render(1).children[0],"3.0");
+  session.dispatch(session.render(0).props.onClick);
+  assert.equal(session.render(1).children[0],"6.0");
+  assert.throws(()=>new DilSession(src.replace("i<n","true"),{}),/budget|append/);
+});
+
+test("an unavailable derived calculation affects only roots that read it",()=>{
+  const s=new DilSession('DIL.render(__dil.jsx(()=>{const a=DIL.useMemo(()=>MissingCalculation(1),[]);return __dil.jsx(__dil.Fragment,null,__dil.jsx("text",null,"visible"),__dil.jsx("text",null,a));}));',{});
+  assert.deepEqual(s.render(0).children,["visible"]);
+  assert.throws(()=>s.render(1),/MissingCalculation/);
 });

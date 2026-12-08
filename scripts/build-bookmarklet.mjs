@@ -6,7 +6,8 @@ import { gzipSync } from "node:zlib";
 import { packBookmarkletCss } from "./bookmarklet-static-css.mjs";
 import { packTemmlSymbols } from "./bookmarklet-temml-symbols.mjs";
 import { packAcornTables } from "./bookmarklet-acorn-tables.mjs";
-import { shareBookmarkletKeys } from "./bookmarklet-member-keys.mjs";
+import { shareBookmarkletKeys, shareUiSnapshotKeys } from "./bookmarklet-member-keys.mjs";
+import { shareStorageMemberKeys } from "./bookmarklet-storage-fixed.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -37,7 +38,25 @@ if (proofOnly) {
   const rel = relative(resolve(projectRoot,"tests/private"),outputPath);
   if (!rel || isAbsolute(rel) || rel.split(sep)[0] === "..") throw Error("Research outputs belong in ignored tests/private only");
 }
-let source = shareBookmarkletKeys(readFileSync(inputPath, "utf8"));
+const entry=readFileSync(inputPath,"utf8");
+const storageOptIn=entry.includes("/*__OSIS_ARCHIVE_BYTES_V1__*/");
+let source = shareBookmarkletKeys(entry);
+if(source.includes("/*__OSIS_ZAI_COLD_MATH__*/")) source=source.replace("/*__OSIS_ZAI_COLD_MATH__*/",()=>readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-zai-cold-math.js"),"utf8"));
+if(storageOptIn && entry.includes("/*__OSIS_INLINE_GEMINI_RICH_CONTENT__*/") && !entry.includes("/*__OSIS_PACK_TEMML_KEYS__*/")){
+  source=source.replace("/*__OSIS_PACK_TEMML_SYMBOLS__*/","/*__OSIS_PACK_TEMML_SYMBOLS__*//*__OSIS_PACK_TEMML_KEYS__*/");
+  source=shareBookmarkletKeys(source.replace("/*__OSIS_ARCHIVE_BYTES_V1__*/","/*__OSIS_SHARE_ENTRY_KEYS__*//*__OSIS_SHARE_OPTIONAL_ENTRY_KEYS__*//*__OSIS_ARCHIVE_BYTES_V1__*/"));
+}
+if(source.includes("/*__OSIS_ARCHIVE_BYTES_V1__*/")){
+  const vendor=readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-archive-byte-storage.js"),"utf8");
+  source=source.replace("/*__OSIS_ARCHIVE_BYTES_V1__*/",()=>vendor);
+}
+if(source.includes("/*__OSIS_ARCHIVE_UI_V1__*/")){
+  const mode=source.includes('"mistral-work-data", "mistral"')?'mistral':source.includes('"yuanbao-export-data", "yuanbao"')?'yuanbao':'gpt';
+  const vendor=readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-archive-ui-storage.js"),"utf8")
+    .replace('body, data, mode="gpt") {','body, data) { const mode='+JSON.stringify(mode)+';')
+    .replace('html, id, mode) {','html, id) { const mode='+JSON.stringify(mode)+';');
+  source=source.replace("/*__OSIS_ARCHIVE_UI_V1__*/",()=>vendor);
+}
 const packedTemmlMarker = "/*__OSIS_PACK_TEMML_SYMBOLS__*/";
 const packTemmlData = source.includes(packedTemmlMarker);
 if (packTemmlData && (!useTemml || useTemmlMhchem)) throw new Error("Symbol table packing requires the plain Temml runtime");
@@ -81,18 +100,33 @@ if(source.includes("/*__OSIS_INLINE_CHATGPT_WORK_FILES__*/")){
     ?vendor.replace("/*__OSIS_WORK_FILE_EXPORTS__*/{records,original,scan}","{"+names.join(",")+"}"):vendor;
   source=source.replace("/*__OSIS_INLINE_CHATGPT_WORK_FILES__*/",()=>body);
 }
-if (source.includes(childThreadsMarker)) source = source.replace(childThreadsMarker, () => readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-subagents.js"), "utf8"));
+if (source.includes(childThreadsMarker)) source = source.replace(childThreadsMarker, () => {
+  const js=readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-subagents.js"), "utf8");
+  return storageOptIn?shareStorageMemberKeys(js,"Agents"):js;
+});
 const useIntelligentUi = source.includes(intelligentUiMarker);
+const combined=source.includes('/*__OSIS_JOIN_IMMUTABLE_TABLES__*/')?[null,null]:null;
 if (source.includes("/*__OSIS_INLINE_CHATGPT_WORK_ACTIVITY__*/")) source=source.replace("/*__OSIS_INLINE_CHATGPT_WORK_ACTIVITY__*/",()=>readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-chatgpt-work-activity.js"),"utf8"));
 if (useIntelligentUi) {
   const keyMarker="/*__OSIS_PACK_ACORN_KEYS__*/";
-  const parser = packAcornTables(readFileSync(resolve(projectRoot, "bookmarklets/vendor/acorn-parser-8.11.3.min.js"), "utf8"), {sharePropertyKeys:source.includes(keyMarker)}).source;
+  const acorn = packAcornTables(readFileSync(resolve(projectRoot, "bookmarklets/vendor/acorn-parser-8.11.3.min.js"), "utf8"), {sharePropertyKeys:source.includes(keyMarker),combined:!!combined});
+  const parser=acorn.source;if(combined)combined[0]=acorn.values;
   source=source.replace(keyMarker,"");
-  const basic = readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-basic-ui.js"), "utf8");
-  const layout = readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-layout-contract.js"), "utf8");
-  source = source.replace(intelligentUiMarker, () => `${parser}\n${basic}\n${layout}\n` + readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-intelligent-ui.js"), "utf8"));
+  const transform=(s,name)=>storageOptIn?shareStorageMemberKeys(s,name,entry.includes('/*__OSIS_SHARE_INIT_KEYS__*/')):s;
+  const basic = transform(readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-basic-ui.js"), "utf8"),"Basic");
+  const layout = transform(readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-layout-contract.js"), "utf8"),"Layout");
+  const {buildSync}=await import("esbuild");
+  const learning=buildSync({entryPoints:[resolve(projectRoot,"bookmarklets/vendor/osis-chatgpt-learning-offline.js")],bundle:true,write:false,platform:"browser",format:"iife",minify:true,target:"es2020"}).outputFiles[0].text.trim();
+  const ui=transform(shareUiSnapshotKeys(readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-chatgpt-intelligent-ui.js"), "utf8")),"UI").replace("'/*__OSIS_OFFLINE_LEARNING_SOURCE__*/'",()=>JSON.stringify(learning));
+  source = source.replace(intelligentUiMarker, () => `${parser}\n${basic}\n${layout}\n${ui}`);
 }
 const delimiterMarker = "/*__OSIS_INLINE_MATH_DELIMITERS__*/";
+const yuanbaoPriceMarker = "/*__OSIS_INLINE_YUANBAO_REASONING_PRICES__*/";
+const yuanbaoHistoryMarker = "/*__OSIS_INLINE_YUANBAO_HISTORY_WINDOW__*/";
+const doubaoWindowMarker="/*__OSIS_INLINE_DOUBAO_NATIVE_WINDOWS__*/";
+if(source.includes(doubaoWindowMarker))source=source.replace(doubaoWindowMarker,()=>readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-doubao-native-windows.js"),"utf8"));
+if(source.includes(yuanbaoHistoryMarker))source=source.replace(yuanbaoHistoryMarker,()=>readFileSync(resolve(projectRoot,"bookmarklets/vendor/osis-yuanbao-history-window.js"),"utf8"));
+if (source.includes(yuanbaoPriceMarker)) source = source.replace(yuanbaoPriceMarker, () => readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-yuanbao-reasoning-prices.js"), "utf8"));
 const qwenTaskMarker = "/*__OSIS_INLINE_QWEN_TASK_LISTS__*/";
 const useQwenTaskLists = source.includes(qwenTaskMarker);
 if (useQwenTaskLists) {
@@ -155,6 +189,10 @@ if (source.includes(deepseekContentMarker)) {
 if (source.includes(delimiterMarker)) {
   source = source.replace(delimiterMarker, () => readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-math-delimiters.js"), "utf8"));
 }
+const markdownReadingMarker = "/*__OSIS_INLINE_MARKDOWN_READING__*/";
+if (source.includes(markdownReadingMarker)) {
+  source = source.replace(markdownReadingMarker, () => readFileSync(resolve(projectRoot, "bookmarklets/vendor/osis-markdown-reading.js"), "utf8"));
+}
 
 function deterministicGzipBase64(value) {
   const payload = gzipSync(Buffer.from(value, "utf8"), { level: 9 });
@@ -169,7 +207,8 @@ if (useTemml) {
     ? "temml-render-mhchem-0.13.3.min.js"
     : "temml-render-0.13.3.min.js";
   const temmlRaw = readFileSync(resolve(projectRoot, "bookmarklets/vendor", temmlVendor), "utf8");
-  const packed = packTemmlData ? packTemmlSymbols(temmlRaw,{shareKeys:source.includes("/*__OSIS_PACK_TEMML_KEYS__*/")}) : null;
+  const packed = packTemmlData ? packTemmlSymbols(temmlRaw,{shareKeys:source.includes("/*__OSIS_PACK_TEMML_KEYS__*/"),combined:!!combined}) : null;
+  if(combined)combined[1]=packed.values;
   const temml = packed ? packed.prelude + packed.source : temmlRaw.trim();
   source = source.replace(marker, () => `${temml}\n`);
   if (source.includes(temmlRuntimeMarker)) {
@@ -195,7 +234,10 @@ if (useKatexRuntime) {
 }
 
 const nonce = `${process.pid}-${Date.now()}`;
-source = packBookmarkletCss(source).source;
+// More effort only at build time for the joined Tree dictionary. The installed
+// bookmark still uses the same native gzip decoder and the exact same JSON.
+const compress=(combined||useTemmlMhchem)?async bytes=>Buffer.from(await (await import('@gfx/zopfli')).gzipAsync(bytes,{numiterations:12})):null;
+source = (await packBookmarkletCss(source,combined,compress)).source;
 const projectTmpRoot = resolve(projectRoot, "tmp");
 mkdirSync(projectTmpRoot, { recursive: true });
 const assembledPath = join(projectTmpRoot, `osis-bookmarklet-${nonce}.js`);

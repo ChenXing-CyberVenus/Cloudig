@@ -119,7 +119,7 @@ export function validateBookmarkletLayout() {
   // Preserve the cold-page candidate before native/event file ownership repair: 1382 + 6 = 1388.
   assert.equal(
     actualLegacy.length,
-    2010, // 15 metadata tracks and 2 additional Kimi disclosure tracks.
+    2286, // includes the three frozen Z.ai source/min pairs before cold math recovery
     "legacy JS inventory changed without an explicit layout update"
   );
   for (const path of actualLegacy) validateStatePath(path, "legacy");
