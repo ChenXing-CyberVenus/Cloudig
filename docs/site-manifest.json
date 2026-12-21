@@ -2342,15 +2342,15 @@
     },
     {
       "path": "src/ui/shell/pages/document/content/history-dialogues.json",
-      "sha256": "2dad64d9cdbb53e8be005797b2f968333124bdc079635e6d4b045ef01c3009f6"
+      "sha256": "e848525d5e7be6e16283d4eddbecb522a2585548510868cccc76b133a56bfd69"
     },
     {
       "path": "src/ui/shell/pages/document/content/history-en.json",
-      "sha256": "7d1370c8da7aa7484ca3db45e67845a248e1587d37fbdd2037fbdbf0affd58a1"
+      "sha256": "020c56341411b594327cfc64faff811383dbcb5638a9c490bc133fafa4d72e06"
     },
     {
       "path": "src/ui/shell/pages/document/content/history-zh-CN.json",
-      "sha256": "ae9ca374a04c04b077b7c0bbf889e1aab6f12723be57027a927e305d65b1b93f"
+      "sha256": "fd0fbbc7736e42b06558dd5d4b7bc9e0d2783e1166d4ac885001091c0f6e6c9f"
     },
     {
       "path": "src/ui/shell/pages/document/content/license.json",
@@ -4775,17 +4775,17 @@
     {
       "path": "pages/document/content/history-dialogues.json",
       "bytes": 1450295,
-      "sha256": "2dad64d9cdbb53e8be005797b2f968333124bdc079635e6d4b045ef01c3009f6"
+      "sha256": "e848525d5e7be6e16283d4eddbecb522a2585548510868cccc76b133a56bfd69"
     },
     {
       "path": "pages/document/content/history-en.json",
-      "bytes": 795062,
-      "sha256": "975d93c74f451168f15009fbad141799b614710b247c7a65d2c521401fbfff07"
+      "bytes": 795429,
+      "sha256": "04a92bd6c30d1900b0ea7a4659aadc738655b91fca2df94224c61d32a296d084"
     },
     {
       "path": "pages/document/content/history-zh-CN.json",
-      "bytes": 734415,
-      "sha256": "2a4e379da4361434f32c4c447b1091abd95d4f8f704ab76038d0801694138c1f"
+      "bytes": 734542,
+      "sha256": "68ecd82887a2c750c5980f8f626ec685e441397b2fae1a91ca7cea9c4325ff16"
     },
     {
       "path": "pages/document/content/license.json",
