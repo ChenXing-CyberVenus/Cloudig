@@ -39,12 +39,31 @@ function savePreferences() { try {
 }
 catch { } }
 function routeTopic() { const topic = location.hash.slice(1).split('/')[0]; return topics.includes(topic) ? topic : 'standard'; }
+const historyRoutes = {
+    href: id => id ? `#roadmap/${id}` : '#roadmap',
+    visit(id, replace = false) {
+        const hash = this.href(id);
+        if (location.hash === hash || routeTopic() !== 'roadmap') return;
+        if (replace) history.replaceState(null, '', hash);
+        else history.pushState(null, '', hash);
+    }
+};
+function historyTarget() { return location.hash.slice('#roadmap/'.length); }
+function labelReturn(instance) {
+    const back = instance.element.querySelector('.standard-return');
+    back.textContent = en() ? '↑ Documents' : '↑ 文档导航';
+    back.setAttribute('aria-label', back.textContent);
+}
 function go(topic) { if (!topics.includes(topic))
     topic = 'standard'; if (location.hash === `#${topic}`)
     void openTopic(topic);
 else
     location.hash = topic; }
 async function openTopic(topic) {
+    if (topic === 'roadmap' && currentTopic === topic && active?.navigate && errorBox.hidden) {
+        active.navigate(historyTarget());
+        return;
+    }
     const ticket = ++generation;
     active?.close();
     active = null;
@@ -64,6 +83,7 @@ async function openTopic(topic) {
         const linkedExample = route ? (await catalogReady).examples.find(e => e.id === route.id) : null;
         const exampleRestore = linkedExample ? { ...restoreExamples, example: linkedExample.id, revealExample: true } : restoreExamples;
         const instance = await mount({ page, language: state.language, topic, restore: topic === 'platforms' ? exampleRestore : {}, onClose: () => { document.querySelector(`[data-site-topic="${topic}"]`)?.focus(); }, onError: report, onDocument: go, environment: 'browser',
+            routes: topic === 'roadmap' ? historyRoutes : undefined,
             onExternal: external, onDemo: openDemo,
             onChrome: async (id) => { const e = catalog.examples.find(item => item.id === id); if (!e)
                 throw Error('Unknown example'); external(url(`examples/${e.html.path}`)); return { opened: true }; },
@@ -76,10 +96,9 @@ async function openTopic(topic) {
         active = instance;
         // There is no desktop cover to return to. This button reveals the website
         // document navigation instead; on wide screens it focuses the current item.
-        const back = instance.element.querySelector('.standard-return');
-        back.textContent = en() ? '↑ Documents' : '↑ 文档导航';
-        back.setAttribute('aria-label', back.textContent);
+        labelReturn(instance);
         page.querySelector('.site-loading')?.remove();
+        if (topic === 'roadmap' && historyTarget()) instance.navigate(historyTarget());
         host.dataset.ready = 'true';
         if (linkedExample && route.action === 'reader') await openDemo(linkedExample, instance.snapshot());
         else if (linkedExample && route.action.startsWith('download-')) {
@@ -155,14 +174,25 @@ async function openDemo(example, snapshot) {
         }
     }
 }
-document.addEventListener('click', event => { const a = event.target.closest('[data-site-topic]'); if (!a)
+document.addEventListener('click', event => { const a = event.target.closest('[data-site-topic]'); if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
     return; event.preventDefault(); go(a.dataset.siteTopic); });
 document.querySelector('.site-skip').addEventListener('click', event => { event.preventDefault(); host.focus(); });
 document.querySelector('[data-site-theme]').addEventListener('click', () => { state.theme = state.theme === 'dawn' ? 'star-night' : 'dawn'; savePreferences(); labels(); active?.updateTheme?.(); });
-document.querySelector('[data-site-language]').addEventListener('click', () => { state.language = en() ? 'zh-CN' : 'en'; savePreferences(); labels(); if (currentDemo)
-    void openDemo(currentDemo, restoreExamples);
-else
-    void openTopic(currentTopic); });
+document.querySelector('[data-site-language]').addEventListener('click', async () => {
+    state.language = en() ? 'zh-CN' : 'en';
+    savePreferences();
+    if (currentTopic === 'roadmap' && active?.updateLanguage) {
+        const instance = active;
+        await instance.updateLanguage(state.language);
+        if (instance !== active) return;
+        labels();
+        labelReturn(instance);
+        return;
+    }
+    labels();
+    if (currentDemo) void openDemo(currentDemo, restoreExamples);
+    else void openTopic(currentTopic);
+});
 document.querySelector('[data-site-retry]').addEventListener('click', () => { if (currentDemo)
     void openDemo(currentDemo, restoreExamples);
 else

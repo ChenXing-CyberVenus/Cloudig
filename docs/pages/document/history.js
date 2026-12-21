@@ -19,7 +19,7 @@ async function loadDialogues() {
   return cached.get('dialogues');
 }
 
-export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, onError }) {
+export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, onError, routes }) {
   const center = page.querySelector('.reader-main, .archiver-center');
   if (!center) throw new Error('History requires an existing central reading surface');
   const element = document.createElement('section'); element.className = 'standard-document history-document';
@@ -39,11 +39,29 @@ export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, 
     for (const gap of root.querySelectorAll('[data-history-gap]')) gap.querySelector('span').textContent = en() ? `${gap.dataset.historyGap} messages omitted` : `中间略去 ${gap.dataset.historyGap} 条消息`;
   }
   function forgetNote() { activeNote?.reference.setAttribute('aria-expanded', 'false'); activeNote = null; element.querySelector('.history-note-preview')?.remove(); }
+  // The publication supplies bilingual section IDs and citation occurrences.
+  // The visible number is editorial and can change independently.
+  function linkTargets(root) {
+    if (!routes) return;
+    for (const link of root.querySelectorAll('a[href^="#history-"]')) {
+      const id = link.dataset.historyNote ? link.id : link.hash.slice(1);
+      link.dataset.historyTarget = id;
+      link.href = routes.href(id);
+    }
+  }
+  const sectionOf = node => node?.closest('.history-section, [data-history-sources]')?.id;
+  function dismissNote() {
+    if (!activeNote) return;
+    const id = sectionOf(activeNote.reference);
+    forgetNote();
+    routes?.visit(id ?? currentVolume);
+  }
 
   function hydrateSources(details, volume) {
     const list = details.querySelector('.history-source-list');
     if (list.childElementCount) return;
     list.innerHTML = Object.entries(volume.notes).map(([key, note], index) => `<section id="history-source-${key}" class="history-source-record">${note.kind === 'dialogue' ? `<details class="history-source-dialogue" data-dialogue-id="${note.dialogue_id}"><summary><span class="history-source-number">${note.display_number}</span><span>${noteHeading(note)}</span></summary><div class="history-source-dialogue-body"></div></details>` : `<h5>${en() ? 'Original source' : '原文'} ${index + 1}</h5>${note.html}`}${note.references.map((ref, i) => `<a href="#${ref}" class="history-note-back">${en() ? 'Return to citation' : '返回引文'}${note.references.length > 1 ? ` ${i + 1}` : ''} ↩</a>`).join(' ')}</section>`).join('');
+    linkTargets(list);
     for (const item of list.querySelectorAll('[data-dialogue-id]')) item.addEventListener('toggle', () => {
       const body = item.querySelector('.history-source-dialogue-body');
       if (item.open && !body.childElementCount) { body.innerHTML = dialogueData.notes[item.dataset.dialogueId].html; localizeDialogueMeta(body); }
@@ -70,7 +88,7 @@ export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, 
     navigation?.refresh();
   }
   function toggleValue(value) {
-    forgetNote();
+    dismissNote();
     const selected = allEntries().filter(n => n.value === value), open = !selected.every(expanded);
     for (const entry of selected) {
       states.set(entry.id, open);
@@ -100,6 +118,7 @@ export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, 
     decorateSections(id); sync(); scroll().scrollTop = restore ? (positions.get(id) ?? 0) : 0;
   }
   function decorateSections(id) {
+    linkTargets(scroll());
     for (const [i, section] of [...element.querySelectorAll('.history-section')].entries()) {
       const heading = section.querySelector(':scope > [data-section-heading]'), entry = entryFor(section.id);
       for (const child of heading.childNodes) if (child.nodeType === 3) child.textContent = child.textContent.replace(/\s*(?:【[核重常折]】|\[(?:Core|Important|General|Common|Fold)\])/u, '');
@@ -141,6 +160,7 @@ export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, 
     if (activeNote?.reference === reference) { activeNote.close(); return; }
     forgetNote();
     const owner = scroll(), before = owner.scrollTop;
+    const referenceOffset = reference.getBoundingClientRect().top - owner.getBoundingClientRect().top;
     const key = reference.dataset.historyNote, note = data.volumes.find(v => Object.hasOwn(v.notes, key))?.notes[key];
     if (!note) return;
     const aside = document.createElement('aside'); aside.id = `history-note-${key}`; aside.className = 'history-note-preview'; aside.setAttribute('role', 'note');
@@ -149,39 +169,146 @@ export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, 
     (reference.closest('p,blockquote,li,h1,h2,h3,h4,h5,h6') ?? reference.parentElement).after(aside);
     const noteRect = aside.getBoundingClientRect(), viewport = owner.getBoundingClientRect();
     if (noteRect.top < viewport.top || noteRect.top + 100 > viewport.bottom) owner.scrollTop += noteRect.top - viewport.top - 24;
-    const close = () => { forgetNote(); owner.scrollTop = before; reference.focus({ preventScroll: true }); };
+    const close = () => {
+      dismissNote();
+      if (routes) owner.scrollTop += reference.getBoundingClientRect().top - owner.getBoundingClientRect().top - referenceOffset;
+      else owner.scrollTop = before;
+      reference.focus({ preventScroll: true });
+    };
     activeNote = { reference, close }; reference.setAttribute('aria-expanded', 'true');
     aside.querySelectorAll('[data-close-history-note]').forEach(button => button.addEventListener('click', close));
     aside.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } });
     aside.querySelector('button').focus({ preventScroll: true });
   }
+  function navigate(id) {
+    forgetNote();
+    if (!id) { home(false); return; }
+    if (data.volumes.some(v => v.id === id)) { showVolume(id, false); return; }
+    // Never turn an unverified URL fragment into a selector.
+    if (entryFor(id)) { reveal(id); return; }
+    const volume = data.volumes.find(v => Object.values(v.notes).some(note => note.references.includes(id)));
+    if (volume) {
+      reveal(id);
+      const ref = element.querySelector(`#${id}`);
+      if (ref) { openNote(ref); return; }
+    }
+    const fallback = data.volumes.find(v => id.startsWith(`history-${v.id}-`) || id.startsWith(`history-ref-${v.id}-`));
+    if (fallback) showVolume(fallback.id, false); else home(false);
+    routes?.visit(fallback?.id, true);
+  }
+  // A translated paragraph rarely occupies the same number of lines. Prefer
+  // its citation when present, otherwise use its position within the section.
+  function readingPoint() {
+    const view = scroll().getBoundingClientRect(), top = view.top + 24;
+    const note = element.querySelector('.history-note-preview');
+    const ref = activeNote?.reference.id;
+    if (note) {
+      const rect = note.getBoundingClientRect();
+      if (!rect.height || (rect.top < view.bottom && rect.bottom > view.top)) {
+        return { node: note, ref, section: sectionOf(activeNote.reference), offset: rect.top - top };
+      }
+    }
+    for (const node of scroll().querySelectorAll('[data-section-heading], .history-section-body > :not(.history-section), .history-frontispiece, .history-volumes')) {
+      const rect = node.getBoundingClientRect();
+      if (!rect.height || rect.bottom <= top) continue;
+      const section = sectionOf(node);
+      const block = node.parentElement.classList.contains('history-section-body');
+      return { node, ref, section, parents: entryFor(section)?.parents, offset: rect.top - top, height: rect.height,
+        refInBlock: block ? node.querySelector('[data-history-note]')?.id : undefined,
+        index: block ? [...node.parentElement.children].indexOf(node) : -1,
+        home: node.matches('.history-volumes') ? '.history-volumes' : '.history-frontispiece' };
+    }
+  }
+  function restorePoint(point) {
+    if (!point) return;
+    const owner = scroll();
+    let target;
+    if (owner.contains(point.node)) {
+      target = point.node;
+    } else if (point.section) {
+      if (point.ref && owner.querySelector(`#${point.ref}`)) {
+        navigate(point.ref);
+        if (point.node.matches('.history-note-preview')) target = owner.querySelector('.history-note-preview');
+      } else if (point.ref) routes.visit(entryFor(point.section) ? point.section : currentVolume, true);
+      const section = owner.querySelector(`#${point.section}`);
+      const body = section?.querySelector(':scope > .history-section-body');
+      const ref = point.refInBlock && owner.querySelector(`#${point.refInBlock}`);
+      target ??= ref?.closest('p,blockquote,li') ?? body?.children[point.index] ?? section?.querySelector(':scope > [data-section-heading]') ?? section;
+      if (!target) {
+        const parent = point.parents?.findLast(id => entryFor(id));
+        if (parent) reveal(parent);
+        routes.visit(parent ?? currentVolume, true);
+        return;
+      }
+    } else target = owner.querySelector(point.home);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const offset = point.offset < 0 && point.height ? point.offset * rect.height / point.height : point.offset;
+    owner.scrollTop += rect.top - owner.getBoundingClientRect().top - 24 - offset;
+  }
+  // Resizing a long work can move the same paragraph by thousands of pixels.
+  // Measure once after scrolling settles, never on every scroll frame.
+  let widthObserver;
+  function watchWidth() {
+    const Resize = element.ownerDocument.defaultView.ResizeObserver;
+    if (!routes || !Resize) return;
+    const owner = scroll();
+    let width = owner.clientWidth, point;
+    const remember = () => { if (width === owner.clientWidth) point = readingPoint(); };
+    owner.addEventListener('scrollend', remember);
+    widthObserver = new Resize(() => {
+      if (width !== owner.clientWidth) {
+        width = owner.clientWidth;
+        if (point?.node.isConnected) restorePoint(point);
+      }
+      remember();
+    });
+    widthObserver.observe(owner);
+  }
   async function render(nextLanguage) {
     const ticket = ++request, [nextData, sources] = await Promise.all([load(nextLanguage), loadDialogues()]); if (disposed || ticket !== request) return;
     if (nextData.dialogue_source_sha256 !== sources.source_sha256 || nextData.dialogue_input_sha256 !== sources.input_sha256) throw new Error('History dialogue sources do not match the current publication');
+    const point = routes && data ? readingPoint() : null;
+    widthObserver?.disconnect();
     rememberPosition(); forgetNote(); navigation?.dispose(); data = nextData; dialogueData = sources; currentLanguage = nextLanguage;
     element.setAttribute('aria-label', en() ? 'Cloudig History and Future' : '采云历史与未来');
     element.innerHTML = `<header class="standard-bar"><div class="standard-bar-title"><strong>${en() ? 'History & Future' : '历史与未来'}</strong></div><div class="standard-controls"><div class="standard-value-controls">${values.map((value, i) => `<button type="button" class="standard-category-toggle" data-standard-menu="${value}" aria-controls="history-navigation-panel" aria-expanded="false" aria-pressed="true"><img src="${icon(value)}" alt=""><span>${labels[nextLanguage][i]}</span></button>`).join('')}</div><button type="button" class="standard-toc-toggle" data-standard-menu="all" aria-controls="history-navigation-panel" aria-expanded="false"><span>☷</span><span>${en() ? 'Contents' : '目录'}</span><span aria-hidden="true">⌄</span></button></div><button type="button" class="standard-return cloudig-button cloudig-button-filled"><span>↶</span><span>${en() ? 'Return' : '返回'}</span></button><section class="standard-nav-panel" id="history-navigation-panel" hidden><header><div><strong class="standard-nav-heading"></strong><span class="standard-nav-count"></span></div><p>${en() ? 'Browse every work here. Hover a tier for its contents; click it to fold or unfold that tier.' : '这里可直达各篇各章。悬停四档查看目录，点击折叠／展开该档。'}</p></header><nav data-scroll-region tabindex="-1"></nav></section></header><div class="history-location"><button type="button" data-history-home>${en() ? 'Works' : '总览'}</button><span aria-hidden="true">/</span><span class="history-active-volume"></span></div><div class="standard-scroll" data-scroll-region tabindex="0"></div>`;
     // Only the current work is mounted; the navigation indexes all works.
-    const entries = allEntries().map(entry => ({ ...entry, node: entry }));
+    const entries = allEntries().map(entry => ({ ...entry, node: entry, href: routes?.href(entry.id) }));
     navigation = mountDocumentNavigation({ element, language: nextLanguage, values, labels: labels[nextLanguage], iconPath: icon, entries, isExpanded: expanded, toggleValue });
     if (currentVolume) showVolume(currentVolume); else home();
+    restorePoint(point);
+    if (element.isConnected) watchWidth();
     element.querySelector('.standard-return').addEventListener('click', onClose);
     element.dataset.documentReady = 'true';
   }
   element.addEventListener('click', event => {
     const button = event.target.closest('button');
-    if (button?.hasAttribute('data-history-home')) home();
-    if (button?.dataset.historyVolume) showVolume(button.dataset.historyVolume);
-    if (button?.dataset.historyToggle) { forgetNote(); const entry = entryFor(button.dataset.historyToggle); states.set(entry.id, !ownOpen(entry)); sync(); }
+    if (button?.hasAttribute('data-history-home')) { home(); routes?.visit(null); }
+    if (button?.dataset.historyVolume) { showVolume(button.dataset.historyVolume); routes?.visit(currentVolume); }
+    if (button?.dataset.historyToggle) { dismissNote(); const entry = entryFor(button.dataset.historyToggle); states.set(entry.id, !ownOpen(entry)); sync(); }
     const link = event.target.closest('a[href^="#"]'); if (!link) return;
-    event.preventDefault(); if (link.dataset.historyNote) openNote(link); else reveal(decodeURIComponent(link.getAttribute('href').slice(1)));
+    if (routes && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+    event.preventDefault();
+    if (link.dataset.historyNote) {
+      openNote(link);
+      if (activeNote?.reference === link) routes?.visit(link.id);
+    } else {
+      const id = link.dataset.standardDestination ?? link.dataset.historyTarget ?? link.hash.slice(1);
+      forgetNote(); reveal(id);
+      if (routes) routes.visit(entryFor(id) ? id : sectionOf(element.querySelector(':focus')) ?? currentVolume);
+    }
   });
   await render(language);
   if (disposed) return null;
   center.classList.add('standard-document-host'); page.dataset.document = 'history'; center.append(element);
+  watchWidth();
   page.querySelector('[data-doc-topic="roadmap"]')?.setAttribute('aria-current', 'page');
-  return { element, updateLanguage(value) { if (value !== currentLanguage) return render(value).catch(onError); }, close() {
-    disposed = true; request++; navigation?.dispose(); element.remove(); center.classList.remove('standard-document-host'); delete page.dataset.document;
+  return { element, navigate, updateLanguage(value) {
+    if (value === currentLanguage) { request++; return; }
+    return render(value).catch(onError);
+  }, close() {
+    disposed = true; request++; widthObserver?.disconnect(); navigation?.dispose(); element.remove(); center.classList.remove('standard-document-host'); delete page.dataset.document;
     page.querySelector('[data-doc-topic="roadmap"]')?.removeAttribute('aria-current');
   } };
 }

@@ -67,7 +67,7 @@ export function mountDocumentNavigation({ element, language, values, labels, ico
       panel.querySelector('.standard-nav-count').textContent = `${selected.length}${en ? ' entries' : ' 项'}`;
       list.setAttribute('aria-label', panel.querySelector('.standard-nav-heading').textContent);
       list.replaceChildren(...selected.map(item => {
-        const link = doc.createElement('a'); link.href = `#${item.id}`; link.dataset.standardDestination = item.id;
+        const link = doc.createElement('a'); link.href = item.href ?? `#${item.id}`; link.dataset.standardDestination = item.id;
         if (item.value) link.dataset.infovalue = item.value;
         link.dataset.rank = String(value === 'all' ? item.rank : 2);
         const icon = doc.createElement(item.value ? 'img' : 'span');
