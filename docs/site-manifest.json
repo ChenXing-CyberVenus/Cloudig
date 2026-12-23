@@ -26,7 +26,7 @@
     },
     {
       "path": "artifacts/v1-document-examples/html/ChatGPT-轻装-Schedule.html",
-      "sha256": "2001e917e8c813d2c60d99dbed6cef53b57e3371a8d1f38665a75fd4c8e80539"
+      "sha256": "2ccbc9fffd2b96892e4fdc81d9c2bef5c58deb8187f5884cc4377b366b5aedad"
     },
     {
       "path": "artifacts/v1-document-examples/html/Claude-全量-Artifacts.html",
@@ -310,7 +310,7 @@
     },
     {
       "path": "artifacts/v1-document-examples/records/example-ed0034e9e4c4c307f1a9.json",
-      "sha256": "bc4dc70efe658e0fe8734a74da143b65384682bcd36d867c8e752cd8cdf4f74e"
+      "sha256": "c00481d0b5855669240032bbfb6e2dbb24b9ceb1c9fc6f14dafe38bcef61d964"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-fece00eb8a5b900a213b.json",
@@ -2330,7 +2330,7 @@
     },
     {
       "path": "src/ui/shell/pages/document/content/examples.json",
-      "sha256": "33a7a8696b68e255fb59c55756a835036aa305883d2411993aa2b00320de5b49"
+      "sha256": "a76e1fa91d87b00b303b44f1a9a80460f08d504f0027df575c98c23afe42546c"
     },
     {
       "path": "src/ui/shell/pages/document/content/features-en.json",
@@ -3329,8 +3329,8 @@
     },
     {
       "path": "examples/html/ChatGPT-轻装-Schedule.html",
-      "bytes": 74325,
-      "sha256": "2001e917e8c813d2c60d99dbed6cef53b57e3371a8d1f38665a75fd4c8e80539"
+      "bytes": 74223,
+      "sha256": "2ccbc9fffd2b96892e4fdc81d9c2bef5c58deb8187f5884cc4377b366b5aedad"
     },
     {
       "path": "examples/html/Claude-全量-Artifacts.html",
@@ -3684,8 +3684,8 @@
     },
     {
       "path": "examples/records/example-ed0034e9e4c4c307f1a9.json",
-      "bytes": 48995,
-      "sha256": "bc4dc70efe658e0fe8734a74da143b65384682bcd36d867c8e752cd8cdf4f74e"
+      "bytes": 48893,
+      "sha256": "c00481d0b5855669240032bbfb6e2dbb24b9ceb1c9fc6f14dafe38bcef61d964"
     },
     {
       "path": "examples/records/example-fece00eb8a5b900a213b.json",
@@ -4760,7 +4760,7 @@
     {
       "path": "pages/document/content/examples.json",
       "bytes": 29494,
-      "sha256": "33a7a8696b68e255fb59c55756a835036aa305883d2411993aa2b00320de5b49"
+      "sha256": "a76e1fa91d87b00b303b44f1a9a80460f08d504f0027df575c98c23afe42546c"
     },
     {
       "path": "pages/document/content/features-en.json",
