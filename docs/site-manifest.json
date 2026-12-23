@@ -6,315 +6,315 @@
   "inputs": [
     {
       "path": "artifacts/v1-document-examples/html/ChatGLM-全量.html",
-      "sha256": "e081d478476608ffbb9058923bb86c46298d1777b8259dc909b93b66034eb572"
+      "sha256": "9669b2d11eefc72f501aec07de044b43e90d14e785c95ab89108c54594ba6e80"
     },
     {
       "path": "artifacts/v1-document-examples/html/ChatGLM-轻装.html",
-      "sha256": "3b80911cb2fdd60c7e99cdad79e454e77dcc2f09270585e45ccfebfb7098e38e"
+      "sha256": "a60cde4e7c3d2fec71bc7b7fb28536a85b5c7bba968aefd3a0e08e79388f5dcf"
     },
     {
       "path": "artifacts/v1-document-examples/html/ChatGPT-全量-Chat.html",
-      "sha256": "583a04677143ca19d641c24a731c6a9c4bcc8eec610629681ba82c671c2abfc1"
+      "sha256": "25c4ac2bedd3aac4ec1f638b7bf8b8ff3ab70c38ea408d6dcb9e378a04eca002"
     },
     {
       "path": "artifacts/v1-document-examples/html/ChatGPT-整树-Chat.html",
-      "sha256": "f3e7db0a9a5153bed8b44c5f70b9171ef2b3b03aea1c969996270f877e7870af"
+      "sha256": "8229917e8644ff80f8a23023d19b65960e4f72108eeb5f860925d79c577b3348"
     },
     {
       "path": "artifacts/v1-document-examples/html/ChatGPT-轻装-Chat.html",
-      "sha256": "61117a7916c0e40235123873c6e519163b7cabcb9885d79760c162f6bcbbd85c"
+      "sha256": "e8a950076c147391d4e939498839d024557f17c9aac8b4653daea668b0278e56"
     },
     {
       "path": "artifacts/v1-document-examples/html/ChatGPT-轻装-Schedule.html",
-      "sha256": "16bee4282a93cac29db1a395f77f49a40d438724a3df72616b07e42caacf24f6"
+      "sha256": "2001e917e8c813d2c60d99dbed6cef53b57e3371a8d1f38665a75fd4c8e80539"
     },
     {
       "path": "artifacts/v1-document-examples/html/Claude-全量-Artifacts.html",
-      "sha256": "87bbb8ff6b68e2357a7a95e48cc4cac219f295684e29782460137fe2b1707f83"
+      "sha256": "7be1635731d02a016d3081008933636cbd36bdfddf45948e2fb410a6fc1ad169"
     },
     {
       "path": "artifacts/v1-document-examples/html/Claude-全量-Chat.html",
-      "sha256": "c994094b07722833d11c6b07d56873cfcc0d71ee92840f607d881ce49543554f"
+      "sha256": "d0e9b4267816ac7242200020e713bd025e1da37d407c7ff954d9a42d18e2dc62"
     },
     {
       "path": "artifacts/v1-document-examples/html/Claude-全量-Cowork.html",
-      "sha256": "454d237444382ba97af6c1164ef0280a8f6d49cdbf247ca0b78408259d61d6a6"
+      "sha256": "30f3daa4950e84f120ee5d21394a51029043a241363e09e5cbbc81b63013200c"
     },
     {
       "path": "artifacts/v1-document-examples/html/Claude-整树-Chat.html",
-      "sha256": "5505a40910dd7a6234ac7790c8592fa8b364595fba9638d4cfa47de3f9f265ec"
+      "sha256": "83eea2447626af96e329d7827651becdaf35cd8cd81401be2e0c5a5da8e9bb2a"
     },
     {
       "path": "artifacts/v1-document-examples/html/Claude-轻装-Chat.html",
-      "sha256": "8962233329f4023972957a513629664bfc5f543bbc2b6a19eb29d828c4fef999"
+      "sha256": "fb6a86ea39ffd51a03788ef28768d6d0d144e368b6189947ff94e01face647fb"
     },
     {
       "path": "artifacts/v1-document-examples/html/Claude-轻装-Cowork.html",
-      "sha256": "7293fb018571266e03bd1c65366730182f2030a8dbbffc1e47c6031738e6af4a"
+      "sha256": "1a90843551f447d6fc831e72b2c2ae949cc550727b5169de75840b8f59931a99"
     },
     {
       "path": "artifacts/v1-document-examples/html/DeepSeek-全量-快速模式.html",
-      "sha256": "30bc48b746519c8cb11ed5d3a17e217fa02b79529d890b2283ed7d2a138c07e6"
+      "sha256": "b450f37679fe3168462b3a72d11cbcdb9aba8d1ee1fcddf808e543f1f162901f"
     },
     {
       "path": "artifacts/v1-document-examples/html/DeepSeek-全量-识图模式.html",
-      "sha256": "d17e9f4373f676ae92083aa3e7d9fc128e7a61a183391638e856891d8ec8c658"
+      "sha256": "d40c555019f40a8c0b7e8efa5647703d4fb979833ae3c05ecc008c143dcdb84c"
     },
     {
       "path": "artifacts/v1-document-examples/html/DeepSeek-整树-快速模式.html",
-      "sha256": "5e4b977304349d6f1222fb831d28ad77cfb6d11257589ff1067dbf46a16625f8"
+      "sha256": "5ca3fc6a9cd45e4e5d449b8b4495df500102582c5d4eccf3c4981e5dddc2256b"
     },
     {
       "path": "artifacts/v1-document-examples/html/DeepSeek-整树-识图模式.html",
-      "sha256": "2f3a5029f9035a42d5e13c7b4eb522818efb26bf462b0b9bee0dc629b9656959"
+      "sha256": "d74006822c8374b0e420713c158ead3cd06f5c513f2c0d7a2a259f2c5d0ef9fc"
     },
     {
       "path": "artifacts/v1-document-examples/html/DeepSeek-轻装-快速模式.html",
-      "sha256": "d527e3462ed200aae2d9bbda9c40879431d12980f72f6bd737fa888f3f1bc40a"
+      "sha256": "16bb85832db0bc4e503adfe6b50b20b72f47d6da40e1c848f71e4e631e4fa035"
     },
     {
       "path": "artifacts/v1-document-examples/html/DeepSeek-轻装-识图模式.html",
-      "sha256": "b4f7c4b22691c7efb25e7386898cd958ef6c220226021a98029c480cff32433b"
+      "sha256": "302f734c5b9096d32da68400d561bba27de94d6c84973451bd6bfd03fcbca56a"
     },
     {
       "path": "artifacts/v1-document-examples/html/Gemini-全量.html",
-      "sha256": "b471e030a2fb66bbc53513f259d50d7094c82b36542b36d58d4da517cc607d8b"
+      "sha256": "501a4d2f38c45d60edc5c1de00d808e43410345cde7c39eedd74f6485394962c"
     },
     {
       "path": "artifacts/v1-document-examples/html/Gemini-轻装.html",
-      "sha256": "218937515b35b6a063ad83aa7cdf54f149dbeb1e894d933c39ae5cc0c80c34a5"
+      "sha256": "e7803638b1b3d15b77a18cf4f6ad6e965509955f525263138bf386c71979c0d8"
     },
     {
       "path": "artifacts/v1-document-examples/html/Grok-全量.html",
-      "sha256": "097b446c1465be3c33e28ced7e0a9a8d92700c6a06794ee2a1525fe704de218f"
+      "sha256": "60654e85cb9954489f98e1d452ec15230de185a7a6977fad1f3b3aef1756d684"
     },
     {
       "path": "artifacts/v1-document-examples/html/Grok-整树.html",
-      "sha256": "b8b09231cc78c4388b29fb9b6978207c34e27e00eb980795e2034f4d21b9f26a"
+      "sha256": "78868228142a6f88f5fd41ebdb19a255c3187530affad1ba8ca22f2c2503e9fb"
     },
     {
       "path": "artifacts/v1-document-examples/html/Grok-轻装.html",
-      "sha256": "22b2c6ce85860493f81046736e9ecfeba5438b387fc8533379d1f064f072fd0f"
+      "sha256": "2d43ca4a6e8d962dbc6ca8bd9dc708e7ce112b5ff5a4fc9dbf8cc4caa03773df"
     },
     {
       "path": "artifacts/v1-document-examples/html/Kimi-全量.html",
-      "sha256": "b7ae1e8c7f88c4233a18dac7189b28758b3322e9c930115088058579f5bede79"
+      "sha256": "8a00a67e4cb8269edc59a44b4193e887ae4466e4344754d0182a3c2941ed5044"
     },
     {
       "path": "artifacts/v1-document-examples/html/Kimi-整树.html",
-      "sha256": "53a65cdc7d477262be37b4ce8244ab912f6d62cdfd4de545dad1863703bb6f01"
+      "sha256": "62f9e000369db5a4d567701abb5f8a485aea87a23ed79df622fe5810b0bd83dd"
     },
     {
       "path": "artifacts/v1-document-examples/html/Kimi-轻装.html",
-      "sha256": "7d391ddce9d342c839426a467a11971f39f814d2892d91bda799e63de5eb88b7"
+      "sha256": "3509a8c367baf2ab37ddedf253d169c8aec5a8acead1e07c989d8eda28c59407"
     },
     {
       "path": "artifacts/v1-document-examples/html/Mistral-全量.html",
-      "sha256": "8f346689e23183f15e920e0b8c72acdff019706eedabbb1b32da508e24ede205"
+      "sha256": "007d1ee63e29e2ff8158d0360dbd1400d9fe7fb8099ab891be82845407742017"
     },
     {
       "path": "artifacts/v1-document-examples/html/Mistral-整树.html",
-      "sha256": "5ea5f039b46d2c4c56c787cea1c8c6aa15db58e921c5a42776124978aef8718b"
+      "sha256": "8b9ddf8d051b26b64553df5dec40e1439c2518edcad61618d3cb56cf2e875d73"
     },
     {
       "path": "artifacts/v1-document-examples/html/Mistral-轻装.html",
-      "sha256": "cb772cd54c2b589059ba4df59d7b1d289a6ac2c626867907bd77f22f7678e7da"
+      "sha256": "50d711938a43960f7d4dacbefd395200235fbed36bfc090a9e68f7de2b8218d1"
     },
     {
       "path": "artifacts/v1-document-examples/html/Qwen-全量.html",
-      "sha256": "32b312eb51e85adffcbeb0a60b05d4cff442035582f0988590d75c0e1c6d9add"
+      "sha256": "8c3eea79ffc6ae9303bb34121aeeb8d939985d88848b39682299ef1f18baf507"
     },
     {
       "path": "artifacts/v1-document-examples/html/Qwen-整树.html",
-      "sha256": "350a457ea44182a52ad911238912959f620b97cf63528bd8fcdd349525eb29e4"
+      "sha256": "6eafd9e8060e5af6c039318735963a438bed7f24e445c2756c68efaf95725c8f"
     },
     {
       "path": "artifacts/v1-document-examples/html/Qwen-轻装.html",
-      "sha256": "3ab7772e26b58764668628691990b1029f410ae89b75e93206f0fc2f9097e9c6"
+      "sha256": "28c7bfbd5eed305aae9bea3b9c030889ec2ade83e617540989887b82f7ca5690"
     },
     {
       "path": "artifacts/v1-document-examples/html/Z.ai-全量.html",
-      "sha256": "b46bb19d035a7970b0d18ea4e90f653d957212da1def1e1b9e09c18d837a3b63"
+      "sha256": "ba5ad56be18840444f28b6b982a6cb72d9b9b7675fc1a69a43e734b882964438"
     },
     {
       "path": "artifacts/v1-document-examples/html/Z.ai-整树.html",
-      "sha256": "07b99a55f0d2d1d30eb9c7dd589994ec103df8e8333f1c5c50586600f87a5a39"
+      "sha256": "6b10c16589ac92279770affc9e7fabbced2c6d980e136faef9ded3e14180e6a1"
     },
     {
       "path": "artifacts/v1-document-examples/html/Z.ai-轻装.html",
-      "sha256": "4fbd9f2e103de3415bcf2b8513867b69d9f55f30384640458fc337d034ff0a73"
+      "sha256": "358c961781ebdf29557eb0b042b70a51c2918892c34f0a7a647907e0bfd0febb"
     },
     {
       "path": "artifacts/v1-document-examples/html/腾讯元宝-全量.html",
-      "sha256": "a95666eca8c95659c1fa32f11d023b8bbbe191544528044d732bfcea40f1bd07"
+      "sha256": "43427c432330c122bde5f4b770796fa5472434e6e4e8b125bfe63fba6ea21174"
     },
     {
       "path": "artifacts/v1-document-examples/html/腾讯元宝-轻装.html",
-      "sha256": "0fe7e53694f21a9851a363774207b3199a885d4f2887552a2347ce9b870ab16e"
+      "sha256": "adda00b6a7d60572e85e0756498ab5fdee976c8f6791eb008c41497135225d52"
     },
     {
       "path": "artifacts/v1-document-examples/html/豆包-全量.html",
-      "sha256": "da83229063db0bd0346ba7655df2a59c8ecbad8d26cd0826699501ada744a259"
+      "sha256": "f640e61037a76edc56d7ad539ebe3996616d652b41f720c9011c7e496b5c9f06"
     },
     {
       "path": "artifacts/v1-document-examples/html/豆包-轻装.html",
-      "sha256": "a3d0d5c09c8b9b731cb0ff957cc49e78a3af18f09a09f4cc529461d9a46f4140"
+      "sha256": "fa380fe262660ba53f34d0bdf5cb8e7248588f63191764354fd214e10a681bf1"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-0d7840758f698ae4bb33.json",
-      "sha256": "08eafd18d3a82611444f8fe22038c6d0d32fb88f483974730560105063a338bf"
+      "sha256": "dd77a87e7b3b6e2505438d4568c63a8aaea1d73f78418f17b71c05d64ea1edc6"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-11f2cae949a04d44507e.json",
-      "sha256": "a7a15dd4e0ad01ab2ce020ab76d680218a4036d2ec53eab65c7b4b467b499127"
+      "sha256": "b5cc4d2918eca0c11e87cfa778aadb5195f76ec2bbf850781476093508cb8d12"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-193184c0f8b4f0b0dab2.json",
-      "sha256": "c264a624e02dfdb8780212468503c5f8769c3d758f9f17562d8b8351394ed566"
+      "sha256": "12196cb54fa85fe116ef8d736edf07cff79d39f953042824c12dff0e3c0ca749"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-1acc11e7ad82b2be2c3e.json",
-      "sha256": "51baa3f5e627f2bac6dbc559ac626b9218782613b5982b10b86f38e43f795ccb"
+      "sha256": "a184bb3acfbbf399000b7f041f5659987851af9611a63eeb5ecf2cb325d8c590"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-1b4a99be82f394e361e7.json",
-      "sha256": "aee5d756efcee588bc4f78da845dd1fda77efe7d3197af13105e61e296d1e8ab"
+      "sha256": "22165def1d7ef7f7b8e67d126fb9c9a1161d36a73c00248c74ab35062e667dd8"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-1d1e463dbc6b01050238.json",
-      "sha256": "423cfc41c514df0657dad83b697357ec9f18f29172f0ef7c365ba1ebfd6de336"
+      "sha256": "88a97a2aec72ceaa0ee1c67ed659aae8299b60dd7b7fa6cabf6e3e3059618b70"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-22b6862f799872aeff0b.json",
-      "sha256": "e385fa67b5d1a1fd6a1e4768a36734509310ee3ddf04cc2a90f3b625c7ead116"
+      "sha256": "3bd42d98df37de0660c36ceedc25b6631ddb6dc6a7894725c2a81073e11cbf04"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-25d8e8141b67817978f3.json",
-      "sha256": "4f5aff5d1773baba0fa0a46db1591d85fc2e71086ba3633ccb40513e82f60235"
+      "sha256": "592a0d7fda824968e9b8dd1bd6237458ef1230269f799a0777825fec39ff1995"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-2ab3449e9edff4bd33bf.json",
-      "sha256": "069d190f4658a8c384968c4a03c698dace62ec1dffa13d61253fadc62da15288"
+      "sha256": "2ae21d58983257f001318d8ebcea54d636a1a200bcebc442944c30ec47a7b82b"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-2fc54d3f267c2e5491b8.json",
-      "sha256": "5c74da9d09eacd0f0cc62099da5f2f375f5e04e868e5f4bad1c07b30853a1702"
+      "sha256": "06f4f638eb27bb889462920d71dc50e80c1f5c2d210ec3854737226cc823d8bb"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-316684318191af4b9e9e.json",
-      "sha256": "9a5813d5ca5c808eca399ac6d9e1a3be447d50e777fee4b972d757e71541795a"
+      "sha256": "b1868ebebb1bacd791420abcd085003ec75b72161e8055a17b93a079310f1c4e"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-3403c715595db0281fba.json",
-      "sha256": "e44e5d26b34e426f3f23339c55006fe63916298c572e74e35dff5af87d974887"
+      "sha256": "a005449427fbeef8725b24a019ab6de18d330d8ac68ed009002a8e5b282af2d0"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-444de426830fbb04cf1d.json",
-      "sha256": "3e349379562e7e55fdb3cd98a3e2053030374eab22444f485760d8a49aa2bd76"
+      "sha256": "73d4ae38c4e98e9f4cbd244ddd5b69ad467bfe42f7c2ea9ff67b55e520094265"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-44b4a7853d37bb47859b.json",
-      "sha256": "0102bd59cd62fd72b66b39c8f10b41aab1882471f03443ae196ddeaf2ad1a8fd"
+      "sha256": "0d78d157dad69c4494435f9dcde9f78c1181a4e279d9fc6e6a717a6bc8b80ff1"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-47fb79f20431a6f23f59.json",
-      "sha256": "fcbd88f289f4c66eba15267c7c416a7bb0f0358a2b97e24856f5f25d72d4c065"
+      "sha256": "c1ac3e2a9f2f7cc14d4162c3f9dba66ece7416d6043f8a67dae582027b17e395"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-4fac1e82a07c0e962764.json",
-      "sha256": "642533f4cfa96cd38ce9b7def5b51d9f594562d7eed41a91246a78b5ab06b78f"
+      "sha256": "ca40e4fe5862dffba1509b777c53da5716c72cf59119048c13b39b56d9998875"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-501f193d4dda7566fef8.json",
-      "sha256": "a6eea5fc508921a265560f5aa515ab49b15c44f997492b9a8f7ccd1ae46b3e8f"
+      "sha256": "33e86707145221d20b63200362e9e691da0c9575c18be48d5caf01083e866501"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-522109a1e01ea8ef1e50.json",
-      "sha256": "6e4b8bbada289214d32f8ba50a3c4e319bd90ef779dd24a449a330e096aa1865"
+      "sha256": "8f61e473ae0bdab805e81008079bfa0ee1934362b58bc7c001b104cb86f20a58"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-5d288bb7df9acb10e8f3.json",
-      "sha256": "5d77af1fe923c1a8e212d9141324f878f7f4a550da5584c2d4d3dfe0cbfe9003"
+      "sha256": "a0c4c77894f2a243cad4f626d71cb3d0304896ccc11e7f48be6d8dc950f856dd"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-61641a0b3a8982e0d76e.json",
-      "sha256": "9d56e0a940d81b74021c40b0c8ef267d1adc2f75b94d2cc6c79bbb853d2adc2a"
+      "sha256": "155c48cea856ab85e6308df7286bed836fbd72111ecea0c30b918387e09d2b71"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-6d033a6e9ad7225bcb2b.json",
-      "sha256": "37869c09309222e12279922cf7dfdebe50b6d61bb00719bde90ab8459819707c"
+      "sha256": "5ec3fa3b364684616fb39fc8ce08cc729105d3e26c795af31937be3c7ca58871"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-6dd365137e337fa6968f.json",
-      "sha256": "dff58a55664035bae499b9c139311b1b333601a22ca065b6209fb0b3ac29a86c"
+      "sha256": "da796a43bfea80fd5051ad44dd9129ba549250a7531ece1912c8620c3f10b1de"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-6fc582a50c2469ba0395.json",
-      "sha256": "1ecd19a79650cc77bae5ad1eda6debada1ea78c4cae104e59a65666552f17bd9"
+      "sha256": "2af6ecf7e80884e6de539c6be8198014257f7fcd47f142d2ae3e6b483f1cfa39"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-77118f07dfd12fe315cd.json",
-      "sha256": "d58b84ad5e9fdaefca1bcc707bc3f6f9c0a93ad37d33805e3e2b0a7bf1e96dfa"
+      "sha256": "efcdbe01a6f08ccbd62d64808ad3d172b1e9906b46552c01f422cece7bd6267a"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-77918affc5c0d037190d.json",
-      "sha256": "846d8842f9bcdd38672ba5816a4645fc5b2ef0f07e01eb5247cb71f3cf675e64"
+      "sha256": "817de938080ca3ed86c595bf0ee9d787d005161192065887f1fa605ef5dc4bbe"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-79864ea5d24fa52c0e31.json",
-      "sha256": "a23ac5b26fbe7c10f736aa42f6f55c92934ec5815626db28ff013d31e964696e"
+      "sha256": "fbf5a0b64bf60b9adfadd2ac30cdee680b8236a1c2175f8149456be05e7d14b4"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-85b6281bd781fdc2f6bc.json",
-      "sha256": "9bcb33c60123f07338211d67488dc750b45a89188ec8664e322089e7e52954a2"
+      "sha256": "d72ad659b67b0b80bf53a0c33c5efba745dbea35a10963311606f163315bbae1"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-9602bf9deec873fe1165.json",
-      "sha256": "401b375756dadb61a970ad94e2a10e4fd24e8297e6f2e93775c8388b097adab5"
+      "sha256": "b2d5df04e8b31e045f44c3ffe5ae13a9abca8c7605a0dfab1742c63371f09db2"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-ba3e6d99882b534b550a.json",
-      "sha256": "cb6d2a12462797f00a86f35ee74e299be85722f38e4293d600cf4ecbce487669"
+      "sha256": "b6f89cacb3b87f1c192c69144471a845cd15a0a20a88cb0635c698d69b77b930"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-baf2b5dd2e674ba385c8.json",
-      "sha256": "6648e0c3cf3fc68ca15f8d81dc7a7fb7746a0692a9216810d567cff609de5c9a"
+      "sha256": "1f3c807d05e73fcc4e2d1e384fbf9c6281d13f11bb1d5db92131d3581ad4fcc3"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-bb13bbcfa8c0dc4ba064.json",
-      "sha256": "980ffc27679ef42494ebb33945cf71a0fe37e97bafc126115900c6835896348c"
+      "sha256": "ef8435d168e70aa87c075a2f3eb8d500715adaca45a5814994a616c74c988588"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-cecc4c22b72b4ee52430.json",
-      "sha256": "87888b9cf999bc8c335628a2d071188785b845db10e87b92ec4b981b6bb51b58"
+      "sha256": "3c50ec93c8092aad458f5c3e142d21b4ff9629dd95733c9e73ab8bcc2b34569d"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-db43215446236624ebc4.json",
-      "sha256": "c6172282c3377b5fd013a419171bdc7902af467ffd92591af86f1b46e0b1c9c3"
+      "sha256": "18de9df153cfb467cee9f4d1d064b918a325b02b0729d8047f05cd6691a1c341"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-dedb24d02aa247f0c829.json",
-      "sha256": "8f1bab2bfb1b80ea0a971a4ea5fbb43fa6ea5101ff765ee1ffab9c158ec7ae7e"
+      "sha256": "b5603bf1d9e5d84c7731c10bcc7310d22b417babfbbefd2471ce60dbe827f5e3"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-e0973add01ecf780f72c.json",
-      "sha256": "9303f66e94f2c37accecff816a423a7d613de56f68f0a5cf42e5da474806abf3"
+      "sha256": "e24bf1253712f1d908640ed810f25cb6a6b59bb66ddefaccc1eed7840d62986f"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-e1de4158777bf15b9b04.json",
-      "sha256": "27152d9ccab5bd4eb5cdabb4242dd80db5108b37f23cd04ac2f81dfb5c304e05"
+      "sha256": "ba952d5ee0afb879b210d9a18d6b3edfb3109f73eaebbe690c6f4294f49ed93e"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-e9ebb759665302885471.json",
-      "sha256": "bdb52cee7ef18930baeb055a6d7a100b1b2d4cf0307ca2356c881068f3955f2a"
+      "sha256": "aae07c8a018e305429eaa09ce127715db916cc80a17cd02fe14ffb2a98f158d8"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-ed0034e9e4c4c307f1a9.json",
-      "sha256": "455fffd6962b0f12f1ebd2a778faa6c63c50f2e6ce13463bc873ac349544482c"
+      "sha256": "bc4dc70efe658e0fe8734a74da143b65384682bcd36d867c8e752cd8cdf4f74e"
     },
     {
       "path": "artifacts/v1-document-examples/records/example-fece00eb8a5b900a213b.json",
-      "sha256": "256d77ae3d126ad11f0c20927e023766f20acbaeaa02a1d0826f25244b9bee57"
+      "sha256": "20c5b67c8636a7a1575631817f88d4fa5c5399b77ab81adf2a25c6d249e910f5"
     },
     {
       "path": "releases/1.0.0/Cloudig/app/web/assets/archiver/Astronaut.svg",
@@ -2330,7 +2330,7 @@
     },
     {
       "path": "src/ui/shell/pages/document/content/examples.json",
-      "sha256": "732cd79cff34b7a892c7d5c5396b30d7c7b2dd49ba8138a3fa73b9af635661ad"
+      "sha256": "33a7a8696b68e255fb59c55756a835036aa305883d2411993aa2b00320de5b49"
     },
     {
       "path": "src/ui/shell/pages/document/content/features-en.json",
@@ -3304,393 +3304,393 @@
     },
     {
       "path": "examples/html/ChatGLM-全量.html",
-      "bytes": 1742460,
-      "sha256": "e081d478476608ffbb9058923bb86c46298d1777b8259dc909b93b66034eb572"
+      "bytes": 1737610,
+      "sha256": "9669b2d11eefc72f501aec07de044b43e90d14e785c95ab89108c54594ba6e80"
     },
     {
       "path": "examples/html/ChatGLM-轻装.html",
-      "bytes": 471626,
-      "sha256": "3b80911cb2fdd60c7e99cdad79e454e77dcc2f09270585e45ccfebfb7098e38e"
+      "bytes": 471516,
+      "sha256": "a60cde4e7c3d2fec71bc7b7fb28536a85b5c7bba968aefd3a0e08e79388f5dcf"
     },
     {
       "path": "examples/html/ChatGPT-全量-Chat.html",
-      "bytes": 11111610,
-      "sha256": "583a04677143ca19d641c24a731c6a9c4bcc8eec610629681ba82c671c2abfc1"
+      "bytes": 11089630,
+      "sha256": "25c4ac2bedd3aac4ec1f638b7bf8b8ff3ab70c38ea408d6dcb9e378a04eca002"
     },
     {
       "path": "examples/html/ChatGPT-整树-Chat.html",
-      "bytes": 14573372,
-      "sha256": "f3e7db0a9a5153bed8b44c5f70b9171ef2b3b03aea1c969996270f877e7870af"
+      "bytes": 14542280,
+      "sha256": "8229917e8644ff80f8a23023d19b65960e4f72108eeb5f860925d79c577b3348"
     },
     {
       "path": "examples/html/ChatGPT-轻装-Chat.html",
-      "bytes": 2118437,
-      "sha256": "61117a7916c0e40235123873c6e519163b7cabcb9885d79760c162f6bcbbd85c"
+      "bytes": 2112393,
+      "sha256": "e8a950076c147391d4e939498839d024557f17c9aac8b4653daea668b0278e56"
     },
     {
       "path": "examples/html/ChatGPT-轻装-Schedule.html",
-      "bytes": 74698,
-      "sha256": "16bee4282a93cac29db1a395f77f49a40d438724a3df72616b07e42caacf24f6"
+      "bytes": 74325,
+      "sha256": "2001e917e8c813d2c60d99dbed6cef53b57e3371a8d1f38665a75fd4c8e80539"
     },
     {
       "path": "examples/html/Claude-全量-Artifacts.html",
-      "bytes": 2384508,
-      "sha256": "87bbb8ff6b68e2357a7a95e48cc4cac219f295684e29782460137fe2b1707f83"
+      "bytes": 2384388,
+      "sha256": "7be1635731d02a016d3081008933636cbd36bdfddf45948e2fb410a6fc1ad169"
     },
     {
       "path": "examples/html/Claude-全量-Chat.html",
-      "bytes": 24530984,
-      "sha256": "c994094b07722833d11c6b07d56873cfcc0d71ee92840f607d881ce49543554f"
+      "bytes": 24528541,
+      "sha256": "d0e9b4267816ac7242200020e713bd025e1da37d407c7ff954d9a42d18e2dc62"
     },
     {
       "path": "examples/html/Claude-全量-Cowork.html",
-      "bytes": 3628134,
-      "sha256": "454d237444382ba97af6c1164ef0280a8f6d49cdbf247ca0b78408259d61d6a6"
+      "bytes": 3627925,
+      "sha256": "30f3daa4950e84f120ee5d21394a51029043a241363e09e5cbbc81b63013200c"
     },
     {
       "path": "examples/html/Claude-整树-Chat.html",
-      "bytes": 24559026,
-      "sha256": "5505a40910dd7a6234ac7790c8592fa8b364595fba9638d4cfa47de3f9f265ec"
+      "bytes": 24556583,
+      "sha256": "83eea2447626af96e329d7827651becdaf35cd8cd81401be2e0c5a5da8e9bb2a"
     },
     {
       "path": "examples/html/Claude-轻装-Chat.html",
-      "bytes": 4420682,
-      "sha256": "8962233329f4023972957a513629664bfc5f543bbc2b6a19eb29d828c4fef999"
+      "bytes": 4419798,
+      "sha256": "fb6a86ea39ffd51a03788ef28768d6d0d144e368b6189947ff94e01face647fb"
     },
     {
       "path": "examples/html/Claude-轻装-Cowork.html",
-      "bytes": 1380019,
-      "sha256": "7293fb018571266e03bd1c65366730182f2030a8dbbffc1e47c6031738e6af4a"
+      "bytes": 1379810,
+      "sha256": "1a90843551f447d6fc831e72b2c2ae949cc550727b5169de75840b8f59931a99"
     },
     {
       "path": "examples/html/DeepSeek-全量-快速模式.html",
-      "bytes": 4453006,
-      "sha256": "30bc48b746519c8cb11ed5d3a17e217fa02b79529d890b2283ed7d2a138c07e6"
+      "bytes": 4428760,
+      "sha256": "b450f37679fe3168462b3a72d11cbcdb9aba8d1ee1fcddf808e543f1f162901f"
     },
     {
       "path": "examples/html/DeepSeek-全量-识图模式.html",
-      "bytes": 1571830,
-      "sha256": "d17e9f4373f676ae92083aa3e7d9fc128e7a61a183391638e856891d8ec8c658"
+      "bytes": 1568444,
+      "sha256": "d40c555019f40a8c0b7e8efa5647703d4fb979833ae3c05ecc008c143dcdb84c"
     },
     {
       "path": "examples/html/DeepSeek-整树-快速模式.html",
-      "bytes": 4564368,
-      "sha256": "5e4b977304349d6f1222fb831d28ad77cfb6d11257589ff1067dbf46a16625f8"
+      "bytes": 4540122,
+      "sha256": "5ca3fc6a9cd45e4e5d449b8b4495df500102582c5d4eccf3c4981e5dddc2256b"
     },
     {
       "path": "examples/html/DeepSeek-整树-识图模式.html",
-      "bytes": 1612562,
-      "sha256": "2f3a5029f9035a42d5e13c7b4eb522818efb26bf462b0b9bee0dc629b9656959"
+      "bytes": 1609176,
+      "sha256": "d74006822c8374b0e420713c158ead3cd06f5c513f2c0d7a2a259f2c5d0ef9fc"
     },
     {
       "path": "examples/html/DeepSeek-轻装-快速模式.html",
-      "bytes": 978200,
-      "sha256": "d527e3462ed200aae2d9bbda9c40879431d12980f72f6bd737fa888f3f1bc40a"
+      "bytes": 978110,
+      "sha256": "16bb85832db0bc4e503adfe6b50b20b72f47d6da40e1c848f71e4e631e4fa035"
     },
     {
       "path": "examples/html/DeepSeek-轻装-识图模式.html",
-      "bytes": 677039,
-      "sha256": "b4f7c4b22691c7efb25e7386898cd958ef6c220226021a98029c480cff32433b"
+      "bytes": 676949,
+      "sha256": "302f734c5b9096d32da68400d561bba27de94d6c84973451bd6bfd03fcbca56a"
     },
     {
       "path": "examples/html/Gemini-全量.html",
-      "bytes": 3636227,
-      "sha256": "b471e030a2fb66bbc53513f259d50d7094c82b36542b36d58d4da517cc607d8b"
+      "bytes": 3636155,
+      "sha256": "501a4d2f38c45d60edc5c1de00d808e43410345cde7c39eedd74f6485394962c"
     },
     {
       "path": "examples/html/Gemini-轻装.html",
-      "bytes": 661574,
-      "sha256": "218937515b35b6a063ad83aa7cdf54f149dbeb1e894d933c39ae5cc0c80c34a5"
+      "bytes": 660936,
+      "sha256": "e7803638b1b3d15b77a18cf4f6ad6e965509955f525263138bf386c71979c0d8"
     },
     {
       "path": "examples/html/Grok-全量.html",
-      "bytes": 4448555,
-      "sha256": "097b446c1465be3c33e28ced7e0a9a8d92700c6a06794ee2a1525fe704de218f"
+      "bytes": 4437397,
+      "sha256": "60654e85cb9954489f98e1d452ec15230de185a7a6977fad1f3b3aef1756d684"
     },
     {
       "path": "examples/html/Grok-整树.html",
-      "bytes": 4788378,
-      "sha256": "b8b09231cc78c4388b29fb9b6978207c34e27e00eb980795e2034f4d21b9f26a"
+      "bytes": 4777220,
+      "sha256": "78868228142a6f88f5fd41ebdb19a255c3187530affad1ba8ca22f2c2503e9fb"
     },
     {
       "path": "examples/html/Grok-轻装.html",
-      "bytes": 910296,
-      "sha256": "22b2c6ce85860493f81046736e9ecfeba5438b387fc8533379d1f064f072fd0f"
+      "bytes": 909812,
+      "sha256": "2d43ca4a6e8d962dbc6ca8bd9dc708e7ce112b5ff5a4fc9dbf8cc4caa03773df"
     },
     {
       "path": "examples/html/Kimi-全量.html",
-      "bytes": 1907874,
-      "sha256": "b7ae1e8c7f88c4233a18dac7189b28758b3322e9c930115088058579f5bede79"
+      "bytes": 1902866,
+      "sha256": "8a00a67e4cb8269edc59a44b4193e887ae4466e4344754d0182a3c2941ed5044"
     },
     {
       "path": "examples/html/Kimi-整树.html",
-      "bytes": 1933862,
-      "sha256": "53a65cdc7d477262be37b4ce8244ab912f6d62cdfd4de545dad1863703bb6f01"
+      "bytes": 1928854,
+      "sha256": "62f9e000369db5a4d567701abb5f8a485aea87a23ed79df622fe5810b0bd83dd"
     },
     {
       "path": "examples/html/Kimi-轻装.html",
-      "bytes": 686367,
-      "sha256": "7d391ddce9d342c839426a467a11971f39f814d2892d91bda799e63de5eb88b7"
+      "bytes": 686099,
+      "sha256": "3509a8c367baf2ab37ddedf253d169c8aec5a8acead1e07c989d8eda28c59407"
     },
     {
       "path": "examples/html/Mistral-全量.html",
-      "bytes": 1642791,
-      "sha256": "8f346689e23183f15e920e0b8c72acdff019706eedabbb1b32da508e24ede205"
+      "bytes": 1636559,
+      "sha256": "007d1ee63e29e2ff8158d0360dbd1400d9fe7fb8099ab891be82845407742017"
     },
     {
       "path": "examples/html/Mistral-整树.html",
-      "bytes": 1814369,
-      "sha256": "5ea5f039b46d2c4c56c787cea1c8c6aa15db58e921c5a42776124978aef8718b"
+      "bytes": 1808133,
+      "sha256": "8b9ddf8d051b26b64553df5dec40e1439c2518edcad61618d3cb56cf2e875d73"
     },
     {
       "path": "examples/html/Mistral-轻装.html",
-      "bytes": 427520,
-      "sha256": "cb772cd54c2b589059ba4df59d7b1d289a6ac2c626867907bd77f22f7678e7da"
+      "bytes": 427422,
+      "sha256": "50d711938a43960f7d4dacbefd395200235fbed36bfc090a9e68f7de2b8218d1"
     },
     {
       "path": "examples/html/Qwen-全量.html",
-      "bytes": 3287156,
-      "sha256": "32b312eb51e85adffcbeb0a60b05d4cff442035582f0988590d75c0e1c6d9add"
+      "bytes": 3279954,
+      "sha256": "8c3eea79ffc6ae9303bb34121aeeb8d939985d88848b39682299ef1f18baf507"
     },
     {
       "path": "examples/html/Qwen-整树.html",
-      "bytes": 7030870,
-      "sha256": "350a457ea44182a52ad911238912959f620b97cf63528bd8fcdd349525eb29e4"
+      "bytes": 7023236,
+      "sha256": "6eafd9e8060e5af6c039318735963a438bed7f24e445c2756c68efaf95725c8f"
     },
     {
       "path": "examples/html/Qwen-轻装.html",
-      "bytes": 241342,
-      "sha256": "3ab7772e26b58764668628691990b1029f410ae89b75e93206f0fc2f9097e9c6"
+      "bytes": 239592,
+      "sha256": "28c7bfbd5eed305aae9bea3b9c030889ec2ade83e617540989887b82f7ca5690"
     },
     {
       "path": "examples/html/Z.ai-全量.html",
-      "bytes": 1701633,
-      "sha256": "b46bb19d035a7970b0d18ea4e90f653d957212da1def1e1b9e09c18d837a3b63"
+      "bytes": 1696543,
+      "sha256": "ba5ad56be18840444f28b6b982a6cb72d9b9b7675fc1a69a43e734b882964438"
     },
     {
       "path": "examples/html/Z.ai-整树.html",
-      "bytes": 1736515,
-      "sha256": "07b99a55f0d2d1d30eb9c7dd589994ec103df8e8333f1c5c50586600f87a5a39"
+      "bytes": 1731425,
+      "sha256": "6b10c16589ac92279770affc9e7fabbced2c6d980e136faef9ded3e14180e6a1"
     },
     {
       "path": "examples/html/Z.ai-轻装.html",
-      "bytes": 614966,
-      "sha256": "4fbd9f2e103de3415bcf2b8513867b69d9f55f30384640458fc337d034ff0a73"
+      "bytes": 614668,
+      "sha256": "358c961781ebdf29557eb0b042b70a51c2918892c34f0a7a647907e0bfd0febb"
     },
     {
       "path": "examples/html/腾讯元宝-全量.html",
-      "bytes": 3097058,
-      "sha256": "a95666eca8c95659c1fa32f11d023b8bbbe191544528044d732bfcea40f1bd07"
+      "bytes": 3089264,
+      "sha256": "43427c432330c122bde5f4b770796fa5472434e6e4e8b125bfe63fba6ea21174"
     },
     {
       "path": "examples/html/腾讯元宝-轻装.html",
-      "bytes": 1918839,
-      "sha256": "0fe7e53694f21a9851a363774207b3199a885d4f2887552a2347ce9b870ab16e"
+      "bytes": 1915785,
+      "sha256": "adda00b6a7d60572e85e0756498ab5fdee976c8f6791eb008c41497135225d52"
     },
     {
       "path": "examples/html/豆包-全量.html",
-      "bytes": 24909334,
-      "sha256": "da83229063db0bd0346ba7655df2a59c8ecbad8d26cd0826699501ada744a259"
+      "bytes": 24900083,
+      "sha256": "f640e61037a76edc56d7ad539ebe3996616d652b41f720c9011c7e496b5c9f06"
     },
     {
       "path": "examples/html/豆包-轻装.html",
-      "bytes": 1048261,
-      "sha256": "a3d0d5c09c8b9b731cb0ff957cc49e78a3af18f09a09f4cc529461d9a46f4140"
+      "bytes": 1043756,
+      "sha256": "fa380fe262660ba53f34d0bdf5cb8e7248588f63191764354fd214e10a681bf1"
     },
     {
       "path": "examples/records/example-0d7840758f698ae4bb33.json",
-      "bytes": 1585332,
-      "sha256": "08eafd18d3a82611444f8fe22038c6d0d32fb88f483974730560105063a338bf"
+      "bytes": 1580288,
+      "sha256": "dd77a87e7b3b6e2505438d4568c63a8aaea1d73f78418f17b71c05d64ea1edc6"
     },
     {
       "path": "examples/records/example-11f2cae949a04d44507e.json",
-      "bytes": 331754,
-      "sha256": "a7a15dd4e0ad01ab2ce020ab76d680218a4036d2ec53eab65c7b4b467b499127"
+      "bytes": 331668,
+      "sha256": "b5cc4d2918eca0c11e87cfa778aadb5195f76ec2bbf850781476093508cb8d12"
     },
     {
       "path": "examples/records/example-193184c0f8b4f0b0dab2.json",
-      "bytes": 422836,
-      "sha256": "c264a624e02dfdb8780212468503c5f8769c3d758f9f17562d8b8351394ed566"
+      "bytes": 422765,
+      "sha256": "12196cb54fa85fe116ef8d736edf07cff79d39f953042824c12dff0e3c0ca749"
     },
     {
       "path": "examples/records/example-1acc11e7ad82b2be2c3e.json",
-      "bytes": 288706,
-      "sha256": "51baa3f5e627f2bac6dbc559ac626b9218782613b5982b10b86f38e43f795ccb"
+      "bytes": 288629,
+      "sha256": "a184bb3acfbbf399000b7f041f5659987851af9611a63eeb5ecf2cb325d8c590"
     },
     {
       "path": "examples/records/example-1b4a99be82f394e361e7.json",
-      "bytes": 1501687,
-      "sha256": "aee5d756efcee588bc4f78da845dd1fda77efe7d3197af13105e61e296d1e8ab"
+      "bytes": 1496876,
+      "sha256": "22165def1d7ef7f7b8e67d126fb9c9a1161d36a73c00248c74ab35062e667dd8"
     },
     {
       "path": "examples/records/example-1d1e463dbc6b01050238.json",
-      "bytes": 916544,
-      "sha256": "423cfc41c514df0657dad83b697357ec9f18f29172f0ef7c365ba1ebfd6de336"
+      "bytes": 916484,
+      "sha256": "88a97a2aec72ceaa0ee1c67ed659aae8299b60dd7b7fa6cabf6e3e3059618b70"
     },
     {
       "path": "examples/records/example-22b6862f799872aeff0b.json",
-      "bytes": 965870,
-      "sha256": "e385fa67b5d1a1fd6a1e4768a36734509310ee3ddf04cc2a90f3b625c7ead116"
+      "bytes": 965775,
+      "sha256": "3bd42d98df37de0660c36ceedc25b6631ddb6dc6a7894725c2a81073e11cbf04"
     },
     {
       "path": "examples/records/example-25d8e8141b67817978f3.json",
-      "bytes": 1587486,
-      "sha256": "4f5aff5d1773baba0fa0a46db1591d85fc2e71086ba3633ccb40513e82f60235"
+      "bytes": 1582442,
+      "sha256": "592a0d7fda824968e9b8dd1bd6237458ef1230269f799a0777825fec39ff1995"
     },
     {
       "path": "examples/records/example-2ab3449e9edff4bd33bf.json",
-      "bytes": 1597327,
-      "sha256": "069d190f4658a8c384968c4a03c698dace62ec1dffa13d61253fadc62da15288"
+      "bytes": 1594920,
+      "sha256": "2ae21d58983257f001318d8ebcea54d636a1a200bcebc442944c30ec47a7b82b"
     },
     {
       "path": "examples/records/example-2fc54d3f267c2e5491b8.json",
-      "bytes": 389626,
-      "sha256": "5c74da9d09eacd0f0cc62099da5f2f375f5e04e868e5f4bad1c07b30853a1702"
+      "bytes": 389540,
+      "sha256": "06f4f638eb27bb889462920d71dc50e80c1f5c2d210ec3854737226cc823d8bb"
     },
     {
       "path": "examples/records/example-316684318191af4b9e9e.json",
-      "bytes": 413551,
-      "sha256": "9a5813d5ca5c808eca399ac6d9e1a3be447d50e777fee4b972d757e71541795a"
+      "bytes": 413247,
+      "sha256": "b1868ebebb1bacd791420abcd085003ec75b72161e8055a17b93a079310f1c4e"
     },
     {
       "path": "examples/records/example-3403c715595db0281fba.json",
-      "bytes": 1013497,
-      "sha256": "e44e5d26b34e426f3f23339c55006fe63916298c572e74e35dff5af87d974887"
+      "bytes": 1013411,
+      "sha256": "a005449427fbeef8725b24a019ab6de18d330d8ac68ed009002a8e5b282af2d0"
     },
     {
       "path": "examples/records/example-444de426830fbb04cf1d.json",
-      "bytes": 6942004,
-      "sha256": "3e349379562e7e55fdb3cd98a3e2053030374eab22444f485760d8a49aa2bd76"
+      "bytes": 6937114,
+      "sha256": "73d4ae38c4e98e9f4cbd244ddd5b69ad467bfe42f7c2ea9ff67b55e520094265"
     },
     {
       "path": "examples/records/example-44b4a7853d37bb47859b.json",
-      "bytes": 2065324,
-      "sha256": "0102bd59cd62fd72b66b39c8f10b41aab1882471f03443ae196ddeaf2ad1a8fd"
+      "bytes": 2060473,
+      "sha256": "0d78d157dad69c4494435f9dcde9f78c1181a4e279d9fc6e6a717a6bc8b80ff1"
     },
     {
       "path": "examples/records/example-47fb79f20431a6f23f59.json",
-      "bytes": 399246,
-      "sha256": "fcbd88f289f4c66eba15267c7c416a7bb0f0358a2b97e24856f5f25d72d4c065"
+      "bytes": 399160,
+      "sha256": "c1ac3e2a9f2f7cc14d4162c3f9dba66ece7416d6043f8a67dae582027b17e395"
     },
     {
       "path": "examples/records/example-4fac1e82a07c0e962764.json",
-      "bytes": 1363746,
-      "sha256": "642533f4cfa96cd38ce9b7def5b51d9f594562d7eed41a91246a78b5ab06b78f"
+      "bytes": 1358898,
+      "sha256": "ca40e4fe5862dffba1509b777c53da5716c72cf59119048c13b39b56d9998875"
     },
     {
       "path": "examples/records/example-501f193d4dda7566fef8.json",
-      "bytes": 1342021,
-      "sha256": "a6eea5fc508921a265560f5aa515ab49b15c44f997492b9a8f7ccd1ae46b3e8f"
+      "bytes": 1341774,
+      "sha256": "33e86707145221d20b63200362e9e691da0c9575c18be48d5caf01083e866501"
     },
     {
       "path": "examples/records/example-522109a1e01ea8ef1e50.json",
-      "bytes": 1429218,
-      "sha256": "6e4b8bbada289214d32f8ba50a3c4e319bd90ef779dd24a449a330e096aa1865"
+      "bytes": 1424379,
+      "sha256": "8f61e473ae0bdab805e81008079bfa0ee1934362b58bc7c001b104cb86f20a58"
     },
     {
       "path": "examples/records/example-5d288bb7df9acb10e8f3.json",
-      "bytes": 4275336,
-      "sha256": "5d77af1fe923c1a8e212d9141324f878f7f4a550da5584c2d4d3dfe0cbfe9003"
+      "bytes": 4273254,
+      "sha256": "a0c4c77894f2a243cad4f626d71cb3d0304896ccc11e7f48be6d8dc950f856dd"
     },
     {
       "path": "examples/records/example-61641a0b3a8982e0d76e.json",
-      "bytes": 1391545,
-      "sha256": "9d56e0a940d81b74021c40b0c8ef267d1adc2f75b94d2cc6c79bbb853d2adc2a"
+      "bytes": 1386706,
+      "sha256": "155c48cea856ab85e6308df7286bed836fbd72111ecea0c30b918387e09d2b71"
     },
     {
       "path": "examples/records/example-6d033a6e9ad7225bcb2b.json",
-      "bytes": 21236251,
-      "sha256": "37869c09309222e12279922cf7dfdebe50b6d61bb00719bde90ab8459819707c"
+      "bytes": 21234169,
+      "sha256": "5ec3fa3b364684616fb39fc8ce08cc729105d3e26c795af31937be3c7ca58871"
     },
     {
       "path": "examples/records/example-6dd365137e337fa6968f.json",
-      "bytes": 175969,
-      "sha256": "dff58a55664035bae499b9c139311b1b333601a22ca065b6209fb0b3ac29a86c"
+      "bytes": 175861,
+      "sha256": "da796a43bfea80fd5051ad44dd9129ba549250a7531ece1912c8620c3f10b1de"
     },
     {
       "path": "examples/records/example-6fc582a50c2469ba0395.json",
-      "bytes": 1505568,
-      "sha256": "1ecd19a79650cc77bae5ad1eda6debada1ea78c4cae104e59a65666552f17bd9"
+      "bytes": 1500757,
+      "sha256": "2af6ecf7e80884e6de539c6be8198014257f7fcd47f142d2ae3e6b483f1cfa39"
     },
     {
       "path": "examples/records/example-77118f07dfd12fe315cd.json",
-      "bytes": 21233002,
-      "sha256": "d58b84ad5e9fdaefca1bcc707bc3f6f9c0a93ad37d33805e3e2b0a7bf1e96dfa"
+      "bytes": 21230920,
+      "sha256": "efcdbe01a6f08ccbd62d64808ad3d172b1e9906b46552c01f422cece7bd6267a"
     },
     {
       "path": "examples/records/example-77918affc5c0d037190d.json",
-      "bytes": 1679258,
-      "sha256": "846d8842f9bcdd38672ba5816a4645fc5b2ef0f07e01eb5247cb71f3cf675e64"
+      "bytes": 1679181,
+      "sha256": "817de938080ca3ed86c595bf0ee9d787d005161192065887f1fa605ef5dc4bbe"
     },
     {
       "path": "examples/records/example-79864ea5d24fa52c0e31.json",
-      "bytes": 195038,
-      "sha256": "a23ac5b26fbe7c10f736aa42f6f55c92934ec5815626db28ff013d31e964696e"
+      "bytes": 194888,
+      "sha256": "fbf5a0b64bf60b9adfadd2ac30cdee680b8236a1c2175f8149456be05e7d14b4"
     },
     {
       "path": "examples/records/example-85b6281bd781fdc2f6bc.json",
-      "bytes": 2984133,
-      "sha256": "9bcb33c60123f07338211d67488dc750b45a89188ec8664e322089e7e52954a2"
+      "bytes": 2976608,
+      "sha256": "d72ad659b67b0b80bf53a0c33c5efba745dbea35a10963311606f163315bbae1"
     },
     {
       "path": "examples/records/example-9602bf9deec873fe1165.json",
-      "bytes": 789327,
-      "sha256": "401b375756dadb61a970ad94e2a10e4fd24e8297e6f2e93775c8388b097adab5"
+      "bytes": 789323,
+      "sha256": "b2d5df04e8b31e045f44c3ffe5ae13a9abca8c7605a0dfab1742c63371f09db2"
     },
     {
       "path": "examples/records/example-ba3e6d99882b534b550a.json",
-      "bytes": 220345,
-      "sha256": "cb6d2a12462797f00a86f35ee74e299be85722f38e4293d600cf4ecbce487669"
+      "bytes": 220246,
+      "sha256": "b6f89cacb3b87f1c192c69144471a845cd15a0a20a88cb0635c698d69b77b930"
     },
     {
       "path": "examples/records/example-baf2b5dd2e674ba385c8.json",
-      "bytes": 3235951,
-      "sha256": "6648e0c3cf3fc68ca15f8d81dc7a7fb7746a0692a9216810d567cff609de5c9a"
+      "bytes": 3231061,
+      "sha256": "1f3c807d05e73fcc4e2d1e384fbf9c6281d13f11bb1d5db92131d3581ad4fcc3"
     },
     {
       "path": "examples/records/example-bb13bbcfa8c0dc4ba064.json",
-      "bytes": 2086902,
-      "sha256": "980ffc27679ef42494ebb33945cf71a0fe37e97bafc126115900c6835896348c"
+      "bytes": 2082076,
+      "sha256": "ef8435d168e70aa87c075a2f3eb8d500715adaca45a5814994a616c74c988588"
     },
     {
       "path": "examples/records/example-cecc4c22b72b4ee52430.json",
-      "bytes": 24732689,
-      "sha256": "87888b9cf999bc8c335628a2d071188785b845db10e87b92ec4b981b6bb51b58"
+      "bytes": 24727889,
+      "sha256": "3c50ec93c8092aad458f5c3e142d21b4ff9629dd95733c9e73ab8bcc2b34569d"
     },
     {
       "path": "examples/records/example-db43215446236624ebc4.json",
-      "bytes": 6117798,
-      "sha256": "c6172282c3377b5fd013a419171bdc7902af467ffd92591af86f1b46e0b1c9c3"
+      "bytes": 6104667,
+      "sha256": "18de9df153cfb467cee9f4d1d064b918a325b02b0729d8047f05cd6691a1c341"
     },
     {
       "path": "examples/records/example-dedb24d02aa247f0c829.json",
-      "bytes": 2117648,
-      "sha256": "8f1bab2bfb1b80ea0a971a4ea5fbb43fa6ea5101ff765ee1ffab9c158ec7ae7e"
+      "bytes": 2112797,
+      "sha256": "b5603bf1d9e5d84c7731c10bcc7310d22b417babfbbefd2471ce60dbe827f5e3"
     },
     {
       "path": "examples/records/example-e0973add01ecf780f72c.json",
-      "bytes": 2111143,
-      "sha256": "9303f66e94f2c37accecff816a423a7d613de56f68f0a5cf42e5da474806abf3"
+      "bytes": 2106317,
+      "sha256": "e24bf1253712f1d908640ed810f25cb6a6b59bb66ddefaccc1eed7840d62986f"
     },
     {
       "path": "examples/records/example-e1de4158777bf15b9b04.json",
-      "bytes": 1839682,
-      "sha256": "27152d9ccab5bd4eb5cdabb4242dd80db5108b37f23cd04ac2f81dfb5c304e05"
+      "bytes": 1836897,
+      "sha256": "ba952d5ee0afb879b210d9a18d6b3edfb3109f73eaebbe690c6f4294f49ed93e"
     },
     {
       "path": "examples/records/example-e9ebb759665302885471.json",
-      "bytes": 6094091,
-      "sha256": "bdb52cee7ef18930baeb055a6d7a100b1b2d4cf0307ca2356c881068f3955f2a"
+      "bytes": 6083716,
+      "sha256": "aae07c8a018e305429eaa09ce127715db916cc80a17cd02fe14ffb2a98f158d8"
     },
     {
       "path": "examples/records/example-ed0034e9e4c4c307f1a9.json",
-      "bytes": 49368,
-      "sha256": "455fffd6962b0f12f1ebd2a778faa6c63c50f2e6ce13463bc873ac349544482c"
+      "bytes": 48995,
+      "sha256": "bc4dc70efe658e0fe8734a74da143b65384682bcd36d867c8e752cd8cdf4f74e"
     },
     {
       "path": "examples/records/example-fece00eb8a5b900a213b.json",
-      "bytes": 633624,
-      "sha256": "256d77ae3d126ad11f0c20927e023766f20acbaeaa02a1d0826f25244b9bee57"
+      "bytes": 633513,
+      "sha256": "20c5b67c8636a7a1575631817f88d4fa5c5399b77ab81adf2a25c6d249e910f5"
     },
     {
       "path": "index.html",
@@ -4760,7 +4760,7 @@
     {
       "path": "pages/document/content/examples.json",
       "bytes": 29494,
-      "sha256": "732cd79cff34b7a892c7d5c5396b30d7c7b2dd49ba8138a3fa73b9af635661ad"
+      "sha256": "33a7a8696b68e255fb59c55756a835036aa305883d2411993aa2b00320de5b49"
     },
     {
       "path": "pages/document/content/features-en.json",
