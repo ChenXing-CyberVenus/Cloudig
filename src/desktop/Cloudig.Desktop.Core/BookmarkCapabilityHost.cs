@@ -49,7 +49,10 @@ public sealed record BookmarkShellSummary(
     BookmarkTargetView? Target,
     IReadOnlyList<BookmarkStoreView> Stores,
     IReadOnlyList<BookmarkPlatformView> Platforms,
-    bool RequireChromeClosed = true);
+    bool RequireChromeClosed = true,
+    bool AutoUpdateBookmarks = false);
+public sealed record BookmarkUpgradeOffer(string? Review, IReadOnlyList<string> Platforms,
+    bool Automatic = false, bool RequiresExit = false, bool Interrupted = false);
 public sealed record BookmarkShellMutation(int Added, int Updated, int Removed, BookmarkShellSummary Summary,bool PlacementPending=false);
 
 public sealed class BookmarkCapabilityHost
@@ -59,8 +62,11 @@ public sealed class BookmarkCapabilityHost
     private readonly Func<BookmarkBrowserState> _browserState;
     private readonly string _userDataDirectory;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<string, string> _stores = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _folders = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _stores = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _folders = new(StringComparer.Ordinal);
+    private string? _folderStore;
+    private sealed record PendingReview(string Id, BookmarkDeviceSettings Settings, BookmarkUpdateSummary Plan);
+    private PendingReview? _review;
     private readonly string _sessionInstallationId = Guid.NewGuid().ToString("D").ToLowerInvariant();
 
     public BookmarkCapabilityHost(
@@ -97,6 +103,83 @@ public sealed class BookmarkCapabilityHost
         _browserState = browserState ?? DetectBrowserState;
     }
 
+    /** Reading an offer never writes Chrome, creates a backup, or marks a set reviewed. */
+    public async Task<BookmarkUpgradeOffer> ReviewUpgradeAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var previous = _review;
+            _review = null;
+            var settings = await LoadSettingsAsync(cancellationToken);
+            if (string.IsNullOrEmpty(settings.StorePath) || string.IsNullOrEmpty(settings.InstallationId)
+                || string.IsNullOrEmpty(settings.ManagedFolderGuid)) return new(null,[]);
+            // Never re-enter Chrome silently after a forced close during a write.
+            if (!string.IsNullOrEmpty(settings.PendingBookmarkSet))
+                return new(null,[],Interrupted:true);
+            // An automatic retry only needs to poll Chrome, not reload the package or
+            // the entire bookmarks file. Rebuild the offer as soon as Chrome exits.
+            if (previous is { Settings.AutoUpdateBookmarks: true, Plan.Deferred: true })
+            {
+                if (!settings.AutoUpdateBookmarks) return new(null,[]);
+                if (previous.Settings == settings && SafeBrowserState() == BookmarkBrowserState.Open)
+                {
+                    _review = previous;
+                    return new(previous.Id,previous.Plan.Candidates!.Select(slot=>slot.Platform).ToArray(),true,true);
+                }
+            }
+            var plan = await CheckInstalledAsync(settings,null,cancellationToken);
+            if (plan.Candidates is not { Count: > 0 }) return new(null,[]);
+            var review = new PendingReview(Capability("bu_"),settings,plan);
+            _review = review;
+            return new(review.Id,plan.Candidates.Select(slot=>slot.Platform).ToArray(),settings.AutoUpdateBookmarks,plan.Deferred);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception error) { throw Wrap(error); }
+        finally { _gate.Release(); }
+    }
+
+    private Task<BookmarkUpdateSummary> CheckInstalledAsync(BookmarkDeviceSettings settings, BookmarkUpdateSummary? approved, CancellationToken token)
+    {
+        var browser = SafeBrowserState();
+        if (browser == BookmarkBrowserState.Unknown) RequireClosedBrowser(browser);
+        var target = new BookmarkInstallTarget(settings.StorePath,settings.ParentGuid,settings.FolderName,
+            false,settings.InstallationId,settings.ManagedFolderGuid,false);
+        return _manager.ReviewInstalledAsync(target,settings.ReviewedBookmarkSet,
+            browser == BookmarkBrowserState.Open,settings.AllowLiveInstall,
+            () => RequireClosedBrowser(SafeBrowserState()),token,approved,
+            set => _settings.SaveAsync(settings with { PendingBookmarkSet = set }, token));
+    }
+
+    public async Task<BookmarkUpdateSummary> ApplyUpgradeAsync(string reviewId, bool remember, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var review = _review;
+            if (review is null || review.Id != reviewId) throw new BookmarkUpgradeChangedException();
+            _review = null;
+            var settings = await LoadSettingsAsync(cancellationToken);
+            if (settings != review.Settings) throw new BookmarkUpgradeChangedException();
+            var summary = await CheckInstalledAsync(settings,review.Plan,cancellationToken);
+            if (summary.Deferred) { _review = review with { Plan=review.Plan with { Deferred=true } }; return summary; }
+            try
+            {
+                await _settings.SaveAsync(settings with { ReviewedBookmarkSet=summary.Set, PendingBookmarkSet=null,
+                    AutoUpdateBookmarks=settings.AutoUpdateBookmarks || remember },cancellationToken);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                throw new BookmarkCapabilityException("CLOUDIG_BOOKMARK_SETTINGS_SAVE_FAILED","Could not save bookmark update progress.",error);
+            }
+            return summary;
+        }
+        catch (BookmarkCapabilityException) { throw; }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception error) { throw Wrap(error); }
+        finally { _gate.Release(); }
+    }
+
     public async Task<BookmarkShellSummary> QueryAsync(string profile, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
@@ -115,16 +198,16 @@ public sealed class BookmarkCapabilityHost
         finally { _gate.Release(); }
     }
 
-    public async Task<BookmarkShellSummary> SaveInstallMethodAsync(string profile, bool requireChromeClosed, CancellationToken cancellationToken = default)
+    public async Task<BookmarkShellSummary> SaveInstallMethodAsync(string profile, bool requireChromeClosed, CancellationToken cancellationToken = default,
+        bool? autoUpdateBookmarks = null)
     {
         var normalizedProfile = NormalizeProfile(profile);
         await _gate.WaitAsync(cancellationToken);
         try
         {
             var current = await LoadSettingsAsync(cancellationToken);
-            var allowLiveInstall = !requireChromeClosed;
-            if (current.AllowLiveInstall != allowLiveInstall)
-                await _settings.SaveAsync(current with { AllowLiveInstall = allowLiveInstall }, cancellationToken);
+            var next = current with { AllowLiveInstall = !requireChromeClosed, AutoUpdateBookmarks = autoUpdateBookmarks ?? current.AutoUpdateBookmarks };
+            if (next != current) await _settings.SaveAsync(next, cancellationToken);
             return await QueryCoreAsync(normalizedProfile, cancellationToken);
         }
         finally { _gate.Release(); }
@@ -137,13 +220,16 @@ public sealed class BookmarkCapabilityHost
         string folderName,
         bool placeFirst,
         CancellationToken cancellationToken = default,
-        bool? requireChromeClosed = null)
+        bool? requireChromeClosed = null,
+        bool? autoUpdateBookmarks = null)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
             var current = await LoadSettingsAsync(cancellationToken);
             var storePath = Resolve(_stores, storeCapability, "CLOUDIG_BOOKMARK_STORE_STALE", "Chrome profile selection is stale.");
+            if (storeCapability != _folderStore)
+                throw new BookmarkCapabilityException("CLOUDIG_BOOKMARK_FOLDER_STALE", "Select a folder in the selected Chrome profile.");
             var parentGuid = Resolve(_folders, parentCapability, "CLOUDIG_BOOKMARK_FOLDER_STALE", "Chrome bookmark folder selection is stale.");
             var sameStore = SamePath(current.StorePath, storePath);
             var next = current with
@@ -154,7 +240,10 @@ public sealed class BookmarkCapabilityHost
                 PlaceFirst = placeFirst,
                 InstallationId = string.IsNullOrEmpty(current.InstallationId) ? _sessionInstallationId : current.InstallationId,
                 ManagedFolderGuid = sameStore ? current.ManagedFolderGuid : string.Empty,
+                PendingBookmarkSet = sameStore ? current.PendingBookmarkSet : null,
+                ReviewedBookmarkSet = sameStore ? current.ReviewedBookmarkSet : null,
                 PlacementPending = true,
+                AutoUpdateBookmarks = autoUpdateBookmarks ?? current.AutoUpdateBookmarks,
                 AllowLiveInstall = requireChromeClosed.HasValue ? !requireChromeClosed.Value : current.AllowLiveInstall
             };
             await _settings.SaveAsync(next, cancellationToken);
@@ -203,9 +292,9 @@ public sealed class BookmarkCapabilityHost
                 (browser != BookmarkBrowserState.Open || operation != BookmarkOperation.InstallOrRepair)) RequireClosedBrowser(browser);
             var normalizedProfile = NormalizeProfile(profile);
             var selectedPlatforms = platforms.Select(NormalizePlatform).Distinct(StringComparer.Ordinal).ToArray();
-            if (selectedPlatforms.Length is < 1 or > 12)
+            if (selectedPlatforms.Length == 0)
             {
-                throw new BookmarkCapabilityException("CLOUDIG_BOOKMARK_SELECTION_INVALID", "Select between one and twelve bookmark platforms.");
+                throw new BookmarkCapabilityException("CLOUDIG_BOOKMARK_SELECTION_INVALID", "Select at least one bookmark platform.");
             }
             var storePath = storeCapability is null ? null : Resolve(_stores, storeCapability, "CLOUDIG_BOOKMARK_STORE_STALE", "Chrome profile selection is stale.");
             var snapshot = await PrepareAsync(normalizedProfile, cancellationToken, storePath, settings);
@@ -257,7 +346,8 @@ public sealed class BookmarkCapabilityHost
             {
                 AllowLiveInstall = prepared.AllowLiveInstall || allowLiveInstall,
                 ManagedFolderGuid = managedFolderGuid,
-                PlacementPending = false
+                PendingBookmarkSet = null,
+                PlacementPending = placementPending
             };
             try
             {
@@ -280,13 +370,17 @@ public sealed class BookmarkCapabilityHost
         try
         {
             var snapshot = await PrepareAsync(profile, cancellationToken, preferredStorePath);
-            _stores.Clear();
-            _folders.Clear();
+            // A background status query may finish between a pointer press
+            // and confirmation. Keep handles for the same logical targets
+            // only, and publish the new snapshot atomically under _gate.
+            var stores = new Dictionary<string, string>(StringComparer.Ordinal);
+            var folders = new Dictionary<string, string>(StringComparer.Ordinal);
             var storeViews = new List<BookmarkStoreView>();
             foreach (var store in snapshot.Stores)
             {
-                var capability = Capability("bs_");
-                _stores.Add(capability, store.Path);
+                var capability = _stores.FirstOrDefault(pair =>
+                    ChromeProfileDiscovery.SameLogicalStore(pair.Value, store.Path)).Key ?? Capability("bs_");
+                stores.Add(capability, store.Path);
                 storeViews.Add(new BookmarkStoreView(
                     capability,
                     $"{store.ProfileDisplayName} · {(store.Kind == "account" ? "Chrome Account" : "Chrome Local")}",
@@ -299,14 +393,18 @@ public sealed class BookmarkCapabilityHost
             {
                 var targetContext = await _manager.DescribeTargetAsync(snapshot.SelectedStore.Path, snapshot.Target, cancellationToken);
                 var storeCapability = storeViews.Single(item => item.Selected).Capability;
+                // Chrome uses identical root GUIDs across local/account stores.
+                var retained = storeCapability == _folderStore
+                    ? _folders.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                    : null;
                 var folderViews = new List<BookmarkFolderView>();
                 var parentCapability = string.Empty;
                 // Discovery already enforces the bookmark-tree capacity. Do
                 // not make valid later folders unreachable in the only chooser.
                 foreach (var folder in targetContext.Folders)
                 {
-                    var capability = Capability("bf_");
-                    _folders.Add(capability, folder.Guid);
+                    var capability = retained?.GetValueOrDefault(folder.Guid) ?? Capability("bf_");
+                    folders.Add(capability, folder.Guid);
                     var selected = folder.Guid.Equals(targetContext.Target.ParentGuid, StringComparison.OrdinalIgnoreCase);
                     if (selected) parentCapability = capability;
                     folderViews.Add(new BookmarkFolderView(capability, DisplayText(folder.Name, 160), DisplayPath(folder.Path), folder.Depth, folder.Selectable, selected));
@@ -343,14 +441,18 @@ public sealed class BookmarkCapabilityHost
                     installed?.Version ?? string.Empty,
                     entry.UpgradeNotes.Take(3).ToArray());
             }).ToArray();
-            return new BookmarkShellSummary(
+            var summary = new BookmarkShellSummary(
                 snapshot.Summary.BookmarkSetVersion,
                 DisplayProfile(profile),
                 BrowserStateText(SafeBrowserState()),
                 snapshot.Summary.BookmarkChangelogError,
                 targetView,
                 storeViews,
-                platforms, !snapshot.Settings.AllowLiveInstall);
+                platforms, !snapshot.Settings.AllowLiveInstall, snapshot.Settings.AutoUpdateBookmarks);
+            _stores = stores;
+            _folders = folders;
+            _folderStore = targetView?.Store;
+            return summary;
         }
         catch (BookmarkCapabilityException) { throw; }
         catch (Exception error) { throw Wrap(error); }
@@ -427,12 +529,23 @@ public sealed class BookmarkCapabilityHost
 
     private static BookmarkCapabilityException Wrap(Exception error) => error switch
     {
+        BookmarkCapabilityException known => known,
+        BookmarkUpgradeChangedException => new("CLOUDIG_BOOKMARK_UPGRADE_CHANGED", "The available bookmark updates changed. Review them in Archiver.",error),
         BookmarkRelocationRequiresClosedChromeException => new("CLOUDIG_CHROME_OPEN", FirstLine(error), error),
+        InvalidOperationException when error.Message.StartsWith("Cloudig bookmark transaction failed; every written store was restored",StringComparison.Ordinal)
+            => new("CLOUDIG_BOOKMARK_ROLLED_BACK","Chrome bookmarks were restored.",error),
+        CryptographicException => new("CLOUDIG_BOOKMARK_CRYPTO_FAILED","Chrome bookmark encryption could not be verified.",error),
+        TimeoutException => new("CLOUDIG_BOOKMARK_TIMEOUT","Chrome did not respond in time.",error),
+        System.ComponentModel.Win32Exception => new("CLOUDIG_BOOKMARK_WINDOWS_FAILED","Windows could not complete the bookmark operation.",error),
+        JsonException => new("CLOUDIG_BOOKMARK_DATA_INVALID","Invalid bookmark data.",error),
         AggregateException => new("CLOUDIG_BOOKMARK_RECOVERY_REQUIRED", FirstLine(error), error),
         UnauthorizedAccessException => new("CLOUDIG_BOOKMARK_ACCESS_DENIED", "Chrome bookmark files are not writable.", error),
         FileNotFoundException => new("CLOUDIG_BOOKMARK_PACKAGE_MISSING", "Cloudig bookmark package or Chrome bookmark file is missing.", error),
         InvalidDataException => new("CLOUDIG_BOOKMARK_DATA_INVALID", FirstLine(error), error),
         ArgumentException => new("CLOUDIG_BOOKMARK_REQUEST_INVALID", FirstLine(error), error),
+        IOException {InnerException: AggregateException} => new("CLOUDIG_BOOKMARK_RECOVERY_REQUIRED","Could not verify restoration.",error),
+        IOException when error.Message.StartsWith("在线更新未通过，本次涉及的书签已核对为原值",StringComparison.Ordinal)
+            => new("CLOUDIG_BOOKMARK_ROLLED_BACK","The previous bookmarks were verified.",error),
         IOException => new("CLOUDIG_BOOKMARK_IO_FAILED", FirstLine(error), error),
         _ => new("CLOUDIG_BOOKMARK_OPERATION_FAILED", "Cloudig could not complete the bookmark operation.", error)
     };

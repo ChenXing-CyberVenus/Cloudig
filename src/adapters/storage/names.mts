@@ -16,7 +16,8 @@ export function chooseNoReplaceLeaf(requested: string, occupied: ReadonlySet<str
   const folded = new Set([...occupied].map((entry) => entry.toLocaleLowerCase("en-US")));
   if (!folded.has(filename.toLocaleLowerCase("en-US"))) return filename;
 
-  const extensionAt = /\.jsonl\.zst$/iu.test(filename) ? filename.length - ".jsonl.zst".length : filename.lastIndexOf(".");
+  const compound = /\.jsonl\.zstd?$/iu.exec(filename);
+  const extensionAt = compound?.index ?? filename.lastIndexOf(".");
   const stem = extensionAt > 0 ? filename.slice(0, extensionAt) : filename;
   const extension = extensionAt > 0 ? filename.slice(extensionAt) : "";
   for (let index = 2; index < Number.MAX_SAFE_INTEGER; index += 1) {
@@ -36,4 +37,9 @@ export function chooseNoReplaceLeaf(requested: string, occupied: ReadonlySet<str
     if (!folded.has(candidate.toLocaleLowerCase("en-US"))) return candidate;
   }
   throw new RangeError("No collision-safe filename remains");
+}
+
+/** Preserve the entire recognized extension, including the original spelling. */
+export function inboxFileSuffix(name: string): string {
+  return /\.(?:html?|json|jsonl(?:\.zstd?)?|zip)$/iu.exec(name)?.[0] ?? "";
 }

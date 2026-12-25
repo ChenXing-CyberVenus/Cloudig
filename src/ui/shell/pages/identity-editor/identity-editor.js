@@ -1,3 +1,5 @@
+import { localizePlatformLabel } from "../../platform-labels.js";
+import { webPlatforms } from "../../platforms.js";
 import { bindRecordTextInput, refreshRecordTextInputs } from "/shared/record-text-input.js";
 
 const COPY = {
@@ -22,7 +24,7 @@ const COPY = {
     current: "当前显示",
     platformTitle: "模型名称与头像设定",
     resetPlatforms: "恢复全部平台默认值",
-    scopeNote: "每篇对话可单独改用户名和会话智能名字：打开阅读器→点击会话→点击名字。",
+    scopeNote: "每篇对话可单独改用户名和对话智能名字：打开阅读器→点击对话→点击名字。",
     cancel: "取消",
     save: "保存",
     saving: "正在保存…",
@@ -243,15 +245,15 @@ export function mountIdentityEditor(options) {
 
   const platformGrid = layer.querySelector("[data-identity-platform-grid]");
   for (const source of model.platforms) {
-    const value = card(source.platform, source, source.source_name, source.platform);
+    const value = card(source.platform, source, localizePlatformLabel(source.platform,source.source_name,language), source.platform);
     draft.platforms.set(source.platform, value);
     platformGrid.append(value.root);
   }
 
   function assistantFallback(platformValue) {
     const globalName = cleanName(draft.global.assistant.input.value);
-    if (draft.global.assistant.apply.checked) return globalName ?? platformValue.initial.source_name;
-    return cleanName(platformValue.input.value) ?? globalName ?? platformValue.initial.source_name;
+    if (draft.global.assistant.apply.checked) return globalName ?? localizePlatformLabel(platformValue.initial.platform,platformValue.initial.source_name,language);
+    return cleanName(platformValue.input.value) ?? globalName ?? localizePlatformLabel(platformValue.initial.platform,platformValue.initial.source_name,language);
   }
 
   function refreshPreview() {
@@ -339,7 +341,7 @@ export function mountIdentityEditor(options) {
 
 export function visualIdentityFixture(language = "zh-CN") {
   const names = language === "en" ? { user: "User", assistant: "AI" } : { user: "采云用户", assistant: "智能伙伴" };
-  const platforms = ["chatgpt", "claude", "gemini", "grok", "deepseek", "doubao", "kimi", "qwen", "chatglm", "zai", "yuanbao", "mistral"];
+  const platforms = webPlatforms.map(([id]) => id);
   return {
     revision: 7,
     language,

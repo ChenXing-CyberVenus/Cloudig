@@ -11,7 +11,10 @@ public sealed record BookmarkDeviceSettings(
     string InstallationId,
     string ManagedFolderGuid,
     bool PlacementPending,
-    bool AllowLiveInstall = false)
+    bool AllowLiveInstall = false,
+    string? ReviewedBookmarkSet = null,
+    string? PendingBookmarkSet = null,
+    bool AutoUpdateBookmarks = false)
 {
     public static BookmarkDeviceSettings Default { get; } = new(
         string.Empty,
@@ -88,7 +91,19 @@ public sealed class CloudigDeviceSettingsStore
                 await output.FlushAsync(cancellationToken);
                 output.Flush(true);
             }
-            File.Move(temporary, _file, true);
+            // A short-lived Windows reader can deny replacement after a valid
+            // write. Retry only the atomic rename, never the Chrome operation.
+            for (var attempt = 0; ; attempt++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try { File.Move(temporary, _file, true); break; }
+                catch (Exception error) when (attempt < 5 && OperatingSystem.IsWindows()
+                    && error is IOException or UnauthorizedAccessException
+                    && (error.HResult & 0xffff) is 5 or 32 or 33)
+                {
+                    await Task.Delay(20 << attempt, cancellationToken);
+                }
+            }
         }
         finally
         {

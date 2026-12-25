@@ -132,6 +132,7 @@
     }
   },
   "archiver": {
+    "trustSettings": "Set trust",
     "rocketPoemLine1": "We will not go gentle into that good night.",
     "rocketPoemLine2": "Cloudig refuses to fade with the platforms.",
     "astronautPoemLine1": "Every heart holds a fire.",
@@ -146,6 +147,7 @@
     "bookmarkMethod": "Install and update",
     "bookmarkMethodClosed": "Install after Chrome exits (default)",
     "bookmarkMethodAuto": "Allow installation with Chrome open",
+    "bookmarkAutoUpdate": "Auto-update installed bookmarks on startup",
     "bookmarkPinTip": "Close Chrome before installing to place the Cloudig folder first without dragging.",
     "chromeProfile": "Chrome profile",
     "bookmarkParentFolder": "Parent folder",
@@ -166,7 +168,7 @@
     "folderSize": "Folder size",
     "files": "Files",
     "bookmarkHtml": "Bookmark HTML",
-    "claudeJsonCount": "Claude JSON",
+    "claudeJsonCount": "Multi-chat files",
     "importHtml": "Import Bookmark HTML",
     "importClaude": "Import Platform Files",
     "parseAll": "Parse All",
@@ -175,6 +177,7 @@
     "parseUnparsed": "Parse all unparsed files",
     "parseSelected": "Parse or update selected files",
     "updateOutdated": "Update all outdated parses",
+    "incrementalUpdate": "Allow incremental updates for newer copies of a conversation",
     "preservePrevious": "Keep previous parse results",
     "oneClickScopeNote": "One-click parsing includes HTML and single-conversation Agent Tool files. Parse official platform exports on their respective pages.",
     "saveSettings": "Save Settings",

@@ -12,6 +12,17 @@ public sealed class SystemLogRevealException : Exception
 
 public static class SystemLogRevealBoundary
 {
+    // A local import receipt may reveal a source only, never an arbitrary
+    // program path, auxiliary asset, shell argument or generated conversation.
+    public static string ResolveInboxFile(string libraryRoot, string? file)
+    {
+        if (string.IsNullOrEmpty(file) || !file.StartsWith("Inbox/", StringComparison.Ordinal) ||
+            file.Split('/').Any(s => s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || s.EndsWith('.') || s.EndsWith(' ')) ||
+            !new[] { ".html", ".htm", ".json", ".jsonl", ".zst", ".zstd", ".zip" }.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            throw Invalid();
+        return ResolveExistingFile(libraryRoot, file);
+    }
+
     public static string ResolveExistingFile(string libraryRoot, string managedPath)
     {
         try
@@ -24,7 +35,7 @@ public static class SystemLogRevealBoundary
                 throw Invalid();
             }
             var segments = managedPath.Split('/', StringSplitOptions.None);
-            var inInbox = segments.Length == 2 && segments[0] == "Inbox";
+            var inInbox = segments.Length >= 2 && segments[0] == "Inbox" && !segments.Any(s=>s.EndsWith(".json.assets", StringComparison.OrdinalIgnoreCase));
             var inConversations = segments.Length is 2 or 3 && segments[0] == "Conversations";
             if ((!inInbox && !inConversations) || segments.Any(segment => string.IsNullOrEmpty(segment) || segment is "." or "..")) throw Invalid();
 

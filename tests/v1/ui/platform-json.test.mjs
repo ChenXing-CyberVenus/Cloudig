@@ -33,44 +33,50 @@ test('file index routes official and Agent Tool sources through the native picke
   let view;
   try {
     view = mountPlatformJsonIndex({ root, state: { language: 'zh-CN', theme: 'dawn' }, onImport: platform => imports.push(platform), onClose: () => view.cleanup() });
-    assert.equal(root.querySelectorAll('[data-json-platform]').length, 11);
+    assert.equal(root.querySelectorAll('[data-json-platform]').length, 15);
     assert.equal(root.querySelector('.archiver-json-heading h1').textContent, '导入平台文件');
-    assert.deepEqual(platformJsonDefinitions.filter(d => d.available).map(d => d.id), ['chatgpt', 'claude', 'deepseek', 'grok', 'qwen', 'mistral', 'cline', 'sillytavern', 'kimi-code', 'claude-code', 'codex']);
-    assert.match(root.querySelector('.archiver-json-heading p').textContent, /DeepSeek.*完整 ZIP.*旧版 JSON/u);
-    assert.equal(root.querySelectorAll('[data-json-input="json"]').length, 3);
-    assert.equal(root.querySelector('[data-json-input="zip-json"]').dataset.jsonPlatform,'deepseek');
+    assert.deepEqual(platformJsonDefinitions.filter(d => d.available).map(d => d.id), ['chatgpt', 'claude', 'gemini', 'deepseek', 'grok', 'qwen', 'mistral', 'muse', 'cline', 'sillytavern', 'kimi-code', 'claude-code', 'antigravity', 'dsh', 'codex']);
+    assert.match(root.querySelector('.archiver-json-heading p').textContent, /Qwen.*JSON.*完整 ZIP.*Claude.*DeepSeek.*JSON/u);
+    assert.equal(root.querySelectorAll('[data-json-input="json"]').length, 2);
+    assert.deepEqual([...root.querySelectorAll('[data-json-input="zip-json"]')].map(n=>n.dataset.jsonPlatform),['chatgpt','claude','deepseek']);
+    assert.match(root.querySelector('[data-json-platform="gemini"]').textContent,/Takeout.*JSON/u);
     assert.equal(root.querySelectorAll('[data-json-input="jsonl"]').length, 4);
-    assert.equal(root.querySelectorAll('[data-json-input="zip"]').length, 3);
+    assert.equal(root.querySelectorAll('[data-json-input="zip"]').length, 4);
     assert.equal(root.querySelectorAll('.archiver-json-desk').length, 1);
     assert.equal(root.querySelector('.archiver-json-desk').getAttribute('aria-hidden'), 'true');
     assert.equal(root.querySelector('.archiver-json-desk text'), null, 'Hero contains no user-facing copy');
-    assert.equal(root.querySelectorAll('[data-json-group="agent"] [data-json-platform]').length, 5);
+    assert.equal(root.querySelectorAll('[data-json-group="agent"] [data-json-platform]').length, 7);
     for (const [platform, guide] of Object.entries(platformJsonImportGuides)) {
       const card = root.querySelector(`[data-json-platform="${platform}"]`);
       assert.equal(card.querySelector('code').textContent, guide.file);
       assert.equal(card.querySelector('.archiver-json-import-hint').textContent, guide.zh);
-      assert.match(card.querySelector('small').textContent, /选择(JSON|ZIP).*可多选/u);
+      assert.match(card.querySelector('small').textContent, platformJsonDefinitions.find(d=>d.id===platform).group === 'agent' ? /选择本机对话或文件/u : /选择(JSON|ZIP).*可多选/u);
       assert.equal(card.querySelector('.archiver-json-file-art').getAttribute('aria-hidden'), 'true');
       assert.equal(card.querySelector('button'), null, 'File art must not turn the card into nested controls');
     }
     assert.match(root.querySelector('[data-json-platform="grok"]').textContent, /完整ZIP.*无需解压/u);
-    assert.match(root.querySelector('[data-json-platform="mistral"]').textContent, /完整ZIP.*包内多篇会话/u);
+    assert.match(root.querySelector('[data-json-platform="mistral"]').textContent, /完整ZIP.*包内多篇对话/u);
     assert.match(root.querySelector('[data-json-platform="codex"]').textContent, /JSONL/u);
-    assert.equal(root.querySelector('[data-json-platform="chatgpt"] code').textContent, '*.zip');
-    assert.match(root.querySelector('[data-json-platform="chatgpt"]').textContent, /邮件导出的ZIP.*隐私导出的内层Conversations ZIP.*不选隐私总包或Files包/u);
-    root.querySelector('[data-json-platform="codex"]').click(); await tick();
-    assert.deepEqual(imports, ['codex']);
+    assert.equal(root.querySelector('[data-json-platform="chatgpt"] code').textContent, '*.zip / conversations*.json');
+    assert.match(root.querySelector('[data-json-platform="chatgpt"]').textContent, /官方 ZIP.*隐私总包.*JSON 分片.*对话包.*附件/u);
+    root.querySelector('[data-json-platform="muse"]').click(); await tick();
+    assert.deepEqual(imports, ['muse']);
     view = mountPlatformJsonIndex({ root, state: { language: 'zh-CN', theme: 'dawn' }, onImport: platform => imports.push(platform), onClose: () => view.cleanup() });
     view.updateState({ language: 'en', theme: 'star-night' }); await tick();
     assert.equal(root.querySelector('.archiver-json-heading h1').textContent, 'Import Platform Files');
-    assert.match(root.querySelector('.archiver-json-heading p').textContent, /DeepSeek.*complete ZIP.*legacy JSON/u);
+    assert.match(root.querySelector('.archiver-json-heading p').textContent, /Qwen.*JSON.*complete ZIP.*ChatGPT.*Claude.*DeepSeek.*JSON/u);
+    assert.match(root.querySelector('[data-json-platform="chatgpt"]').textContent, /official ZIP.*conversation JSON.*privacy bundle.*omits bundled files/u);
     for (const [platform, guide] of Object.entries(platformJsonImportGuides)) assert.equal(root.querySelector(`[data-json-platform="${platform}"] .archiver-json-import-hint`).textContent, guide.en);
-    for (const platform of ['chatgpt', 'claude', 'deepseek', 'grok', 'qwen', 'mistral', 'cline', 'sillytavern', 'kimi-code', 'claude-code', 'codex']) {
+    for (const platform of ['chatgpt', 'claude', 'gemini', 'deepseek', 'grok', 'qwen', 'mistral', 'muse', 'cline', 'sillytavern', 'kimi-code', 'claude-code', 'antigravity', 'dsh', 'codex']) {
       root.querySelector(`[data-json-platform="${platform}"]`).click(); await tick();
+      if(platformJsonDefinitions.find(d=>d.id===platform).group === 'agent') {
+        const manual = [...root.querySelectorAll(".local-session-footer button")].find(n=>n.textContent==="手动选择文件");
+        assert.ok(manual); manual.click(); await tick();
+      }
       assert.equal(imports.at(-1), platform); assert.equal(root.querySelector('[data-json-index]'), null);
       view = mountPlatformJsonIndex({ root, state: { language: 'zh-CN', theme: 'dawn' }, onImport: platform => imports.push(platform), onClose: () => view.cleanup() });
     }
-    assert.deepEqual(imports, ['codex', 'chatgpt', 'claude', 'deepseek', 'grok', 'qwen', 'mistral', 'cline', 'sillytavern', 'kimi-code', 'claude-code', 'codex']);
+    assert.deepEqual(imports, ['muse', 'chatgpt', 'claude', 'gemini', 'deepseek', 'grok', 'qwen', 'mistral', 'muse', 'cline', 'sillytavern', 'kimi-code', 'claude-code', 'antigravity', 'dsh', 'codex']);
   } finally { view?.cleanup(); Object.assign(globalThis, saved); dom.window.close(); }
 });
 
@@ -98,4 +104,73 @@ test('new platform decorations and controls reuse Claude layout; author epigraph
   assert.match(css, /:not\(\.archiver-parser-workspace\):not\(\.archiver-archive-workspace\)/u, 'Preserve the real backdrop planes behind the entry');
   assert.doesNotMatch(css, /\[data-json-group="agent"\][^}]*grid-template-rows: 42px auto/u, 'Agent cards keep room for filename, hint and action rows');
   assert.match(css, /platform-kimi-code\.svg[^}]*background: #000/u, 'Kimi Code white mark receives its black source field');
+});
+
+test('agent session picker scopes select-all to main conversations and reports progress, cancellation and retry',async()=>{
+  const {showLocalAgentSessions}=await import("../../../src/ui/shell/pages/archiver/antigravity-sessions.js");
+  for(const language of ["zh-CN","en"]){
+    const dom=new JSDOM("<main></main>"),host=dom.window.document.querySelector("main"),ctrl=new AbortController();
+    const all=[null,"subagent","review","archived"].map((kind,i)=>({kind,key:String(i),title:"Entry "+i,complete:true,status:"new"}));
+    const calls=[];
+    showLocalAgentSessions({host,language,platform:{id:"codex",name:"Codex"},signal:ctrl.signal,
+      sessions:async()=>({items:all,total:4}),back(){},manual(){},refreshAgents:async()=>{},
+      importSession:async(key,signal,refresh,report)=>{
+        calls.push(key);report({phase:"save",completed:50,total:100});
+        if(calls.length===1)return new Promise((resolve,reject)=>signal.addEventListener("abort",()=>reject(signal.reason)));
+        if(calls.length===2)throw new Error("test import failed");
+        return {filename:"draft.jsonl"};
+      }
+    });
+    const find=q=>host.querySelector(q),click=q=>find(q).click(),scope=find(".local-session-tools select");
+    await tick();
+    assert.equal(scope.value,"main");assert.equal(host.querySelectorAll("[data-ag-session]").length,1);
+    click(".local-session-tools label input");
+    scope.value="review";scope.dispatchEvent(new dom.window.Event("change"));
+    assert(!find("[data-ag-session] input").checked);
+    assert.equal(find("[data-ag-session]").dataset.agSession,"2");
+    scope.value="main";scope.dispatchEvent(new dom.window.Event("change"));
+    click(".local-session-tools label input");click(".local-session-footer .cloudig-button");
+    assert.equal(find("progress").position,.5);assert.equal(find("progress").hidden,false);
+    click(".local-session-footer button");await tick();assert(find("progress").hidden);
+    click(".local-session-footer .cloudig-button");await tick();
+    assert.match(find('[role=status]').textContent,/test import failed/);
+    click(".local-session-footer .cloudig-button");await tick();
+    assert(find(".local-session-badge[data-status=imported]"));
+    assert.deepEqual(calls,["0","0","0"]);
+    ctrl.abort();dom.window.close();
+  }
+});
+
+test("one Inbox choice follows the user through local sessions and file selection; receipts use the returned name",async()=>{
+  const dom=new JSDOM(html,{url:"https://cloudig.local/"});
+  const previous={document:globalThis.document,window:globalThis.window,AbortController:globalThis.AbortController};
+  Object.assign(globalThis,{document:dom.window.document,window:dom.window,AbortController:dom.window.AbortController});
+  const root=document.querySelector("#archiver-template").content.firstElementChild.cloneNode(true);
+  document.body.append(root);
+  const calls=[],target="Inbox/My files/Agent",savedPath=target+"/log (2).jsonl";
+  let view;
+  const launch=()=>mountPlatformJsonIndex({root,state:{language:"zh-CN",theme:"dawn"},getFolders:()=>[
+    {path:"Inbox",trust:"standard"},{path:target,trust:"trusted"},{path:"Conversations/Other",trust:"trusted"}],
+    onImport:(p,d)=>calls.push([p,d]),onClose:()=>view.cleanup(),revealInbox:f=>calls.push(f),showImported:files=>calls.push(files),
+    sessions:async()=>({total:1,items:[{key:"s",title:"My bot",status:"new",complete:true}]}),
+    importSession:async(...args)=>{calls.push(args[4]);return {savedPath,filename:"log (2).jsonl"}}});
+  const find=q=>root.querySelector(q),click=q=>find(q).click();
+  try{
+    view=launch();
+    const select=find("[data-inbox-target]");
+    assert.equal(select.options.length,2);
+    assert.equal(select.value,"Inbox");
+    select.value=target;select.dispatchEvent(new window.Event("change"));
+    assert.equal(find(".import-destination>span").hidden,false);
+    click("[data-json-platform=codex]");await tick();
+    assert.equal(find("[data-inbox-target]").value,target);
+    click(".session-back");assert.equal(find("[data-inbox-target]").value,target);
+    click("[data-json-platform=codex]");await tick();
+    click("[data-ag-session] input");click(".local-session-footer .cloudig-button");await tick();
+    assert.equal(find(".session-path").textContent,savedPath);
+    click(".session-locate");assert.equal(find("[data-ag-session] input").checked,false);
+    click(".session-show-import");assert.deepEqual(calls,[target,savedPath,[savedPath]]);
+    view=launch();find("[data-inbox-target]").value=target;find("[data-inbox-target]").dispatchEvent(new window.Event("change"));
+    click("[data-json-platform=chatgpt]");await tick();assert.deepEqual(calls.at(-1),["chatgpt",target]);
+  }finally{view?.cleanup();Object.assign(globalThis,previous);dom.window.close()}
 });

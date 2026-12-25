@@ -17,3 +17,9 @@ platform-claude.svg, platform-kimi.svg, platform-kimi-code.svg, platform-codex.s
   platform mark and add a distinct source label (Claude Code, Kimi Code, Codex).
   Kimi Code uses the existing white Kimi mark on a black field so it
   remains visible on both Cloudig themes.
+
+platform-antigravity.svg
+  Google Antigravity mark via LobeHub Icons (MIT), antigravity-color.svg.
+  https://github.com/lobehub/lobe-icons
+platform-dsh.svg
+  Cloudig source identifier combining the existing DeepSeek mark with a terminal prompt.

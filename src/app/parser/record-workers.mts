@@ -1,3 +1,4 @@
+import { isInboxSource } from "../../core/records/layout.mts";
 import { availableParallelism, freemem } from "node:os";
 import { Worker } from "node:worker_threads";
 import { mkdir, readFile, unlink, realpath, lstat } from "node:fs/promises";
@@ -21,7 +22,7 @@ export function recordParserAdmission(free = freemem()): number {
 export function recordParserParallelism(logical = availableParallelism(), free = freemem()): number {
   return Math.max(1, Math.min(RECORD_PARSER_LIMITS.maxWorkers, logical - RECORD_PARSER_LIMITS.reservedCpus, Math.floor(free / RECORD_PARSER_LIMITS.memoryPerWorker)));
 }
-export type RecordParseJob = Readonly<{ sourcePath: string; official?: RecordOfficialIndex; zipWorkspace?: ZipWorkspace; claude?: Readonly<{ source: RecordClaudeIndex["source"]; record: JsonObject }>; agent?: Readonly<{ family: AgentFamily; format: "json" | "jsonl"; source: Readonly<{ bytes: number; sha256: string }>; shards?: readonly string[]; error?: string }> }>;
+export type RecordParseJob = Readonly<{ sourcePath: string; official?: RecordOfficialIndex; zipWorkspace?: ZipWorkspace; claude?: Readonly<{ source: RecordClaudeIndex["source"]; record: JsonObject }>; agent?: Readonly<{ family: AgentFamily; format: "json" | "jsonl"; source: Readonly<{ bytes: number; sha256: string }>; shards?: readonly string[]; storageNames?: readonly string[]; error?: string }> }>;
 export const recordJobSelector = (job: RecordParseJob): string | undefined => {
   const value = (job.official?.records[0] ?? job.claude?.record)?.["selector"];
   return typeof value === "string" ? value : undefined;
@@ -46,7 +47,7 @@ export async function* prepareRecordJobs(root: string, jobs: readonly RecordPars
     const key = `${job.sourcePath}\0${selectedRecord?.["selector"] ?? "html"}`;
     if (seen.has(key)) throw new TypeError("The same source record cannot be parsed twice in one batch"); seen.add(key);
     try {
-      if (!/^Inbox\/[^/\\]+$/u.test(job.sourcePath)) throw new TypeError("Parser source must be a direct Inbox file");
+      if (!isInboxSource(job.sourcePath)) throw new TypeError("Parser source must be a valid Inbox file");
       if (job.claude && job.claude.source.path !== job.sourcePath) throw new TypeError("Claude index belongs to another source");
       if (job.official && (job.claude || job.agent || job.official.source.path !== job.sourcePath || job.official.records.length !== 1)) throw new TypeError("Official job needs exactly one record in its own source");
       const file = await resolveRecordPath(root, job.sourcePath), info = await lstat(file);
@@ -129,9 +130,14 @@ export async function* prepareRecordJobs(root: string, jobs: readonly RecordPars
         metrics.prepared++; metrics.spoolBytes += bytes.length; if (!metrics.threadIds.includes(message.threadId)) metrics.threadIds.push(message.threadId);
         outcome = { index: message.index, prepared };
       }
+      // The worker spool is already consumed. Prepare another independent
+      // source during the transaction, charging BOTH records to the same budget.
+      const held = slot.work!.cost;
+      delete slot.work; delete slot.ready; delete slot.finish;
+      dispatch();
       yield outcome;
       options.signal?.throwIfAborted(); if (callbackError) throw callbackError;
-      activeBytes -= slot.work!.cost; delete slot.work; delete slot.ready; delete slot.finish; dispatch();
+      activeBytes -= held; dispatch();
     }
   } finally {
     closing = true; options.signal?.removeEventListener("abort", abort); await Promise.all(slots.map(s => s.worker.terminate()));

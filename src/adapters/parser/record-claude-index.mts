@@ -1,3 +1,4 @@
+import { isInboxSource } from "../../core/records/layout.mts";
 import { createHash } from "node:crypto";
 import { open, readFile, lstat } from "node:fs/promises";
 import path from "node:path";
@@ -10,17 +11,17 @@ import { resolveRecordPath, withRecordSnapshot } from "../storage/record-store.m
 import { writeRecordProjection } from "../storage/record-projection.mts";
 import { fingerprintFile } from "../storage/stream.mts";
 import { streamTopLevelJsonArrayRanges, parseJsonRange } from "./json-array-stream.mts";
-import { projectClaudeContainerRecord } from "./claude-container.mts";
+import { CLAUDE_CONTAINER_ADAPTER_VERSION, projectClaudeContainerRecord } from "./claude-container.mts";
 import { claudeRecordSelector } from "./claude-export-record.mts";
 import { extractClaudeRecord, fileCaptureTime } from "../../app/parser/record-source.mts";
 
-export type RecordClaudeIndex = Readonly<{ schema: "cloudig/claude-index/1.0.0"; built_at?: string; source: Readonly<{ path: string; bytes: number; sha256: string }>; records: readonly JsonObject[] }>;
+export type RecordClaudeIndex = Readonly<{ schema: "cloudig/claude-index/1.0.0"; built_at?: string; adapter_version?: string; source: Readonly<{ path: string; bytes: number; sha256: string }>; records: readonly JsonObject[] }>;
 const indexPath = (sourcePath: string): string => `appdata/indexes/claude/${createHash("sha256").update(sourcePath).digest("hex")}.json`;
 const sourcePath = (relative: string): string => {
-  if (!relative.startsWith("Inbox/") || relative.split("/").length !== 2) throw new TypeError("Claude container must be a direct Inbox file"); return relative;
+  if (!isInboxSource(relative)) throw new TypeError("Claude container must be a valid Inbox file"); return relative;
 };
 function validIndex(raw: unknown, relative: string): raw is RecordClaudeIndex {
-  if (!isJsonObject(raw) || raw["schema"] !== "cloudig/claude-index/1.0.0" || !isJsonObject(raw["source"]) || !Array.isArray(raw["records"])) return false;
+  if (!isJsonObject(raw) || raw["adapter_version"] !== CLAUDE_CONTAINER_ADAPTER_VERSION || raw["schema"] !== "cloudig/claude-index/1.0.0" || !isJsonObject(raw["source"]) || !Array.isArray(raw["records"])) return false;
   const source = raw["source"], records = raw["records"];
   return source["path"] === relative && Number.isSafeInteger(source["bytes"]) && Number(source["bytes"]) > 0 && /^[a-f0-9]{64}$/u.test(String(source["sha256"]))
     && records.every(r => isJsonObject(r) && validateContainerRecordSchema(r).ok
@@ -60,7 +61,7 @@ export async function indexRecordClaudeContainer(root: string, relative: string,
     } finally { await handle.close(); }
     const fingerprint = { bytes, sha256: digest.digest("hex") }, after = await fingerprintFile(absolute, options.signal);
     if (after.sha256 !== fingerprint.sha256 || after.bytes !== fingerprint.bytes) throw new TypeError("Claude source changed during indexing");
-    const index: RecordClaudeIndex = { schema: "cloudig/claude-index/1.0.0", built_at: new Date().toISOString(), source: { path: relative, ...fingerprint }, records };
+    const index: RecordClaudeIndex = { schema: "cloudig/claude-index/1.0.0", adapter_version: CLAUDE_CONTAINER_ADAPTER_VERSION, built_at: new Date().toISOString(), source: { path: relative, ...fingerprint }, records };
     options.signal?.throwIfAborted(); await withRecordSnapshot(root, () => writeRecordProjection(root, indexPath(relative), JSON.stringify(index, null, 2) + "\n"));
     options.onProgress?.({ phase: "ready", bytes, total: bytes, records: records.length }); return { index, reused: false };
 }

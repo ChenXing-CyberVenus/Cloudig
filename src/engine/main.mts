@@ -35,10 +35,13 @@ const PLATFORM_NAMES: Readonly<Record<string, string>> = {
   zai: "Z.ai",
   yuanbao: "元宝",
   mistral: "Mistral",
+  muse: "Muse",
   cline: "Cline",
   sillytavern: "SillyTavern",
   "kimi-code": "Kimi Code",
   "claude-code": "Claude Code",
+  antigravity: "Google Antigravity",
+  dsh: "DeepSeek Harness",
   codex: "Codex"
 };
 

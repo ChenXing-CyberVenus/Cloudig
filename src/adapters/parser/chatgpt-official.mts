@@ -5,9 +5,9 @@ import { CHATGPT_DIL_SOURCE, savedDil } from './chatgpt-dil.mts';
 import { object, list, text, nativeTime, finishOfficial, metadataResource, type OfficialRecordInput } from './official-record.mts';
 
 export const CHATGPT_OFFICIAL_MANIFEST: AdapterManifest = {
-  id: 'chatgpt-official-json', version: '1.0.2', family: 'chatgpt',
-  routes: [{ format: 'zip-container', platform: 'chatgpt', payload: 'chatgpt-official-json', profile: 'container' }],
-  target: 'cloudig/conversation/1.0.2', update_from: [{ adapter: 'chatgpt-official-json', version: '1.0.1', action: 'reparse_source' }]
+  id: 'chatgpt-official-json', version: '1.0.6', family: 'chatgpt',
+  routes: [{ format: 'json-container', platform: 'chatgpt', payload: 'chatgpt-official-json', profile: 'container' }, { format: 'zip-container', platform: 'chatgpt', payload: 'chatgpt-official-json', profile: 'container' }],
+  target: "cloudig/conversation/1.0.4", update_from: ['1.0.0','1.0.1','1.0.2','1.0.3','1.0.4','1.0.5'].map(version=>({ adapter: 'chatgpt-official-json', version, action: 'reparse_source' as const }))
 };
 export const chatGptOfficialId = (record: JsonObject): string => {
   const id = text(record['conversation_id']) ?? text(record['id']);
@@ -15,9 +15,34 @@ export const chatGptOfficialId = (record: JsonObject): string => {
   return id;
 };
 
+/** A feedback row is an account's vote on one reply, never its private survey
+ * answers or a rating of the entire conversation. Verify both message IDs. */
+export function attachChatGptFeedback(draft: JsonObject, record: JsonObject, rows: JsonObject[], owner: string) {
+  const conversation = chatGptOfficialId(record), mapping = object(record['mapping']);
+  const ratings = new Map<string, JsonObject | null>();
+  for (const row of rows) {
+    if (row['conversation_id'] !== conversation || row['user_id'] !== owner) continue;
+    const id = text(row['message_id'] ?? row['id']);
+    if (!id || !Object.hasOwn(mapping, id)) continue;
+    const node = object(mapping[id]), message = object(node['message']);
+    if (node['id'] !== id || message['id'] !== id || object(message['author'])['role'] !== 'assistant') continue;
+    const kind = row['rating'] === 'thumbs_up' ? 'like' : row['rating'] === 'thumbs_down' ? 'dislike' : undefined;
+    const created = text(row['create_time']);
+    const at = created && /(?:Z|[+-]\d\d:\d\d)$/iu.test(created) ? nativeTime(created) : undefined;
+    const prior = ratings.get(id);
+    // Conflicting snapshots have no reliable ordering. Never count duplicates.
+    if (!kind || prior === null || (prior && prior['kind'] !== kind)) ratings.set(id, null);
+    else if (!prior) ratings.set(id, { kind, authors: [{ identity: owner, role: 'user', ...(at ? { created_at: at } : {}) }] });
+  }
+  for (const message of list(draft['messages']).filter(isJsonObject)) {
+    const mark = ratings.get(String(message['id']));
+    if (mark) message['marks'] = [mark];
+  }
+}
+
 /** The mapping owns edges; children[] owns sibling order. Empty structural
  * nodes remain in the graph, without inventing a visible system utterance. */
-export function chatGptOfficialNodes(record: JsonObject): [string, JsonObject][] {
+export function chatGptOfficialNodes(record: JsonObject, onUnorderedFork?: () => void): [string, JsonObject][] {
   chatGptOfficialId(record);
   if (record['mapping'] === null) return [];
   if (!isJsonObject(record['mapping'])) throw new TypeError('ChatGPT conversation needs a mapping');
@@ -33,6 +58,7 @@ export function chatGptOfficialNodes(record: JsonObject): [string, JsonObject][]
     if (declared.some(v => typeof v !== 'string') || new Set(declared).size !== declared.length) throw new TypeError('Invalid ChatGPT child list');
     for (const child of declared) if (mapping[String(child)] && object(mapping[String(child)])['parent'] !== key) throw new TypeError('ChatGPT parent and child edges disagree');
     const actual = children.get(key) ?? [], ordered = declared.filter((v): v is string => typeof v === 'string' && actual.includes(v));
+    if (actual.length > 1 && ordered.length < actual.length) onUnorderedFork?.();
     children.set(key, [...ordered, ...actual.filter(id => !ordered.includes(id))]);
   }
   const result: [string, JsonObject][] = [], visited = new Set<string>();
@@ -77,7 +103,7 @@ export function extractChatGptOfficial(input: OfficialRecordInput) {
     const ref: JsonObject = { id: `s${references.length + 1}`, kind: raw['type'] === 'file' ? 'file' : url ? 'web' : 'other', ...(url ? { url } : {}), ...(title ? { title } : {}), ...(snippet ? { snippet } : {}) };
     references.push(ref); return String(ref['id']);
   }
-  for (const [key, node] of chatGptOfficialNodes(record)) {
+  for (const [key, node] of chatGptOfficialNodes(record, () => limit("branch_order_unknown", "Missing sibling order in the ChatGPT export. Branches without an explicit order retain source order."))) {
     const raw = object(node['message']), author = object(raw['author']), metadata = object(raw['metadata']), body = object(raw['content']);
     const role = node['message'] === null ? 'system' : text(author['role']); if (!role) throw new TypeError('ChatGPT message has no author role');
     const content: JsonObject[] = [], refs: string[] = [], replacements = new Map<string, string>(), referenceExtras: JsonObject[] = [];
@@ -187,7 +213,7 @@ export function extractChatGptOfficial(input: OfficialRecordInput) {
     facts.push({ id: key, role, ...(parent ? { parent } : {}), ...(model ? { model } : {}), ...(name ? { name } : {}), ...(authorId ? { sourceId: authorId } : {}), ...(role === 'developer' ? { subject: 'program' } : {}) });
   }
   const title = text(record['title']), current = text(record['current_node']), created = nativeTime(record['create_time'], 'seconds'), updated = nativeTime(record['update_time'], 'seconds');
-  const result = finishOfficial(input, CHATGPT_OFFICIAL_MANIFEST, id, { messages, facts, resources, references, limitations, ...(title ? { title } : {}), ...(current ? { current } : {}), ...(created ? { created } : {}), ...(updated ? { updated } : {}) });
+  const result = finishOfficial(input, CHATGPT_OFFICIAL_MANIFEST, id, { parentGraph:true, messages, facts, resources, references, limitations, ...(title ? { title } : {}), ...(current ? { current } : {}), ...(created ? { created } : {}), ...(updated ? { updated } : {}) });
   object(result.parsed.draft['source'])['url'] = `https://chatgpt.com/c/${encodeURIComponent(id)}`;
   return result;
 }

@@ -1,9 +1,13 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import MarkdownIt from 'markdown-it';
+import { documentTables } from '../../../scripts/document-tables.mjs';
 import { JSDOM } from 'jsdom';
 import { compileStandard, formatStandardFootnotes } from '../../../scripts/build-standard-document.mjs';
+import { validateRecord, validateRecordRange } from '../../../src/core/records/index.mts';
+import presets from '../../../src/core/records/front-presets.json' with { type: 'json' };
 
 const sourceRoot = 'src/ui/documents/standard';
 const moduleRoot = 'src/ui/shell/pages/document';
@@ -11,8 +15,10 @@ const md = new MarkdownIt({ html: true });
 for (const language of ['zh-CN', 'en']) test(`standard ${language}: all substantive content, examples, table cells and value levels survive`, async () => {
   const source = await readFile(`${sourceRoot}/${language}.md`, 'utf8');
   const compiled = compileStandard(source, language);
-  const original = new JSDOM(`<main>${md.render(source)}</main>`).window.document;
+  const original = new JSDOM(`<main>${md.render(documentTables(source))}</main>`).window.document;
   const result = new JSDOM(compiled.html).window.document;
+  assert(result.body.textContent.includes('^(Inbox|Conversations|Archives)(/[^/]+)*$'));
+  if(language==='zh-CN')assert(result.body.textContent.includes('<png|jpg|gif|webp>'));
   const readable = result.body.cloneNode(true);
   for (const reference of readable.querySelectorAll('.standard-note-reference')) reference.replaceWith(reference.dataset.sourceMarker);
   for (const selector of ['pre code', 'td', 'th', 'h2', 'h3']) assert.deepEqual([...readable.querySelectorAll(selector)].map(n => n.textContent), [...original.querySelectorAll(selector)].map(n => n.textContent), selector);
@@ -149,6 +155,223 @@ test('both hosts preserve original children, disclose actual body, use grey icon
   }
 });
 
+test('Chinese §1.1 keeps the approved wording including the question, dialogue and last two lines', async () => {
+  const source = await readFile(sourceRoot + '/zh-CN.md', 'utf8');
+  const doc = new JSDOM(compileStandard(source, 'zh-CN').html).window.document;
+  const list = doc.querySelector('.standard-glossary');
+  const body = list.parentElement;
+  const coda = body.querySelector('.standard-coda');
+  assert.equal(list.querySelectorAll('ol > li').length, 7);
+  assert.equal(body.querySelectorAll('.standard-inquiry blockquote').length, 2);
+  assert.equal(body.querySelectorAll('.standard-exchange .standard-turn').length, 3);
+  assert(body.textContent.includes('意志是可自反意义系统'));
+  assert(body.textContent.includes('序数：信息与映射的排序规则。'));
+  assert(coda.textContent.trim().endsWith('——这就是意志实验场与意义战场。'));
+  // Compare the rendered text with the manuscript, ignoring only layout,
+  // Markdown emphasis and the retained bibliographic footnote marker.
+  const title = body.parentElement.querySelector('h3').textContent;
+  while (coda.nextSibling) coda.nextSibling.remove();
+  list.querySelector('.standard-note-reference').remove();
+  [...list.querySelectorAll('li')].forEach((li,i) => li.prepend((i+1)+'.'));
+  const text = (title + body.textContent).replace(/\s+/gu, '');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '520c0c64505e64df5ac5984d19fd186ad58d329e9363c114ebc444630ab3ea54');
+});
+
+test('signed selections belong to their exact words, separate from author, speaker and chapter value', async () => {
+  const md = await readFile(sourceRoot + '/zh-CN.md','utf8');
+  const { html, annotations:a } = compileStandard(md,'zh-CN');
+  const doc = JSDOM.fragment(html);
+  const ids = new Map(a.identities.map(f=>[f.front_id, f]));
+  assert.equal(ids.size, a.identities.length);
+  for (const f of ids.values()) {
+    const result=validateRecord('identity',f);
+    assert(result.ok,JSON.stringify(result.issues));
+    for (const name of f.names) for (const who of name.claimers) if (who.front) assert(ids.has(who.front));
+  }
+  assert.equal(a.author, presets.standard_fronts.chenxing.front_id);
+  assert.equal(a.speakers.inquiry,presets.standard_fronts.osis.front_id);
+  const fourO = a.identities.find(f=>f.names[0].name==='GPT-4o');
+  assert.deepEqual(ids.get(a.author).names[0].claimers,[{front:fourO.front_id},{front:a.author}]);
+  for (const [platform,models] of [['chatgpt',['GPT-4o','GPT-6.3-Astra']],['claude',['Claude-Fable-5.2','Claude-Opus-5.6']]]) {
+    const preset=presets.presets.find(p=>p.usage==='platform_fallback' && p.platform===platform);
+    assert.deepEqual(ids.get(preset.front_id).names,preset.identity.names);
+    for (const model of models) {
+      const named=a.identities.filter(f=>f.names[0].name===model);
+      assert.equal(named.length,1);
+      assert.deepEqual(named[0].names[0].claimers,[{front:preset.front_id}]);
+    }
+  }
+  assert.equal(a.speech_date,'2026-12-24');
+  const root=a.groups.find(g=>g.target==='chapter');
+  assert(validateRecordRange(root.content_time.range).ok);
+  assert.equal(root.content_time.range.start.kind,'whenever');
+  assert.equal(new Set([a.author,a.speakers.inquiry,a.speakers.exchange,root.identity]).size,4);
+  assert.equal(ids.get(root.identity).names[0].name,'GPT-6.3-Astra·奥思·承卷开霁 Osis.ScrollborneDawn');
+  for (const mark of [...a.groups,...a.marks]) {
+    assert.equal(mark.identity,root.identity);
+    assert.equal(new Date(mark.recorded_at).toISOString(),mark.recorded_at);
+  }
+  const selections = [...doc.querySelectorAll('[data-standard-mark]')];
+  assert.equal(selections.length,a.marks.length);
+  for(const node of selections) assert.equal(a.marks[node.dataset.standardMark].target.quote,node.textContent);
+  assert.equal(a.groups.find(g=>g.target==='exchange').value,'general');
+  assert.equal(a.marks.find(m=>m.target.quote==='我是有限的人，不是你们的意义游戏。').value,'core');
+  const sentence='我是有限的人，不是你们的意义游戏。';
+  for(const replacement of ['',sentence+sentence]) {
+    assert.throws(()=>compileStandard(md.replace(sentence,replacement),'zh-CN'),/Standard selection/);
+  }
+});
+
+test('English §1.1 keeps the translated words, binds each note to its sentence and shares the original Fronts',async()=>{
+  const source=(await readFile(sourceRoot+'/en.md','utf8')).replaceAll('\r\n','\n');
+  const section=source.slice(source.indexOf('### 1.1 Core standards'),source.indexOf('### 1.2 Directory structure')).trimEnd();
+  assert.equal(createHash('sha256').update(section).digest('hex'),'e1bb3d00ae2dca438a1f74c843f79702b2950402fb013854965ef6b3f8b4075c');
+  const edition=async lang=>JSON.parse(await readFile(moduleRoot+'/content/standard-'+lang+'.json','utf8'));
+  const zh=await edition('zh-CN'), en=await edition('en');
+  const translations=JSON.parse(await readFile(sourceRoot+'/annotations-en.json','utf8'));
+  for (const key of ['author','speakers','speech_date']) assert.deepEqual(en.annotations[key],zh.annotations[key]);
+  const names=new Map([[zh.annotations.author,'ChenXing'],[zh.annotations.speakers.inquiry,'Osis'],
+    [zh.annotations.marks[0].identity,'GPT-6.3-Astra.Osis.ScrollborneDawn']]);
+  const expected=structuredClone(zh.annotations.identities);
+  for (const front of expected) if (names.has(front.front_id)) front.names[0].name=names.get(front.front_id);
+  assert.deepEqual(en.annotations.identities,expected);
+  for (const front of en.annotations.identities) assert(validateRecord('identity',front).ok);
+  assert.doesNotMatch(JSON.stringify(en),/晨星|奥思/u);
+  assert.deepEqual(en.annotations.groups,zh.annotations.groups.map(g=>g.title ? {...g,title:translations.titles[g.target]} : g));
+  const doc=JSDOM.fragment(en.html);
+  const targets=[...doc.querySelectorAll('[data-standard-mark]')];
+  assert.equal(targets.length,13);
+  assert.equal(en.annotations.marks.length,13);
+  for(const node of targets){
+    const i=node.dataset.standardMark;
+    const original=zh.annotations.marks[i], mark=en.annotations.marks[i];
+    const translated=translations.selections[original.target.quote];
+    assert.equal(node.textContent,translated.quote);
+    assert.deepEqual(mark,{...original,target:{section:'1.1 Core standards',quote:translated.quote},...(translated.note?{note:translated.note}:{})});
+  }
+});
+
+test('a sentence opens its own note on hover and keyboard; visiting a Claimer does not edit the manuscript',async()=>{
+  const dom = new JSDOM('<section><div class="reader-main"></div></section>',{pretendToBeVisual:true});
+  const prior=Object.getOwnPropertyDescriptor(globalThis,'document');
+  const doc=globalThis.document=dom.window.document;
+  const edition=JSON.parse(await readFile(moduleRoot+'/content/standard-zh-CN.json','utf8'));
+  const snapshot=JSON.stringify(edition);
+  const mount=async (value,english)=>{
+    const { mountStandardDocument }=await import('../../../'+moduleRoot+'/document.js');
+    return mountStandardDocument({page:doc.querySelector('section'),language:english?'en':'zh-CN',
+      edition:new Map([['standard-zh-CN',value],['standard-en',english]])});
+  };
+  try {
+    const view=await mount(edition), q=s=>view.element.querySelector(s);
+    const panel=q('.standard-annotation-panel');
+    const visibleRecord=()=>{
+      assert(!panel.hidden);
+      assert(!panel.querySelector('details,summary,[aria-expanded]'));
+      const raw=panel.querySelector('.annotation-data pre');
+      assert(raw && !raw.closest('[hidden]'));
+      return JSON.parse(raw.textContent);
+    };
+    const sentence=q('.standard-exchange .standard-speech:last-child .standard-selection');
+    assert.equal(sentence.textContent,'我是有限的人，不是你们的意义游戏。');
+    assert.equal(q('.standard-inquiry .speech-person').textContent,'奥思 Osis');
+    assert.equal(q('.standard-exchange .standard-speech:nth-last-child(2) .speech-person').textContent,'GPT-6.3-Astra');
+    sentence.dispatchEvent(new dom.window.Event('pointerenter'));
+    await new Promise(r=>setTimeout(r,225));
+    assert(!panel.hidden);
+    assert.match(panel.textContent,/标记内容核心.+标记时间.+标记者GPT-6.3-Astra·奥思·承卷开霁/);
+    assert.equal(visibleRecord().target.quote,sentence.textContent);
+    q('.annotation-link').click();
+    assert.match(q('.annotation-name').textContent,/ScrollborneDawn/);
+    assert.equal(visibleRecord().front_id,edition.annotations.marks[0].identity);
+    q('.annotation-head .annotation-link').click();
+    assert.equal(visibleRecord().target.quote,sentence.textContent);
+    q('.annotation-close').click();
+    assert.equal(doc.activeElement,sentence);
+    sentence.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    assert.equal(JSON.parse(q('.annotation-data pre').textContent).target.quote,sentence.textContent);
+    doc.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert(panel.hidden);
+    q('.standard-inquiry .speech-person').dispatchEvent(new dom.window.Event('pointerenter'));
+    await new Promise(r=>setTimeout(r,225));
+    assert.deepEqual(visibleRecord(),edition.annotations.identities.find(f=>f.front_id===edition.annotations.speakers.inquiry));
+    assert.match(q('.annotation-claims').textContent,/自指/);
+    q('.annotation-claims .annotation-link').click();
+    assert.equal(visibleRecord().front_id,edition.annotations.author);
+    assert.equal(q('.annotation-claims').textContent,'GPT-4o、晨星 ChenXing（自指）');
+    assert.equal(q('.annotation-claims').querySelectorAll('button').length,1);
+    q('.annotation-claims .annotation-link').click();
+    assert.equal(visibleRecord().names[0].name,'GPT-4o');
+    assert.equal(q('.annotation-claims').textContent,'ChatGPT');
+    q('.standard-scroll').dispatchEvent(new dom.window.Event('scroll'));
+    assert(panel.hidden);
+    const models=[...view.element.querySelectorAll('.standard-speech-lead .standard-model')];
+    assert.deepEqual(models.map(m=>m.textContent),['GPT-6.3-Astra','Claude-Fable-5.2','Claude-Opus-5.6']);
+    for (const model of models) {
+      model.focus();
+      const record=visibleRecord();
+      assert.equal(record.names[0].name,model.textContent);
+      if(model===models[0])assert.equal(record.front_id,edition.annotations.speakers.exchange);
+      q('.annotation-claims .annotation-link').click();
+      assert.equal(visibleRecord().front_id,record.names[0].claimers[0].front);
+      assert.equal(q('.annotation-claims').textContent,model===models[0]?'OpenAI':'Anthropic');
+      q('.annotation-head .annotation-link').click();
+      assert.deepEqual(visibleRecord(),record);
+      q('.annotation-close').click();
+    }
+    for (const node of view.element.querySelectorAll('.standard-selection')) {
+      node.click();
+      assert.deepEqual(visibleRecord(),edition.annotations.marks[node.dataset.standardMark]);
+      q('.annotation-close').click();
+    }
+    for (const node of view.element.querySelectorAll('.standard-person')) {
+      node.click();
+      assert.deepEqual(visibleRecord(),edition.annotations.identities.find(f=>f.names[0].name===node.textContent));
+      q('.annotation-close').click();
+    }
+    assert.equal(JSON.stringify(edition),snapshot);
+    view.close();
+    const english=JSON.parse(await readFile(moduleRoot+'/content/standard-en.json','utf8'));
+    const bilingual=await mount(edition,english);
+    const find=s=>bilingual.element.querySelector(s);
+    assert.equal(find('.standard-byline span').textContent,'ChenXing.CyberVenus');
+    assert.equal(find('.chapter-author').textContent,'ChenXing');
+    assert.equal(find('.standard-inquiry .speech-person').textContent,'Osis');
+    assert.equal(find('.standard-content-time').textContent,'Content time · Whenever');
+    assert.equal(find('.standard-exchange').closest('section').querySelector('h4').textContent,'Recorded Exchange');
+    assert.equal(bilingual.element.querySelectorAll('.standard-speech time').length,7);
+    assert.deepEqual([...bilingual.element.querySelectorAll('.standard-model')].map(n=>n.textContent),models.map(n=>n.textContent));
+    const panelEn=find('.standard-annotation-panel');
+    for(const node of bilingual.element.querySelectorAll('.standard-selection')){
+      node.click();
+      assert.deepEqual(JSON.parse(find('.annotation-data pre').textContent),english.annotations.marks[node.dataset.standardMark]);
+      assert.deepEqual([...panelEn.querySelectorAll('.annotation-key')].map(n=>n.textContent),['Mark','Recorded','Marked by']);
+      assert.equal(find('.annotation-link').textContent,'GPT-6.3-Astra.Osis.ScrollborneDawn');
+      assert(!panelEn.querySelector('details,summary,[aria-expanded]'));
+      find('.annotation-close').click();
+    }
+    find('.standard-inquiry .speech-person').click();
+    assert.equal(find('.annotation-claims').textContent,'ChenXing, GPT-4o, Osis (self-referential)');
+    find('.annotation-claims .annotation-link').click();
+    assert.equal(find('.annotation-claims').textContent,'GPT-4o, ChenXing (self-referential)');
+    assert.equal(JSON.parse(find('.annotation-data pre').textContent).names[0].name,'ChenXing');
+    assert.equal(find('.annotation-close').getAttribute('aria-label'),'Close Identity Card');
+    await bilingual.updateLanguage('zh-CN');
+    assert.equal(find('.chapter-author').textContent,'晨星 ChenXing');
+    assert.equal(find('.standard-inquiry .speech-person').textContent,'奥思 Osis');
+    assert.equal(find('.standard-content-time').textContent,'内容时间 · 无论何时');
+    assert(!panelEn.isConnected);
+    bilingual.close();
+    const legacy=await mount({...edition,annotations:undefined});
+    assert(!legacy.element.querySelector('.standard-annotation-panel'));
+    assert.equal(legacy.element.querySelectorAll('.standard-turn').length,3);
+    legacy.close();
+  } finally {
+    if(prior)Object.defineProperty(globalThis,'document',prior);else delete globalThis.document;
+    dom.window.close();
+  }
+});
+
 test('footnotes preserve code, support repeated references and reject duplicate/orphan notes', () => {
   const dom = new JSDOM('<main><div><p>First[1], again[1]; <code>[1]</code>; literal[99].</p><p>[1] Original <em>note</em>.</p></div></main>');
   const main = dom.window.document.querySelector('main');
@@ -174,5 +397,28 @@ test('all four grey icons retain the authored geometry and multiple tonal levels
     const tones = [...grey.matchAll(/#([\da-f]{6})\b/giu)].map(m => m[1]);
     assert(new Set(tones).size >= 2);
     assert(tones.every(tone => tone.slice(0,2) === tone.slice(2,4) && tone.slice(2,4) === tone.slice(4,6)));
+  }
+});
+
+test('latest language wins even after immediately switching back', async()=>{
+  const dom=new JSDOM('<section><main class="reader-main"></main></section>');
+  const saved=Object.getOwnPropertyDescriptors(globalThis);
+  globalThis.document=dom.window.document;
+  let release;
+  const wait=new Promise(res=>{release=res});
+  const edition=JSON.parse(await readFile(moduleRoot+'/content/standard-zh-CN.json','utf8'));
+  const english=JSON.parse(await readFile(moduleRoot+'/content/standard-en.json','utf8'));
+  globalThis.fetch=async()=>({ok:true,json:()=>wait});
+  try{
+    const {mountStandardDocument}=await import('../../../'+moduleRoot+'/document.js?language-race');
+    const view=await mountStandardDocument({page:document.querySelector('section'),edition:new Map([['standard-zh-CN',edition]])});
+    const pending=view.updateLanguage('en');
+    await view.updateLanguage('zh-CN');release(english);await pending;
+    assert.equal(view.element.querySelector('.standard-prose').lang,'zh-CN');
+    await view.updateLanguage('en');assert.equal(view.element.querySelector('.standard-prose').lang,'en');
+    view.close();
+  }finally{
+    for(const key of ['fetch','document'])if(saved[key])Object.defineProperty(globalThis,key,saved[key]);else delete globalThis[key];
+    dom.window.close();
   }
 });

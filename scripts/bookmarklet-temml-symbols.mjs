@@ -5,8 +5,10 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { parse } from 'acorn';
 
 const supportedSha = 'ea1b1ca203a8bfff4ecb49db949eca7e00dc7bb3ae9e03f36df7186d3ef11161';
-export function packTemmlSymbols(source, { packStrings = true, shareKeys = false, combined = false } = {}) {
-  if (createHash('sha256').update(source).digest('hex') !== supportedSha) throw Error('Unsupported Temml symbol packing input');
+export function packTemmlSymbols(source, { encode = null, packStrings = true, shareKeys = false, combined = false } = {}) {
+  const sha=createHash('sha256').update(source).digest('hex');
+  const registrar=sha===supportedSha?'V':sha==='8191db745d4b76ca153fc6fb78467e0236f79838de2edf2f1b7017c12c93ef95'?'H':null;
+  if (!registrar) throw Error('Unsupported Temml symbol packing input');
   const ast = parse(source, { ecmaVersion: 'latest' });
   const values = new Map(), declarations = new Map(), writes = new Set(), sequences = [];
   function walk(node, visit) {
@@ -34,7 +36,7 @@ export function packTemmlSymbols(source, { packStrings = true, shareKeys = false
     return null;
   }
   function registration(node) {
-    if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || node.callee.name !== 'V') return null;
+    if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || node.callee.name !== registrar) return null;
     const args = node.arguments.map(literal);
     if (args.length < 4 || args.some(value => !value) || !['math', 'text'].includes(args[0].value)) return null;
     return args.map(value => value.value);
@@ -46,7 +48,7 @@ export function packTemmlSymbols(source, { packStrings = true, shareKeys = false
       if (run.length >= 8) {
         const index = tables.length;
         tables.push(run.map(entry => entry.args));
-        edits.push({ start: run[0].node.start, end: run.at(-1).node.end, text: `osisTemmlSymbolTables[${index}].forEach(args=>V(...args))` });
+        edits.push({ start: run[0].node.start, end: run.at(-1).node.end, text: `osisTemmlSymbolTables[${index}].forEach(args=>${registrar}(...args))` });
       }
       run = [];
     };
@@ -89,6 +91,6 @@ export function packTemmlSymbols(source, { packStrings = true, shareKeys = false
   const json = JSON.stringify(shareKeys?[tables,literals,keys]:[tables,literals]), gzip = gzipSync(Buffer.from(json), { level: 9,memLevel:shareKeys?5:8 });
   if (gunzipSync(gzip).toString('utf8') !== json) throw Error('Temml symbols did not round-trip');
   gzip.fill(0, 4, 8); gzip[9] = 255;
-  const prelude = `const [osisTemmlSymbolTables,osisTemmlLiterals${shareKeys?', ['+keys.map((_,i)=>'osisTemmlField'+i).join(',')+']':''}]=JSON.parse(await new Response(new Blob([Uint8Array.from(atob(${JSON.stringify(gzip.toString('base64'))}),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());\n`;
+  const prelude = `const [osisTemmlSymbolTables,osisTemmlLiterals${shareKeys?', ['+keys.map((_,i)=>'osisTemmlField'+i).join(',')+']':''}]=JSON.parse(await new Response(new Blob([${encode?encode(gzip):`Uint8Array.from(atob(${JSON.stringify(gzip.toString('base64'))}),c=>c.charCodeAt(0))`}]).stream().pipeThrough(new DecompressionStream('gzip'))).text());\n`;
   return { source, prelude:combined?prelude.slice(0,prelude.indexOf('=JSON.parse('))+'=osisBuildTemml;\n':prelude, values:JSON.parse(json), tables, literals, registrations: tables.reduce((sum, rows) => sum+rows.length,0) };
 }

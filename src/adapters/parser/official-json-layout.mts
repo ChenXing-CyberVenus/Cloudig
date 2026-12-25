@@ -73,14 +73,17 @@ export async function inspectOfficialJson(file:string,options:Readonly<{signal?:
   options.signal?.throwIfAborted();const root=await firstByte(file,0,info.size);
   const candidate=async(range:{offset:number;length:number},wrapper?:string):Promise<OfficialJsonLayout|undefined>=>{
     if((await firstByte(file,range.offset,range.length)).byte!==91)return;
+    let placeholder=false;
     for await(const first of officialJsonArrayRanges(file,range,options)) {
-      const parsed=await parseJsonRange(file,first,options.signal?{signal:options.signal}:{});
-      // The manifest identifies a ChatGPT shard; {} is an export placeholder,
-      // not an anonymous conversation or evidence for a different platform.
-      if(options.emptyPlatform==='chatgpt'&&isJsonObject(parsed.value)&&Object.keys(parsed.value).length===0)continue;
+      const parsed=await parseJsonRange(file,first,{...(options.signal?{signal:options.signal}:{}),nativeIntegers:wrapper==='conversations'});
+      // A bare shard may start with empty placeholders. Do not infer its
+      // platform until we have a real record, or skip blanks in other formats.
+      if(!wrapper&&isJsonObject(parsed.value)&&!Object.keys(parsed.value).length){placeholder=true;continue;}
       const platform=identify(parsed.value,wrapper);
+      if(placeholder&&platform!=='chatgpt')return;
       return platform?{platform,mode:platform==='mistral'?'message-array':'conversations',range}:undefined;
     }
+    if(placeholder&&options.emptyPlatform!=='chatgpt')return;
     // An empty array contains no platform evidence: only a caller's explicit
     // platform choice can identify it, never the source filename.
     return !wrapper&&options.emptyPlatform?{platform:options.emptyPlatform,mode:options.emptyPlatform==='mistral'?'message-array':'conversations',range}:undefined;

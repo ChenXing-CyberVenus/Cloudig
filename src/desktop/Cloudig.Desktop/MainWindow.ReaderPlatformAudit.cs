@@ -38,6 +38,8 @@ public partial class MainWindow
         }
         if(await Read("document.querySelector('[data-page=reader]').dataset.catalogCollapsed==='true'")=="true")await Click("[data-reader-catalog-toggle=expand]");
         await Check([],true);await Capture("all");
+        await Click(Platform("muse"));await Check(["muse"],false);await Capture("muse");
+        await Click(Platform("muse"));await Check([],true);
         await Click(Platform("chatgpt"));await Check(["chatgpt"],true);await Capture("single");
         await Click(Platform("claude"));await Check(["chatgpt","claude"],true);await Capture("multiple");
         await Click(Platform("chatgpt"));await Check(["claude"],false);

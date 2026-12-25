@@ -3,10 +3,19 @@ export const defaultArchiveWorkflow = Object.freeze({
   time_field: "file_modified_at"
 });
 
+export const defaultArchiverWorkflow = Object.freeze({ sort: "time_desc", time_field: "last_parsed_at" });
+export const defaultParserWorkflow = Object.freeze({ sort: "time_desc", time_field: "imported_at" });
+export function sourceQuerySort(workflow) {
+  if (workflow?.sort === "title") return "title";
+  return (workflow?.time_field === "source_captured_at" ? "captured_" : "imported_") +
+    (workflow?.sort === "time_asc" ? "asc" : "desc");
+}
+
 const storedToQueryTime = Object.freeze({
   file_modified_at: "json_modified",
   cloudig_edited_at: "cloudig_edited",
   first_parsed_at: "json_created",
+  last_parsed_at: "last_parsed_at",
   source_captured_at: "source_captured",
   message_start: "message_start",
   message_end: "message_end",
@@ -57,8 +66,8 @@ export function archivePreferenceTimeField(value) {
 
 export function archiveTimeFieldLabels(language) {
   return language === "en"
-    ? { json_modified: "File last modified", cloudig_edited: "Last Cloudig edit", json_created: "First parsed", source_captured: "Source captured", message_start: "First message", message_end: "Last message", content_start: "Content start", content_end: "Content end" }
-    : { json_modified: "文件最后修改时间", cloudig_edited: "采云最后编辑时间", json_created: "首次解析时间", source_captured: "原文件采集时间", message_start: "消息起始时间", message_end: "消息终止时间", content_start: "内容时间起始", content_end: "内容时间终止" };
+    ? { json_modified: "File last modified", cloudig_edited: "Last Cloudig edit", json_created: "First parsed", last_parsed_at: "Last parsed", source_captured: "Source captured", message_start: "First message", message_end: "Last message", content_start: "Content start", content_end: "Content end" }
+    : { json_modified: "文件最后修改时间", cloudig_edited: "采云最后编辑时间", json_created: "首次解析时间", last_parsed_at: "最后解析时间", source_captured: "原文件采集时间", message_start: "消息起始时间", message_end: "消息终止时间", content_start: "内容时间起始", content_end: "内容时间终止" };
 }
 
 // Both lists use the same display projection. A filesystem observation is not

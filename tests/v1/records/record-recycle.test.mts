@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile, readdir, rename, lstat, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, readdir, rename, utimes, lstat, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createRecordLibrary } from "../../../src/adapters/library-data/record-library.mts";
@@ -110,4 +110,54 @@ test("all files already gone permits intent finalization, while foreign-scope in
     await writeFile(path.join(root, "appdata/recycle", `${id}.json`), JSON.stringify(bad)); assert.equal(((await next("reader.archive.recycle.pending"))["issues"] as JsonObject[]).length, 1);
     await assert.rejects(next("reader.archive.recycle.resume", { operation: id })); assert.equal(await readFile(path.join(root, "Inbox/original.html"), "utf8"), "source stays");
   } finally { await after.close(); }
+}));
+
+test("consecutive deletions still detect newly introduced duplicate IDs and changed Marks",async()=>temporary(async(root,commands,markFile)=>{
+  const request=call(commands), first=(await selected(request))[0]!["capability"]!;
+  const plan=()=>request("reader.archive.recycle.plan",{archive:first});
+  const warm=await plan();
+  await request("reader.archive.recycle.release",{plan:warm["plan"]!});
+  const copy=path.join(root,"Archives/another.json");
+  await writeFile(copy,await readFile(path.join(root,"Conversations/a.json")));
+  await assert.rejects(plan(),/UUID conflict/);
+  await rename(copy,path.join(root,"FakeRecycle/another.json"));
+  const mark=JSON.parse(await readFile(path.join(root,markFile),"utf8"));
+  const extra=uuidV7(), duplicate=path.join(root,"Marks",extra+".json");
+  await writeFile(duplicate,encodeRecord("mark",{...mark,mark_id:extra}));
+  await assert.rejects(plan(),/Multiple Marks/);
+  await rename(duplicate,path.join(root,"FakeRecycle",extra+".json"));
+  await writeFile(path.join(root,markFile),encodeRecord("mark",{...mark,conversation_title:"Next edit"}));
+  await assert.rejects(plan(),/changed/);
+  assert.deepEqual(await readdir(path.join(root,"appdata/recycle")),[]);
+}));
+
+test("verified bytes cannot authorize a same-size replacement or a missing edit before begin",async()=>temporary(async(root,commands,markFile)=>{
+  const request=call(commands), archive=(await selected(request))[0]!["capability"]!;
+  const source=path.join(root,"Conversations/a.json"), before=await readFile(source);
+  const saved=await lstat(source);
+  const plan=await request("reader.archive.recycle.plan",{archive});
+  const altered=Buffer.from(before); altered[10]=altered[10]! ^ 1;
+  await writeFile(source,altered);
+  await utimes(source,saved.atime,saved.mtime);
+  for (let retry=0;retry<2;retry++) await assert.rejects(request("reader.archive.recycle.begin",{plan:plan["plan"]!}),/changed/);
+  await request("reader.archive.recycle.release",{plan:plan["plan"]!});
+  await writeFile(source,before);
+  const second=await request("reader.archive.recycle.plan",{archive});
+  await rename(path.join(root,markFile),path.join(root,"FakeRecycle/mark.json"));
+  await assert.rejects(request("reader.archive.recycle.begin",{plan:second["plan"]!}),/disappeared/);
+  await request("reader.archive.recycle.release",{plan:second["plan"]!});
+  assert.deepEqual(await readFile(source),before);
+}));
+
+test("a changed on-disk intent cannot reuse verified fingerprints",async()=>temporary(async(root,commands,markFile)=>{
+  const request=call(commands), archive=(await selected(request))[0]!["capability"]!;
+  const plan=await request("reader.archive.recycle.plan",{archive});
+  const intent=path.join(root,"appdata/recycle",plan["operation"]+".json");
+  const original=await readFile(intent);
+  await writeFile(intent,Buffer.concat([original,Buffer.from(" ")]));
+  await assert.rejects(request("reader.archive.recycle.begin",{plan:plan["plan"]!}),/intent changed/);
+  await writeFile(intent,original);
+  await request("reader.archive.recycle.release",{plan:plan["plan"]!});
+  assert.equal((await selected(request)).length,1);
+  assert((await lstat(path.join(root,markFile))).isFile());
 }));

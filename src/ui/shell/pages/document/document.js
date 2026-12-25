@@ -1,4 +1,5 @@
 import { mountDocumentNavigation } from './navigation.js';
+import { mountAnnotations } from './annotations.js';
 
 const directory = '/pages/document';
 export const informationValues = Object.freeze(['core', 'important', 'general', 'fold']);
@@ -15,23 +16,24 @@ async function loadDocument(language) {
   return contents.get(language);
 }
 
-export async function mountStandardDocument({ page, language = 'zh-CN', onClose, onError }) {
+export async function mountStandardDocument({ page, edition, restore, language = 'zh-CN', onClose, onError }) {
   const center = page.querySelector('.reader-main, .archiver-center');
   if (!center) throw new Error('The document needs an existing central reading surface.');
   const element = document.createElement('section');
   element.className = 'standard-document';
   element.setAttribute('aria-label', language === 'en' ? 'Cloudig Standard' : '采云标准');
-  const states = new Map();
+  const states = new Map(restore?.states);
   let disposed = false, ordinal = 0, currentLanguage = language;
-  let navigation = null;
+  let navigation = null, annotations = null;
 
   function refreshIcon(section, open) {
     const button = section.querySelector(':scope > [data-section-heading] > .standard-value-toggle');
     if (button) {
       button.setAttribute('aria-expanded', String(open));
       button.querySelector('img').src = iconPath(section.dataset.infovalue, open);
-      button.title = `${open ? (currentLanguage === 'en' ? 'Collapse' : '折叠') : (currentLanguage === 'en' ? 'Expand' : '展开')} · ${labels[currentLanguage][informationValues.indexOf(section.dataset.infovalue)]}`;
-      button.setAttribute('aria-label', button.title);
+      const action = `${open ? (currentLanguage === 'en' ? 'Collapse' : '折叠') : (currentLanguage === 'en' ? 'Expand' : '展开')} · ${labels[currentLanguage][informationValues.indexOf(section.dataset.infovalue)]}`;
+      if (!button.hasAttribute('data-signed')) button.title = action;
+      button.setAttribute('aria-label', action);
     }
   }
   function setOpen(section, open) {
@@ -75,9 +77,10 @@ export async function mountStandardDocument({ page, language = 'zh-CN', onClose,
   }
   async function render(nextLanguage) {
     const ticket = ++ordinal;
-    const data = await loadDocument(nextLanguage);
+    const data = edition?.get('standard-'+nextLanguage)??await loadDocument(nextLanguage);
     if (disposed || ticket !== ordinal) return;
     const oldScroll = element.querySelector('.standard-scroll')?.scrollTop ?? 0;
+    annotations?.dispose(); annotations = null;
     navigation?.dispose(); navigation = null;
     currentLanguage = nextLanguage;
     const en = nextLanguage === 'en';
@@ -87,11 +90,12 @@ export async function mountStandardDocument({ page, language = 'zh-CN', onClose,
       <button type="button" class="standard-return cloudig-button cloudig-button-filled"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m9 4-8 8 8 8 2-2-4.5-4.5H23v-3H6.5L11 6Z"/></svg><span>${en ? 'Return' : '返回'}</span></button>
       <section class="standard-nav-panel" id="standard-navigation-panel" hidden><header><div><strong class="standard-nav-heading"></strong><span class="standard-nav-count"></span></div><p>${en ? 'Hover to browse. Click a value icon to collapse or expand its category. A chapter link opens it and any collapsed parents.' : '悬停查看目录，点击图标折叠／展开本档。跳转会展开目标及必要的上级。'}</p></header><nav data-scroll-region tabindex="-1"></nav></section></header>
       <div class="standard-scroll" data-scroll-region tabindex="0">
-        <header class="standard-frontispiece"><p class="standard-kicker">CLOUDIG STANDARD · V1.0 · DAWNGLOW</p><h1>${data.title}</h1><p class="standard-byline">${en ? 'Core standard & concepts' : '核心标准与概念'} <span>晨星.CyberVenus</span></p><figure class="standard-art"><img class="standard-art-dawn" src="${directory}/assets/standard-dawn.png" alt="${en ? 'Six figures in conversation beneath a dawn sky' : '晨光中，六位人物相互交谈与阅读'}"><img class="standard-art-night" src="${directory}/assets/standard-night.png" alt="${en ? 'The same gathering beneath the stars' : '星光中，同一场交流仍在继续'}"></figure></header>
+        <header class="standard-frontispiece"><p class="standard-kicker">CLOUDIG STANDARD · V1.0 · DAWNGLOW</p><h1>${data.title}</h1><p class="standard-byline">${en ? 'Core standard & concepts' : '核心标准与概念'} <span>${en ? 'ChenXing.CyberVenus' : '晨星.CyberVenus'}</span></p><figure class="standard-art"><img class="standard-art-dawn" src="${directory}/assets/standard-dawn.png" alt="${en ? 'Six figures in conversation beneath a dawn sky' : '晨光中，六位人物相互交谈与阅读'}"><img class="standard-art-night" src="${directory}/assets/standard-night.png" alt="${en ? 'The same gathering beneath the stars' : '星光中，同一场交流仍在继续'}"></figure></header>
         <div class="standard-reading">
         <article class="standard-prose" lang="${nextLanguage}">${data.html}</article>
         <footer class="standard-colophon"><span>CLOUDIG STANDARD</span><span>V1.0 · DawnGlow</span><button type="button" data-standard-top>${en ? 'Back to top ↑' : '回到篇首 ↑'}</button></footer></div>
       </div>`;
+    if (data.annotations) annotations = mountAnnotations(element, data.annotations, iconPath, nextLanguage);
     for (const section of element.querySelectorAll('section[data-infovalue]')) {
       const heading = section.querySelector(':scope > [data-section-heading]');
       // Remove only the redundant textual classification: the icon and its
@@ -102,6 +106,7 @@ export async function mountStandardDocument({ page, language = 'zh-CN', onClose,
       button.setAttribute('aria-controls', `${section.id}-body`);
       button.innerHTML = '<img alt="">';
       heading.prepend(button);
+      annotations?.attachValue(section, button);
       const open = states.get(section.dataset.sectionId) ?? section.dataset.infovalue !== 'fold';
       setOpen(section, open);
       button.addEventListener('click', () => { setOpen(section, button.getAttribute('aria-expanded') !== 'true'); navigation?.refresh(); });
@@ -135,9 +140,15 @@ export async function mountStandardDocument({ page, language = 'zh-CN', onClose,
   page.querySelector('[data-doc-topic="json"]')?.setAttribute('aria-current', 'page');
   return {
     element,
-    updateLanguage(value) { if (value !== currentLanguage) return render(value).catch(onError); },
+    snapshot: () => ({ states:[...states] }),
+    updateLanguage(value) {
+      // A request for the currently visible language cancels a still-loading switch.
+      if (value === currentLanguage) { ordinal++; return; }
+      return render(value).catch(onError);
+    },
     close() {
       disposed = true; ordinal++;
+      annotations?.dispose(); annotations = null;
       navigation?.dispose(); navigation = null;
       element.remove(); center.classList.remove('standard-document-host'); delete page.dataset.document;
       page.querySelector('[data-doc-topic="json"]')?.removeAttribute('aria-current');

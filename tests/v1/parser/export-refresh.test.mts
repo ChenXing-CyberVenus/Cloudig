@@ -82,13 +82,38 @@ test("current source delta keeps Mistral segments, Claude memory tools, ChatGLM 
       const envelope = await readExporterEnvelope({ filePath });
       const { manifest, payload, reading, adapter } = envelope;
       const version = manifest["exporter_version"] ?? object(manifest["exporter"])["version"];
-      const route = waterline.routes.find((r: { platform: string; profile: string }) => r.platform === platform && r.profile === adapter.manifest.routes[0]!.profile);
-      assert.ok(route?.exporter_versions.includes(version));
+      const sourceRoute=adapter.manifest.routes.find(r=>r.platform===platform&&r.profile===selected.profile);
+      assert.ok(sourceRoute,"the adapter declares the sampled profile");
+      const route = waterline.routes.find((r: {platform:string;profile:string;payload:string}) => r.platform===platform&&r.profile===selected.profile&&r.payload===sourceRoute.payload);
+      assert.ok(route?.exporter_versions.includes(version),String(version)+" · "+sourceRoute.payload);
       const witnesses: string[] = [];
+      // Keep testing the original, extension-free reasoning fallback.
       const draft = await adapter.parse({ manifest, payload, reading, source: { file, ...envelope.fingerprint }, record: {
         message(index, facts) { witnesses[index] = facts.id!; }, block() {}, current() {}, conversationModel() {}
       } });
       const parsed = new Map(rows(draft["messages"]).map((m, i) => [witnesses[i], m]));
+      // Also exercise the actual native projection: the fallback alone cannot
+      // prove that a canvas was rendered or bound to the correct turn.
+      if (platform === "mistral" && envelope.extensions?.mistralWork) {
+        const keys: string[] = [];
+        const native = await adapter.parse({ manifest, payload, reading, extensions: envelope.extensions, source: { file, ...envelope.fingerprint }, record: {
+          message(index,facts) { keys[index]=facts.id!; }, block() {}, current() {}, conversationModel() {}
+        } });
+        const saved = rows(native["resources"]);
+        const byOwner = new Map(rows(native["messages"]).map((m,i)=>[keys[i],m]));
+        for (const canvas of rows(envelope.extensions.mistralWork["canvases"])) {
+          if (canvas["type"] !== "react" || !canvas["source"]) continue;
+          const owner = byOwner.get(String(canvas["message_id"])+"::"+String(canvas["message_version"] ?? 0));
+          assert(owner);
+          const matching = rows(owner["content"]).some(block => {
+            if (block["type"] !== "box" || block["format"] !== "react") return false;
+            const entry = rows(block["files"]).find(f => f["path"] === block["entry"]);
+            const data = saved.find(r => r["id"] === entry?.["resource"])?.["data_base64"];
+            return Array.isArray(data) && Buffer.from(data.join(""),"base64").toString("utf8") === canvas["source"];
+          });
+          assert(matching, "Every saved React revision has its original entry in its own message");
+        }
+      }
       for (const raw of rows(payload["messages"])) {
         const id = platform === "mistral" ? String(raw["key"] ?? String(raw["id"]) + "::" + String(raw["version"] ?? "0")) : String(raw["id"]);
         const message = parsed.get(id); assert.ok(message, "source message remains addressable");

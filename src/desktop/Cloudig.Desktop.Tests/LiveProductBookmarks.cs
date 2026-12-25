@@ -98,7 +98,8 @@ internal static class LiveProductBookmarks
         {
             n!["url"]="javascript:void(0)";
             n["meta_info"]!["cloudig_version"]="0.0.1-light";
-            n["meta_info"]!["cloudig_sha256"]=new string('0',64);
+            n["meta_info"]!["cloudig_sha256"]=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes((string)n["url"]!)));
+            n["meta_info"]!.AsObject().Remove("cloudig_script_hash");
         }
         nodes[1]!["name"]="My custom label";
         var sums=ChromeBookmarkChecksums.Compute(doc);
@@ -122,8 +123,13 @@ internal static class LiveProductBookmarks
         var one=await live.InstallAsync("light",[old[0].Id],storeCapability:preference.Target!.Store,allowLiveInstall:true);
         if(one.Updated!=1 || one.Summary.RequireChromeClosed) throw new Exception("Opt-in did not update the selected local bookmark and remember the method");
         log.WriteLine("PASS real running Chrome is untouched by default; opting in on retry updates the original target and saves the method.");
+        var preview=await live.ReviewUpgradeAsync();
+        if(preview.Automatic || preview.Platforms.Count!=1 || preview.RequiresExit)throw new Exception("Unexpected running Chrome offer");
+        var auto=await live.ApplyUpgradeAsync(preview.Review!,false);
+        if(auto.Updated!=1 || auto.Skipped!=0 || auto.Deferred)throw new Exception($"Unexpected upgrade {auto}");
         var all=await live.InstallAsync("light",targets);
-        if(all.Updated!=1 || all.Summary.Platforms.Any(p=>p.Status!="current" || p.InstalledVersion!=p.Version))throw new Exception("Batch update or version readback");
+        if(all.Updated!=0 || all.Summary.Platforms.Any(p=>p.Status!="current" || p.InstalledVersion!=p.Version))throw new Exception("Automatic update or version readback");
+        log.WriteLine("PASS upgrade of remaining installed script in the same running Chrome, then install-all no-op.");
         var again=await Host(BookmarkBrowserState.Open).InstallAsync("light",targets);
         if(again.Updated!=0 || Directory.GetFiles(backups,"before.json.gz",SearchOption.AllDirectories).Length!=2)throw new Exception("Restart no-op or retention");
         var current=JsonNode.Parse(File.ReadAllText(file))!["roots"]!["bookmark_bar"]!["children"]![0]!["children"]!.AsArray();

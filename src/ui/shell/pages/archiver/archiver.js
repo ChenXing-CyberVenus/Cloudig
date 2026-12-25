@@ -1,3 +1,6 @@
+import { inboxCaption, inboxChoices } from "./inbox-filter.js";
+import { batchTrustButton, trustBadge } from "../../work-trust.js";
+import { webPlatforms as platformDefinitions, agentPlatforms, sourcesById } from "../../platforms.js";
 import { claudeContainerPreload, mountClaudeContainer } from "./claude-container.js";
 import { mountPlatformJsonIndex } from "./platform-json.js";
 import { platformJsonDefinitions } from "./platform-json-presentation.js";
@@ -17,40 +20,17 @@ import {
   archiveTimeFieldLabels,
   archiveRowTimestamp,
   archiveDateLabel,
-  normalizeArchiveWorkflow
+  archiveInstantLabel, defaultArchiverWorkflow, defaultParserWorkflow, sourceQuerySort, normalizeArchiveWorkflow
 } from "../../archive-workflow.js";
 
-const platformDefinitions = [
-  ["chatgpt", "ChatGPT", "chatgpt.com"],
-  ["claude", "Claude", "claude.ai"],
-  ["deepseek", "DeepSeek", "chat.deepseek.com"],
-  ["gemini", "Gemini", "gemini.google.com"],
-  ["grok", "Grok", "grok.com"],
-  ["doubao", "豆包", "doubao.com"],
-  ["kimi", "Kimi", "kimi.com"],
-  ["qwen", "Qwen", "chat.qwen.ai"],
-  ["chatglm", "智谱清言", "chatglm.cn"],
-  ["zai", "Z.ai", "z.ai"],
-  ["yuanbao", "元宝", "yuanbao.tencent.com"],
-  ["mistral", "Mistral", "chat.mistral.ai"]
-];
-
-// Agent-tool sources are not bookmark platforms: keep them out of install and
-// official-platform filters, but give their already-parsed rows their own
-// readable label and mark instead of falling back to the question-mark asset.
-const agentPlatformDefinitions = Object.freeze({
-  cline: ["Cline", "/assets/platforms/platform-cline.svg"],
-  sillytavern: ["SillyTavern", "/assets/platforms/platform-sillytavern.svg"],
-  "kimi-code": ["Kimi Code", "/assets/platforms/platform-kimi-code.svg"],
-  "claude-code": ["Claude Code", "/assets/platforms/platform-claude-code.svg"],
-  codex: ["Codex", "/assets/platforms/platform-codex.svg"]
-});
+const agentPlatformDefinitions = Object.fromEntries(agentPlatforms.map(([id,name,icon]) => [id,[name,icon]]));
 const allPlatformDefinitions = Object.freeze([
   ...platformDefinitions,
   ...Object.entries(agentPlatformDefinitions).map(([id, [label]]) => [id, label, ""])
 ]);
 
-const statusOrder = ["all", "pending", "complete", "failed", "missing", "unsupported"];
+const primaryStatuses = ["all", "pending", "complete"];
+const otherStatuses = ["update_action", "failed", "missing", "unsupported"];
 
 function platformLabel(id, language) {
   const chinese = platformDefinitions.find(([key]) => key === id)?.[1] ?? agentPlatformDefinitions[id]?.[0];
@@ -59,10 +39,7 @@ function platformLabel(id, language) {
 }
 
 function platformAsset(platform) {
-  if (platform === "doubao") return "/assets/platforms/platform-doubao.png";
-  return platformDefinitions.some(([id]) => id === platform)
-    ? `/assets/platforms/platform-${platform}.svg`
-    : agentPlatformDefinitions[platform]?.[1] ?? "/assets/platforms/platform-unknown.svg";
+  return Object.hasOwn(sourcesById,platform) ? sourcesById[platform][1] : "/assets/platforms/platform-unknown.svg";
 }
 
 function image(source, className = "") {
@@ -170,6 +147,7 @@ function showBookmarkHint(root, hint, anchor, content) {
 
 function renderBookmarks(root, profile, model) {
   const host = root.querySelector("[data-archiver-bookmark-list]");
+  root.style.setProperty("--bookmark-platform-count", String(platformDefinitions.length));
   host.replaceChildren();
   const platformModel = new Map((model?.platforms ?? []).map((item) => [item.id, item]));
   // The query is a snapshot. Chrome may have been closed since it was read;
@@ -230,20 +208,47 @@ function renderBookmarks(root, profile, model) {
   }
 }
 
+function sourceStatusCounts(model) {
+  const counts = model.statuses ?? {};
+  const total = keys => keys.reduce((sum,key) => sum + (Number.isFinite(counts[key]) ? counts[key] : 0), 0);
+  return { ...counts, all:total(Object.keys(counts)), more:total(otherStatuses) };
+}
+
+function sourceStatusLabels(language) {
+  return { ...statusLabels(language), ...(language === "en"
+    ? { more:"More", update_action:"Parser update" }
+    : { more:"其他" }) };
+}
+
 function renderSourceStatuses(root, model, selected) {
   const host = root.querySelector("[data-source-statuses]");
-  host.replaceChildren();
-  const labels = statusLabels(root.lang);
-  for (const status of statusOrder) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.sourceStatus = status;
-    button.dataset.selected = String(selected === status);
-    const count = status === "all"
-      ? Object.values(model.statuses ?? {}).reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0)
-      : model.statuses?.[status] ?? 0;
-    button.textContent = `${labels[status]} ${count}`;
-    host.append(button);
+  const strip = host.querySelector("[data-status-strip]");
+  const counts = sourceStatusCounts(model);
+  const labels = sourceStatusLabels(root.lang);
+  if (!strip.children.length) {
+    for (const key of [...primaryStatuses,"more"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      if (key === "more") {
+        button.dataset.statusMenu = "more";
+        button.setAttribute("aria-haspopup","menu");
+        button.setAttribute("aria-expanded","false");
+      } else button.dataset.sourceStatus = key;
+      strip.append(button);
+    }
+  }
+  const hasIssue = counts.failed > 0 || counts.missing > 0;
+  for (const button of host.querySelectorAll("button")) {
+    const menu = button.dataset.statusMenu;
+    const key = button.dataset.sourceStatus ?? (menu === "all" || otherStatuses.includes(selected) ? selected : "more");
+    const label = labels[key] + " " + (counts[key] ?? 0);
+    if (button.textContent !== label) button.textContent = label;
+    button.dataset.selected = String(selected === key);
+    if (menu) {
+      button.dataset.attention = String(hasIssue);
+      button.title = (menu === "all" ? [...primaryStatuses,...otherStatuses] : otherStatuses)
+        .map(k => labels[k]+" "+(counts[k] ?? 0)).join("\n");
+    } else button.setAttribute("aria-pressed",String(selected === key));
   }
 }
 
@@ -275,11 +280,11 @@ function profileDescription(profile, language) {
   if (language === "en") {
     if (profile === "light") return "Visible branch text and compressed images; no attachments or hidden branches.";
     if (profile === "full") return "Visible branch text, original images and attachments; no hidden branches.";
-    return "All branch text, original images and attachments. Platforms without branches (Gemini, Doubao, ChatGLM and Yuanbao) use Full instead.";
+    return "All branch text, original images and attachments. Platforms without Tree use Full instead.";
   }
   if (profile === "light") return "保存网页显示的分支文本、压缩图片，不下载附件。不保存隐藏分支。";
   if (profile === "full") return "保存网页显示的分支文本、原图与附件。不保存隐藏分支。";
-  return "保存全部分支文本、原图与附件。不支持分支的平台（Gemini、豆包、智谱清言、元宝）替换为全量版。";
+  return "保存全部分支文本、原图与附件。不提供整树的平台使用全量版。";
 }
 
 function selectionMarker(platform, selected, label) {
@@ -297,7 +302,68 @@ function selectionMarker(platform, selected, label) {
   return marker;
 }
 
-function renderSourceRows(root, model, selection, callbacks) {
+function addPencil(edit) {
+    const pencil = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    pencil.setAttribute("viewBox", "0 0 24 24"); pencil.setAttribute("aria-hidden", "true");
+    const pencilShape = document.createElementNS(pencil.namespaceURI, "path");
+    pencilShape.setAttribute("d", "m4 15-1 6 6-1L20 9l-5-5Zm12-12 2-2 5 5-2 2Z M4 15l5 5");
+    pencil.append(pencilShape); edit.append(pencil);
+}
+
+function sourceRenameAction(root, item, file, row, callbacks) {
+  const original = row.source_file?.split("/").at(-1);
+  const suffix = original?.match(/\.(?:html?|json|jsonl(?:\.zstd?)?|zip)$/iu)?.[0];
+  if (!suffix || row.status === "missing" || !callbacks.onRename) return;
+  const en = root.lang === "en";
+  const edit = document.createElement("button");
+  edit.type = "button"; edit.dataset.sourceRename = "";
+  edit.title = en ? "Rename file" : "修改文件名";
+  edit.setAttribute("aria-label", edit.title);
+  addPencil(edit);
+  file.append(edit);
+  item.addEventListener("keydown", event => {
+    if (event.key === "F2" && !item.querySelector("form")) { event.preventDefault(); edit.click(); }
+  });
+  edit.addEventListener("click", () => {
+    const form = document.createElement("form"), input = document.createElement("input");
+    const ext = document.createElement("span"), save = document.createElement("button"), cancel = document.createElement("button");
+    form.className = "archiver-rename-source"; form.dataset.sourceRenameForm = "";
+    const previous = original.slice(0,-suffix.length);
+    input.value = previous; input.required = true; input.maxLength = 240 - suffix.length;
+    input.setAttribute("aria-label",en ? "New filename" : "新文件名");
+    ext.textContent = suffix;
+    save.type = "submit"; save.textContent = en ? "Save" : "保存";
+    cancel.type = "button"; cancel.textContent = en ? "Cancel" : "取消";
+    const close = () => { form.remove(); edit.focus({preventScroll:true}); };
+    cancel.onclick = close;
+    form.addEventListener("click", event => event.stopPropagation());
+    form.addEventListener("keydown", event => {
+      if (event.isComposing) return;
+      event.stopPropagation();
+      if (event.key === "Escape" && !input.disabled) { event.preventDefault(); close(); }
+    });
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (input.disabled) return;
+      if (input.value === previous) { close(); return; }
+      input.disabled = save.disabled = cancel.disabled = true;
+      save.textContent = en ? "Saving…" : "保存中…";
+      try {
+        await callbacks.onRename(row, input.value);
+        form.remove();
+      } catch(error) {
+        input.disabled = save.disabled = cancel.disabled = false;
+        save.textContent = en ? "Save" : "保存";
+        await callbacks.onError?.(error);
+        if (form.isConnected) input.focus();
+      }
+    };
+    form.append(input,ext,save,cancel); item.append(form);
+    input.focus({preventScroll:true}); input.select();
+  });
+}
+
+function renderSourceRows(root, model, selection, callbacks, field) {
   const host = root.querySelector("[data-source-list]");
   host.replaceChildren();
   const rows = Array.isArray(model.items) ? model.items : [];
@@ -305,21 +371,35 @@ function renderSourceRows(root, model, selection, callbacks) {
     const item = document.createElement("article");
     item.className = "archiver-list-row archiver-source-row";
     item.dataset.sourceCapability = row.capability;
+    if(row.justImported)item.dataset.justImported="";
     item.dataset.selected = String(selection.has(row.capability));
     item.tabIndex = 0;
     const selected = selection.has(row.capability);
-    const claudeContainer = row.kind === "claude_json" || row.filename.toLowerCase().endsWith(".json");
+    const claudeContainer = row.kind === "claude_json";
     const marker = selectionMarker(row.platform, selected, `${selected ? (root.lang === "en" ? "Deselect" : "取消选择") : (root.lang === "en" ? "Select" : "选择")} ${row.filename}`);
     const file = document.createElement("span");
     file.className = "archiver-source-file";
-    file.title = row.filename;
+    file.title = row.justImported ? "Inbox/"+row.source_file : row.filename;
     const fileName = document.createElement("span");
     fileName.dataset.overflowText = "";
-    fileName.textContent = row.filename;
+    fileName.textContent = row.justImported ? (row.importTitle||row.filename.split("/").at(-1)) : row.filename;
+    if(row.status!=="missing"&&row.trust)file.append(trustBadge(row,"source"));
     file.append(fileName);
+    if(row.justImported&&callbacks.onReveal){
+      const locate=document.createElement("button");
+      locate.type="button"; locate.className="archiver-import-locate";
+      locate.textContent=root.lang==="en"?"Locate":"定位";
+      locate.title=(root.lang==="en"?"Show in folder · ":"在文件夹中显示 · ")+"Inbox/"+row.source_file;
+      locate.addEventListener("click",()=>callbacks.onReveal("Inbox/"+row.source_file));
+      file.append(locate);
+    }
+    sourceRenameAction(root,item,file,row,callbacks);
     const date = document.createElement("span");
-    date.textContent = sourceCaptureLabel(row, root.lang);
+    date.textContent = field === "source_captured_at" ? sourceCaptureLabel(row, root.lang)
+      : row.imported_at ? archiveDateLabel(row.imported_at) : root.lang === "en" ? "Unknown" : "未知";
     date.title = `${root.lang === "en" ? "Original file modified: " : "原文件修改时间："}${formatMtime(row.mtime_ns)}`;
+    date.title += "\n" + (root.lang === "en" ? "Added to library: " : "入库时间：") + archiveInstantLabel(row.imported_at)
+      + "\n" + (root.lang === "en" ? "Captured: " : "采集时间：") + archiveInstantLabel(row.captured_at);
     const status = document.createElement("span");
     const statusText = document.createElement("span");
     statusText.textContent = statusLabel(row.status, root.lang);
@@ -345,7 +425,7 @@ function renderSourceRows(root, model, selection, callbacks) {
     action.title = row.status === "missing"
       ? (root.lang === "en" ? "Clear this missing source record" : "清除这条来源缺失记录")
       : claudeContainer
-        ? (root.lang === "en" ? `Open ${platformLabel(row.platform, root.lang)} conversation file` : `打开${platformLabel(row.platform, root.lang)}会话文件解析`)
+        ? (root.lang === "en" ? `Open ${platformLabel(row.platform, root.lang)} conversation file` : `打开${platformLabel(row.platform, root.lang)}对话文件解析`)
       : row.status === "unsupported"
         ? statusLabel(row.status, root.lang)
         : row.status === "pending"
@@ -368,7 +448,7 @@ function renderSourceRows(root, model, selection, callbacks) {
   }
 }
 
-function contentDate(row, field = "content_start") {
+function contentDate(row, field = "content_start", language = "zh-CN") {
   if (!field.startsWith("content_")) {
     const value = archiveRowTimestamp(row, field);
     return archiveDateLabel(value);
@@ -379,7 +459,9 @@ function contentDate(row, field = "content_start") {
     return `${endpoint.era === "BC" ? "BC " : ""}${endpoint.year}${Number.isInteger(endpoint.month) ? `-${String(endpoint.month).padStart(2, "0")}` : ""}${Number.isInteger(endpoint.day) ? `-${String(endpoint.day).padStart(2, "0")}` : ""}`;
   }
   if (endpoint?.kind === "sovereign") return endpoint.snapshot?.label ?? endpoint.target?.node ?? "—";
-  return endpoint?.kind === "whenever" ? "Whenever" : endpoint?.kind === "unknown" ? "Unknown" : "—";
+  if (endpoint?.kind === "whenever") return language === "en" ? "Whenever" : "无论何时";
+  if (endpoint?.kind === "unknown") return language === "en" ? "Sometime" : "不知何时";
+  return "—";
 }
 
 function renderArchiveRows(root, model, selection, callbacks, timeField) {
@@ -400,20 +482,17 @@ function renderArchiveRows(root, model, selection, callbacks, timeField) {
     const titleCopy = document.createElement("span");
     titleCopy.dataset.overflowText = "";
     titleCopy.textContent = row.title;
+    if(row.trust)title.append(trustBadge(row,"archive"));
     title.append(titleCopy);
     const time = document.createElement("span");
-    time.textContent = contentDate(row, timeField);
+    time.textContent = contentDate(row, timeField, root.lang);
     const directory = document.createElement("span");
     directory.textContent = row.archived ? (root.lang === "en" ? "Archived" : "归档区") : row.directory || (root.lang === "en" ? "Root" : "默认目录");
     const edit = document.createElement("button");
     edit.type = "button";
     edit.dataset.archiveEdit = row.capability;
-    const pencil = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    pencil.setAttribute("viewBox", "0 0 24 24"); pencil.setAttribute("aria-hidden", "true");
-    const pencilShape = document.createElementNS(pencil.namespaceURI, "path");
-    pencilShape.setAttribute("d", "m4 15-1 6 6-1L20 9l-5-5Zm12-12 2-2 5 5-2 2Z M4 15l5 5");
-    pencil.append(pencilShape); edit.append(pencil);
-    edit.title = root.lang === "en" ? "Edit conversation information" : "编辑会话信息";
+    addPencil(edit);
+    edit.title = root.lang === "en" ? "Edit conversation information" : "编辑对话信息";
     item.append(marker, title, time, directory, edit);
     const toggle = () => callbacks.onSelect(row, !selection.has(row.capability));
     marker.addEventListener("click", (event) => { event.stopPropagation(); toggle(); });
@@ -478,7 +557,7 @@ function fixtureRows() {
     content_time: { range: { start: { kind: "calendar", era: "AD", year: 2026, month: 7, day } } },
     edited_at: timestamp,
     mtime_ns: String(BigInt(Date.parse(timestamp)) * 1_000_000n),
-    times: { json_edited_at: timestamp, json_created_at: timestamp, source_captured_at: timestamp, message_start: timestamp, message_end: timestamp },
+    times: { last_parsed_at: timestamp, json_edited_at: timestamp, json_created_at: timestamp, source_captured_at: timestamp, message_start: timestamp, message_end: timestamp },
     bytes: 2_000_000 + index * 1000,
     messages: 20 + index,
     resources: index,
@@ -498,7 +577,7 @@ export function visualArchiverFixture() {
     filename: "conversations.json",
     bytes: 18_900_000,
     mtime_ns: String(1_783_814_400_000_000_000n),
-    captured_at: new Date(1_783_814_400_000).toISOString(),
+    imported_at: new Date(1_783_814_400_000).toISOString(), captured_at: new Date(1_783_814_400_000).toISOString(),
     status: "pending",
     kind: "claude_json",
     platform: "claude"
@@ -507,7 +586,7 @@ export function visualArchiverFixture() {
     filename: row.title,
     bytes: row.bytes,
     mtime_ns: String(1_783_900_800_000_000_000n + BigInt(index + 1) * 86_400_000_000_000n),
-    captured_at: new Date(1_783_900_800_000 + (index + 1) * 86_400_000).toISOString(),
+    imported_at: new Date(1_783_900_800_000 + (index + 1) * 86_400_000).toISOString(), captured_at: new Date(1_783_900_800_000 + (index + 1) * 86_400_000).toISOString(),
     status: index === 2 ? "failed" : index === 4 ? "missing" : index === sourceArchives.length - 1 ? "unsupported" : "complete",
     kind: "bookmark_html",
     platform: row.platform,
@@ -530,7 +609,7 @@ export function visualArchiverFixture() {
         exists: true,
         folders: [{ capability: `bf_${"f".repeat(32)}`, name: "Bookmarks bar", path: "Bookmarks bar", depth: 0, selectable: true, selected: true }]
       },
-      platforms: allPlatformDefinitions.map(([id, label], index) => ({
+      platforms: platformDefinitions.map(([id, label], index) => ({
         id,
         label,
         version: id === "chatgpt" ? "3.7.34-light" : `1.${index}.0-light`,
@@ -583,7 +662,9 @@ export function mountArchiver(options) {
   let sourceModel = options.model.sources;
   let archiveModel = options.model.archives;
   let sourceStatus = "all";
-  let sourceSort = options.state.workflowParser?.sort === "title" ? "title" : options.state.workflowParser?.sort === "time_asc" ? "captured_asc" : "captured_desc";
+  let inboxScope = null;
+  let sourceWorkflow = { ...defaultParserWorkflow, ...options.state.workflowParser };
+  let sourceWrites = Promise.resolve(), pendingSourceWorkflow = null;
   let sourceSelection = new Set((sourceModel.items ?? []).filter((row) => row.selected === true).map((row) => row.capability));
   let archiveSelection = new Set((archiveModel.items ?? []).filter((row) => row.selected === true).map((row) => row.capability));
   let recyclingSources = false;
@@ -594,7 +675,7 @@ export function mountArchiver(options) {
   let inspectedArchive = null;
   const sourceDetails = new Map();
   let archiveSearch = "";
-  let archiveWorkflow = normalizeArchiveWorkflow(options.state.workflowArchiver);
+  let archiveWorkflow = normalizeArchiveWorkflow(options.state.workflowArchiver ?? defaultArchiverWorkflow);
   let archiveSort = archiveQuerySort(archiveWorkflow.sort);
   let archiveTimeField = archiveQueryTimeField(archiveWorkflow.time_field);
   let archivePlatforms = new Set(allPlatformDefinitions.map(([id]) => id));
@@ -614,6 +695,7 @@ export function mountArchiver(options) {
   const bookmarkFolderName = root.querySelector("[data-bookmark-target-name]");
   const bookmarkPlaceFirst = root.querySelector("[data-bookmark-target-first]");
   const bookmarkMethodClosed = bookmarkTargetPanel.querySelector('input[value="closed"]');
+  const bookmarkAutoUpdate = bookmarkTargetPanel.querySelector("[data-bookmark-auto-update]");
   let bookmarkFormTarget;
   let bookmarkStorePreviewed = false;
   const installScope = platform => {
@@ -670,6 +752,13 @@ export function mountArchiver(options) {
       const next = await action();
       if (next) bookmarkModel = next;
     } catch (error) {
+      if (error?.code === "CLOUDIG_BOOKMARK_STORE_STALE" || error?.code === "CLOUDIG_BOOKMARK_FOLDER_STALE") {
+        // Reload choices only. Never replay a write against a new default.
+        bookmarkTargetPanel.hidden = true;
+        bookmarkStorePreviewed = false;
+        try { bookmarkModel = await options.queryBookmarks?.(profile); }
+        catch { bookmarkModel = null; }
+      }
       await options.onBookmarkError?.(error);
     } finally {
       delete root.dataset.bookmarkBusy;
@@ -693,7 +782,11 @@ export function mountArchiver(options) {
     button.addEventListener("blur", () => { delete profileHelp.dataset.visible; delete profileHelp.dataset.profile; }, { signal: controller.signal });
   }
 
+  const sourceTrust=batchTrustButton("source",root,controller.signal);
+  const archiveTrust=batchTrustButton("archive",root,controller.signal);
   const updateSelectionCopy = () => {
+    sourceTrust.render(sourceSelection,knownRows.source,selecting.source||recyclingSources);
+    archiveTrust.render(archiveSelection,knownRows.archive,selecting.archive);
     const value = root.querySelector("[data-archive-selection]");
     value.textContent = archiveSelection.size === 0
       ? (root.lang === "en" ? "None" : "未选择")
@@ -715,7 +808,76 @@ export function mountArchiver(options) {
   };
   setParseSettingsOpen(false);
   let activeFilterPopover = null;
-  const closeFilterPopover = () => { activeFilterPopover?.remove(); activeFilterPopover = null; };
+  const closeFilterPopover = () => {
+    activeFilterPopover?.remove();
+    activeFilterPopover = null;
+    root.querySelector('[data-status-menu][aria-expanded="true"]')?.setAttribute("aria-expanded","false");
+    root.querySelector("[data-source-directory]").setAttribute("aria-expanded","false");
+    root.querySelector("[data-source-time-field]").setAttribute("aria-expanded","false");
+  };
+  const positionFilter = (popover,anchor) => {
+    root.append(popover);
+    const rootRect = root.getBoundingClientRect();
+    const anchorRect = anchor.getBoundingClientRect();
+    const scopeRect = anchor.closest(".archiver-workspace")?.getBoundingClientRect() ?? rootRect;
+    const minimumLeft = scopeRect.left - rootRect.left + 8;
+    const maximumLeft = scopeRect.right - rootRect.left - (popover.offsetWidth || 284) - 8;
+    const left = Math.max(minimumLeft, Math.min(maximumLeft, anchorRect.left - rootRect.left));
+    popover.style.left = `${left}px`;
+    popover.style.top = `${anchorRect.bottom - rootRect.top + 6}px`;
+    return rootRect.bottom - anchorRect.bottom - 6;
+  };
+  const chooseStatus = status => {
+    closeFilterPopover();
+    if (status === sourceStatus) return;
+    sourceStatus = status;
+    sourceSelection.clear();
+    ++selectionEdits.source;
+    render();
+    refreshSources().catch(options.onError ?? (()=>undefined));
+  };
+  const openStatusMenu = anchor => {
+    const wasOpen = anchor.getAttribute("aria-expanded")==="true";
+    closeFilterPopover();
+    if (wasOpen) return;
+    const menu = document.createElement("div");
+    menu.className = "archiver-filter-popover archiver-status-menu";
+    menu.setAttribute("role","menu");
+    menu.setAttribute("aria-label",root.lang==="en"?"File status":"文件状态");
+    menu.dataset.scrollRegion = "";
+    const labels = sourceStatusLabels(root.lang), counts = sourceStatusCounts(sourceModel);
+    const keys = anchor.dataset.statusMenu==="all" ? [...primaryStatuses,...otherStatuses] : otherStatuses;
+    for (const key of keys) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.dataset.statusOption = key;
+      item.dataset.attention = String((key==="failed" || key==="missing") && counts[key]>0);
+      item.setAttribute("role","menuitemradio");
+      item.setAttribute("aria-checked",String(key===sourceStatus));
+      const copy = document.createElement("span"), count = document.createElement("span");
+      copy.textContent = labels[key];
+      count.textContent = String(counts[key] ?? 0);
+      item.append(copy,count);
+      item.addEventListener("click",()=>{chooseStatus(key);anchor.focus({preventScroll:true});});
+      menu.append(item);
+    }
+    activeFilterPopover = menu;
+    anchor.setAttribute("aria-expanded","true");
+    const room = positionFilter(menu,anchor);
+    menu.style.maxHeight = Math.max(90,room-12)+"px";
+    const items = [...menu.children];
+    menu.addEventListener("keydown",event=>{
+      const i = items.indexOf(document.activeElement);
+      if (event.key==="Tab") { closeFilterPopover(); anchor.focus({preventScroll:true}); return; }
+      if (!["ArrowDown","ArrowUp","Home","End","Escape"].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key==="Escape") { closeFilterPopover(); anchor.focus({preventScroll:true}); return; }
+      const next = event.key==="Home"?0:event.key==="End"?items.length-1:(i+(event.key==="ArrowDown"?1:-1)+items.length)%items.length;
+      items[next].focus();
+    });
+    (menu.querySelector('[aria-checked="true"]') ?? items[0]).focus({preventScroll:true});
+  };
   const openFilterPopover = (anchor, input) => {
     closeFilterPopover();
     const popover = document.createElement("section");
@@ -729,7 +891,12 @@ export function mountArchiver(options) {
     choices.dataset.scrollRegion = "";
     let draft = input.multiple ? new Set(input.selected) : input.selected;
     const groupName = `archiver-filter-${Date.now()}`;
-    for (const item of input.items) {
+    const readFolders = input.folders ? inboxChoices(choices,input.folders,inboxScope,root.lang==="en",groupName) : null;
+    if (readFolders) {
+      popover.classList.add("archiver-inbox-filter");
+      anchor.setAttribute("aria-expanded","true");
+    }
+    for (const item of input.items ?? []) {
       const label = document.createElement("label");
       label.className = "cloudig-choice";
       const control = document.createElement("input");
@@ -762,18 +929,12 @@ export function mountArchiver(options) {
     apply.textContent = root.lang === "en" ? "Apply" : "应用";
     footer.append(cancel, apply);
     popover.append(title, choices, footer);
-    root.append(popover);
-    const rootRect = root.getBoundingClientRect();
-    const anchorRect = anchor.getBoundingClientRect();
-    const scopeRect = anchor.closest(".archiver-workspace")?.getBoundingClientRect() ?? rootRect;
-    const minimumLeft = scopeRect.left - rootRect.left + 8;
-    const maximumLeft = scopeRect.right - rootRect.left - 292;
-    const left = Math.max(minimumLeft, Math.min(maximumLeft, anchorRect.left - rootRect.left));
-    popover.style.left = `${left}px`;
-    popover.style.top = `${anchorRect.bottom - rootRect.top + 6}px`;
+    const room = positionFilter(popover,anchor);
+    if (!input.multiple) choices.style.maxHeight = Math.max(88,Math.min(310,room - 124))+"px";
+    if (readFolders) choices.style.maxHeight = Math.max(96,Math.min(335,room - 134))+"px";
     cancel.addEventListener("click", closeFilterPopover);
     apply.addEventListener("click", () => {
-      const selected = input.multiple ? draft : input.selected;
+      const selected = readFolders ? readFolders() : input.multiple ? draft : input.selected;
       closeFilterPopover();
       input.onApply(selected);
     });
@@ -807,6 +968,29 @@ export function mountArchiver(options) {
   };
 
   const sourceCallbacks = {
+    onError: options.onError,
+    onRename: options.onRenameSource && (async (row, stem) => {
+      const saved = await options.onRenameSource(row.capability,stem);
+      if (controller.signal.aborted || saved.status !== "renamed") return;
+      const selected = sourceSelection.delete(row.capability);
+      if (selected) selectionEdits.source++;
+      await refreshSources();
+      if (controller.signal.aborted) return;
+      const find = () => sourceModel.items.find(r=>"Inbox/"+r.source_file === saved.path);
+      const turn = listRequests.source;
+      while (!find() && sourceModel.items.length < sourceModel.total && turn === listRequests.source && !controller.signal.aborted) {
+        const count = sourceModel.items.length;
+        await refreshSources(true);
+        if (count === sourceModel.items.length) break;
+      }
+      const updated = find();
+      if (!updated || controller.signal.aborted) return;
+      if (selected) { sourceSelection.add(updated.capability); selectionEdits.source++; render(); }
+      const node = [...root.querySelectorAll("[data-source-capability]")].find(el=>el.dataset.sourceCapability===updated.capability);
+      node?.scrollIntoView?.({block:"nearest"});
+      node?.focus({preventScroll:true});
+      sourceCallbacks.onInspect(updated,false);
+    }),
     onSelect(row, selected) {
       selectionEdits.source++;
       if (selected) sourceSelection.add(row.capability); else sourceSelection.delete(row.capability);
@@ -814,23 +998,23 @@ export function mountArchiver(options) {
     },
     onParse: (rows) => options.onParse?.(rows, { directory: parseTargetDirectory, directoryLabel: archiveModel.directories?.find(entry => entry.capability === parseTargetDirectory)?.name, preserve_previous: parseSettings.preserve_previous }),
     onClaude: (row) => options.onClaude?.(row),
-    onDismiss: (row) => options.onDismissSource?.(row),
-    onInspect(row) {
+    onReveal: options.onRevealInbox ? file=>options.onRevealInbox(file).catch(options.onError) : undefined,
+    onDismiss: (row) => options.onDismissSource?.(row,inboxScope),
+    onInspect(row, readContainer = true) {
       inspectedSource = row.capability;
-      const json = row.kind === "claude_json" || row.filename.toLowerCase().endsWith(".json");
+      const json = row.kind === "claude_json";
       const renderDetails = () => {
         const english = root.lang === "en";
         const metadata = sourceDetails.get(row.capability);
         const platform = platformLabel(row.platform, root.lang);
         const version = row.exporter_version ? bookmarkVersionLabel(platform, row.exporter_version) : (english ? "Not provided" : "未提供");
-        const count = metadata?.records ?? (metadata?.failed ? (english ? "Could not read" : "未能读取") : (english ? "Counting…" : "统计中…"));
+        const count = metadata?.records ?? (metadata?.failed ? (english ? "Could not read" : "未能读取") : metadata?.pending ? (english ? "Counting…" : "统计中…") : "—");
         setInfo(root.querySelector("[data-source-info]"), row.source_file ?? row.filename, [
           `${english ? "Size: " : "大小："}${formatBytes(row.bytes)} ${english ? "Captured: " : "采集时间："}${sourceCaptureLabel(row, root.lang)}`,
           json ? `${english ? "Conversations in JSON" : "JSON中的对话数"}：${count}` : `${english ? "Bookmark version" : "书签版本"}：${version}`
         ]);
       };
-      renderDetails();
-      if (json && options.querySourceInfo && !sourceDetails.has(row.capability)) {
+      if (json && readContainer && options.querySourceInfo && !sourceDetails.has(row.capability)) {
         sourceDetails.set(row.capability, { pending: true });
         options.querySourceInfo(row, controller.signal).then(result => {
           sourceDetails.set(row.capability, { records: result.records });
@@ -838,6 +1022,7 @@ export function mountArchiver(options) {
           if (!controller.signal.aborted && inspectedSource === row.capability) renderDetails();
         });
       }
+      renderDetails();
     }
   };
   const archiveCallbacks = {
@@ -859,6 +1044,9 @@ export function mountArchiver(options) {
     }
   };
 
+  // Keep the other pane's DOM, hover and scroll intact. Row callbacks close
+  // over the selection object, so a replaced set also needs a fresh binding.
+  let shownSources, shownArchives, shownBookmarks;
   const render = () => {
     root.lang = options.state.language;
     if (profileHelp.dataset.profile) profileHelp.textContent = profileDescription(profileHelp.dataset.profile, root.lang);
@@ -884,15 +1072,39 @@ export function mountArchiver(options) {
       ? (root.lang === "en" ? "Reading bookmark location…" : "正在读取书签位置…")
       : (root.lang === "en" ? "No Chrome bookmark profile" : "未找到Chrome书签配置"));
     targetPath.title = targetPath.textContent;
-    renderBookmarks(root, profile, bookmarkModel);
+    const busy = root.dataset.bookmarkBusy === "true";
+    if (!shownBookmarks || shownBookmarks.model !== bookmarkModel || shownBookmarks.lang !== root.lang
+        || shownBookmarks.profile !== profile || shownBookmarks.busy !== busy) {
+      renderBookmarks(root, profile, bookmarkModel);
+      shownBookmarks = { model: bookmarkModel, lang: root.lang, profile, busy };
+    }
     const slogan = root.querySelector("[data-archiver-slogan]");
     const sloganLanguage = root.lang === "en" ? "English" : "Chinese";
     const sloganShade = document.documentElement.dataset.theme === "star-night" ? "Light" : "Dark";
     slogan.src = `/assets/reader/Cloudig-Slogan-${sloganLanguage}-Grey-${sloganShade}${root.lang === "en" ? ".svg" : "-1024.png"}`;
     slogan.alt = root.lang === "en" ? "From the Abyss to the Stars" : "于深渊与星河之间";
-    renderSourceStatuses(root, sourceModel, sourceStatus);
-    renderSourceRows(root, sourceModel, sourceSelection, sourceCallbacks);
-    renderArchiveRows(root, archiveModel, archiveSelection, archiveCallbacks, archiveTimeField);
+    const foldersButton=root.querySelector("[data-source-directory]");
+    const en=root.lang==="en";
+    const caption=inboxCaption(inboxScope,en);
+    foldersButton.textContent=caption;
+    foldersButton.dataset.filtered=String(Boolean(inboxScope));
+    foldersButton.title=inboxScope ? [
+      ...inboxScope.trees,...inboxScope.direct.map(path=>path+(en?" · files only":" · 仅本层文件"))
+    ].join("\n") : caption;
+    foldersButton.setAttribute("aria-label",(en?"Filter Inbox folders: ":"解析目录筛选，")+foldersButton.title);
+    if (!shownSources || shownSources.model !== sourceModel || shownSources.lang !== root.lang || shownSources.status !== sourceStatus)
+      renderSourceStatuses(root, sourceModel, sourceStatus);
+    const needsRows = (prior, model, selection, edit) => !prior || prior.model !== model || prior.lang !== root.lang
+      || prior.selection !== selection || prior.edit !== edit || prior.count !== selection.size;
+    if (needsRows(shownSources, sourceModel, sourceSelection, selectionEdits.source) || shownSources.field !== sourceWorkflow.time_field) {
+      renderSourceRows(root, sourceModel, sourceSelection, sourceCallbacks, sourceWorkflow.time_field);
+      shownSources = { field: sourceWorkflow.time_field, model: sourceModel, lang: root.lang, selection: sourceSelection, count: sourceSelection.size, edit: selectionEdits.source };
+    }
+    shownSources.status = sourceStatus;
+    if (needsRows(shownArchives, archiveModel, archiveSelection, selectionEdits.archive) || shownArchives.field !== archiveTimeField) {
+      renderArchiveRows(root, archiveModel, archiveSelection, archiveCallbacks, archiveTimeField);
+      shownArchives = { model: archiveModel, lang: root.lang, selection: archiveSelection, count: archiveSelection.size, edit: selectionEdits.archive, field: archiveTimeField };
+    }
     updateStats(root, "data-source-stat", sourceModel.stats);
     const directories = Array.isArray(archiveModel.directories) ? archiveModel.directories : [];
     const active = Array.isArray(archiveModel.items) ? archiveModel.items.filter((row) => !row.archived) : [];
@@ -917,9 +1129,21 @@ export function mountArchiver(options) {
     archiveSelectAll.textContent = archiveAllSelected ? (root.lang === "en" ? "Cancel" : "取消") : (root.lang === "en" ? "Select all" : "全选");
     archiveSelectAll.setAttribute("aria-pressed", String(archiveAllSelected));
     archiveSelectAll.disabled = selecting.archive;
+    const timeChoice = root.querySelector("[data-source-time-field]");
+    const usingCapture = sourceWorkflow.time_field === "source_captured_at";
+    const heading = usingCapture ? (en ? "Captured" : "采集时间") : (en ? "Added" : "入库时间");
+    const nameChoice = root.querySelector("[data-source-name-sort]");
     const sourceSortButton = root.querySelector("[data-source-sort]");
-    sourceSortButton.title = sourceSort === "title" ? (root.lang === "en" ? "Title order" : "标题排序") : sourceSort === "captured_asc" ? (root.lang === "en" ? "Capture time ascending" : "采集时间顺序") : (root.lang === "en" ? "Capture time descending" : "采集时间倒序");
-    sourceSortButton.querySelector("img").src = sourceSort === "title" ? "/assets/reader/Button-Name-Flower.svg" : sourceSort === "captured_asc" ? "/assets/reader/Button-Time-Clock.svg" : "/assets/reader/Button-Time-Tea.svg";
+    const asc = sourceWorkflow.sort === "time_asc", byName = sourceWorkflow.sort === "title";
+    nameChoice.setAttribute("aria-pressed", String(byName));
+    nameChoice.title = byName ? (en ? "Return to newest first" : "恢复时间倒序") : (en ? "Sort by filename" : "按文件名排序");
+    timeChoice.textContent = heading + (byName ? " ▾" : asc ? " ↑" : " ↓");
+    timeChoice.title = (en ? "Choose when files were added or captured" : "切换入库时间与采集时间")
+      + (usingCapture ? "" : en ? " · Ties use capture time" : " · 同时入库按采集时间排序");
+    sourceSortButton.title = byName ? (en ? "Filename order" : "文件名排序")
+      : heading + (en ? (asc ? ", oldest first" : ", newest first") : (asc ? "顺序" : "倒序"));
+    sourceSortButton.setAttribute("aria-label",sourceSortButton.title);
+    sourceSortButton.querySelector("img").src = byName ? "/assets/reader/Button-Name-Flower.svg" : asc ? "/assets/reader/Button-Time-Clock.svg" : "/assets/reader/Button-Time-Tea.svg";
     const parseAll = root.querySelector("[data-archiver-parse-all]");
     parseAll.disabled = false;
     const platformButton = root.querySelector("[data-archive-platform]");
@@ -992,9 +1216,35 @@ export function mountArchiver(options) {
     if (source && !source.contains(event.relatedTarget)) setWorkflowHighlight(source.dataset.highlightSource, false);
   }, { signal: controller.signal });
 
-  const querySourcePage = (offset, snapshot) => options.querySources(snapshot ? { offset, limit: 200, snapshot } : {
-    offset, limit: 200, sort: sourceSort, ...(sourceStatus === "all" ? {} : { statuses: [sourceStatus] })
-  });
+  // Only a reordered, paged import result needs a local snapshot. A fresh
+  // query goes straight back to the chosen sort without changing preferences.
+  let importOrder;
+  // Serialize preference writes, not disk scans. loadList already rejects stale pages.
+  const applySourceWorkflow = next => {
+    pendingSourceWorkflow = next;
+    sourceWrites = sourceWrites.then(async () => {
+      if (pendingSourceWorkflow !== next) return;
+      try { await options.onParserWorkflow?.(next); }
+      catch (error) {
+        if (pendingSourceWorkflow === next) pendingSourceWorkflow = null;
+        options.onError?.(error);
+        return;
+      }
+      if (pendingSourceWorkflow !== next || controller.signal.aborted) return;
+      pendingSourceWorkflow = null;
+      sourceWorkflow = next;
+      sourceSelection.clear();
+      render();
+      refreshSources().catch(options.onError ?? (() => undefined));
+    });
+  };
+  const querySourcePage = (offset, snapshot) => {
+    if(snapshot&&snapshot===importOrder?.snapshot)return Promise.resolve({...importOrder,offset,items:importOrder.items.slice(offset,offset+200)});
+    if(!snapshot)importOrder=undefined;
+    return options.querySources(snapshot ? { offset, limit: 200, snapshot } : {
+    offset, limit: 200, sort: sourceQuerySort(sourceWorkflow), ...(inboxScope ? {inbox_scope:inboxScope} : {}), ...(sourceStatus === "all" ? {} : { statuses: [sourceStatus] })
+    });
+  };
   const queryArchivePage = (offset, snapshot) => options.queryArchives(snapshot ? { offset, limit: 200, snapshot } : {
     offset, limit: 200, search: archiveSearch,
     ...(archivePlatforms.size === allPlatformDefinitions.length ? {} : { platforms: [...archivePlatforms] }),
@@ -1058,7 +1308,7 @@ export function mountArchiver(options) {
       render();
       const inspected = kind === "source" ? inspectedSource : inspectedArchive;
       const current = model.items.find(row => row.capability === inspected);
-      if (current) (kind === "source" ? sourceCallbacks : archiveCallbacks).onInspect(current);
+      if (current) (kind === "source" ? sourceCallbacks : archiveCallbacks).onInspect(current, false);
       else {
         if (kind === "source") inspectedSource = null; else inspectedArchive = null;
         const hint = root.lang === "en" ? "Select or point to a file for details" : kind === "source" ? "选择或指向来源文件查看信息" : "选择或指向档案查看信息";
@@ -1066,7 +1316,85 @@ export function mountArchiver(options) {
       }
     } finally { if (pendingLists[kind] === operation) delete pendingLists[kind]; }
   };
-  const refreshSources = (append = false) => loadList("source", append === true, querySourcePage);
+  let refreshTask, refreshTimer, refreshAgain=false;
+  const refreshNote=document.createElement("div");
+  refreshNote.className="archiver-refresh-note";
+  refreshNote.setAttribute("role","status");refreshNote.hidden=true;root.append(refreshNote);
+  controller.signal.addEventListener("abort",()=>clearTimeout(refreshTimer),{once:true});
+  function refreshFromDisk(){
+    if(refreshTask){refreshAgain=true;return refreshTask;}
+    const buttons=root.querySelectorAll("[data-source-refresh],[data-archive-refresh]");
+    const en=root.lang==="en";
+    const before=new Set(sourceModel.items.map(row=>row.capability));
+    clearTimeout(refreshTimer);
+    refreshNote.textContent=en?"Checking folders…":"正在检查文件夹…";
+    refreshNote.hidden=false;
+    for(const b of buttons)b.setAttribute("aria-busy","true");
+    // A copy may finish during the previous scan. Honour the last click.
+    refreshTask=(async()=>{
+      let results;
+      do {
+        refreshAgain=false;
+        results=await Promise.allSettled([refreshSources(),refreshArchives()]);
+      }while(refreshAgain&&!controller.signal.aborted);
+      if(controller.signal.aborted)return;
+      const problem=results.find(r=>r.status==="rejected");
+      if(problem){refreshNote.hidden=true;options.onError?.(problem.reason);return}
+      const fresh=sourceModel.items.find(r=>r.status!=="missing"&&!before.has(r.capability));
+      if(fresh){
+        const row=Array.from(root.querySelectorAll("[data-source-capability]")).find(e=>e.dataset.sourceCapability===fresh.capability);
+        row?.scrollIntoView?.({block:"nearest"});
+      }
+      const total=sourceModel.stats?.files??sourceModel.total;
+      const filtered=inboxScope||sourceStatus!=="all";
+      refreshNote.textContent=(en?"Refreshed · ":"已刷新 · ")+(filtered?(en?"Filtered · ":"当前筛选 · "):"")+
+        (en?total+" sources · "+archiveModel.total+" conversations":total+" 个来源文件 · "+archiveModel.total+" 篇对话");
+      refreshTimer=setTimeout(()=>{refreshNote.hidden=true},2400);
+    })().finally(()=>{refreshTask=null;for(const b of buttons)b.removeAttribute("aria-busy")});
+    return refreshTask;
+  }
+  const refreshSources = async (append = false) => {
+    await loadList("source", append === true, querySourcePage);
+    if(!controller.signal.aborted)jsonImportView?.refreshFolders();
+  };
+  async function showImported(paths,refresh=false,titles){
+    if(!paths?.length||controller.signal.aborted)return;
+    const names=new Set(paths);
+    const folder=paths[0].slice(0,paths[0].lastIndexOf("/"));
+    const excluded=inboxScope&&!inboxScope.direct.includes(folder)&&
+      !inboxScope.trees.some(p=>folder===p||folder.startsWith(p+"/"));
+    if(excluded||sourceStatus!=="all"){
+      // Never widen a restricted one-click scope to the whole library.
+      if(excluded)inboxScope={direct:[folder],trees:[]};
+      sourceStatus="all";
+      ++selectionEdits.source;sourceSelection.clear();inspectedSource=null;
+      refresh=true;
+    }
+    if(refresh)await refreshSources();
+    if(controller.signal.aborted)return;
+    const snapshot=sourceModel,ordinal=listRequests.source;
+    const matches=row=>row.status!=="missing"&&names.has("Inbox/"+row.source_file);
+    let rows=snapshot.items;
+    if(rows.length<snapshot.total&&rows.filter(matches).length<names.size){
+      const all=await collectRows("source",snapshot,ordinal);
+      if(!all||controller.signal.aborted||sourceModel!==snapshot)return;
+      rows=[...all.values()];
+    }
+    const first=rows.filter(matches).map(row=>({...row,justImported:true,importTitle:titles?.get("Inbox/"+row.source_file)}));
+    const ordered=[...first,...rows.filter(row=>!matches(row)).map(row=>row.justImported?{...row,justImported:false}:row)];
+    if(rows.length>snapshot.items.length)importOrder={...snapshot,items:ordered};
+    sourceModel={...snapshot,items:ordered.slice(0,snapshot.items.length)};
+    for(const row of sourceModel.items)knownRows.source.set(row.capability,row);
+    render();
+    const list=root.querySelector("[data-source-list]");
+    list.scrollTop=0;
+    if(first.length)sourceCallbacks.onInspect(first[0],false);
+    clearTimeout(refreshTimer);
+    const en=root.lang==="en";
+    refreshNote.textContent=(en?"Imported ":"已导入 ")+paths.length+(en?" · ":" 个文件 · ")+folder;
+    refreshNote.hidden=false;
+    refreshTimer=setTimeout(()=>{refreshNote.hidden=true},4000);
+  }
   const refreshArchives = (append = false) => loadList("archive", append === true, queryArchivePage);
   for (const [selector, refresh] of [["[data-source-list]", refreshSources], ["[data-archive-list]", refreshArchives]]) {
     const list = root.querySelector(selector);
@@ -1075,7 +1403,9 @@ export function mountArchiver(options) {
     }, { passive: true, signal: controller.signal });
   }
 
+  const sameSelection = (a, b) => a.size === b.size && [...a].every(key => b.has(key));
   const applyArchiveWorkflow = async (next) => {
+    if ((next.sort ?? archiveSort) === archiveSort && (next.timeField ?? archiveTimeField) === archiveTimeField) return;
     const previous = { workflow: archiveWorkflow, sort: archiveSort, timeField: archiveTimeField };
     archiveSort = next.sort ?? archiveSort;
     archiveTimeField = next.timeField ?? archiveTimeField;
@@ -1109,6 +1439,7 @@ export function mountArchiver(options) {
   root.addEventListener("click", (event) => {
     const profileButton = event.target.closest("[data-bookmark-profile]");
     if (profileButton) {
+      if (root.dataset.bookmarkBusy === "true") return;
       profile = profileButton.dataset.bookmarkProfile;
       for (const button of root.querySelectorAll("[data-bookmark-profile]")) button.setAttribute("aria-pressed", String(button === profileButton));
       profileHelp.textContent = profileDescription(profile, root.lang);
@@ -1139,6 +1470,7 @@ export function mountArchiver(options) {
       bookmarkStorePreviewed = false;
       syncBookmarkTargetForm();
       bookmarkTargetPanel.querySelector(`input[value="${bookmarkModel?.require_chrome_closed === false ? "auto" : "closed"}"]`).checked = true;
+      bookmarkAutoUpdate.checked = bookmarkModel?.auto_update_bookmarks === true;
       bookmarkTargetPanel.hidden = false;
       bookmarkStoreSelect.focus();
       return;
@@ -1151,7 +1483,7 @@ export function mountArchiver(options) {
       const target = bookmarkFormTarget;
       const changedLocation = target && (bookmarkStorePreviewed || bookmarkParentSelect.value !== target.parent ||
         bookmarkFolderName.value !== target.folder_name || bookmarkPlaceFirst.checked !== target.place_first);
-      const targetDraft = { require_chrome_closed: bookmarkMethodClosed.checked, ...(changedLocation ? {
+      const targetDraft = { require_chrome_closed: bookmarkMethodClosed.checked, auto_update_bookmarks: bookmarkAutoUpdate.checked, ...(changedLocation ? {
         store: bookmarkStoreSelect.value,
         parent: bookmarkParentSelect.value,
         folder_name: bookmarkFolderName.value,
@@ -1184,7 +1516,33 @@ export function mountArchiver(options) {
         multiple: true,
         selected: archivePlatforms,
         items: allPlatformDefinitions.map(([value]) => ({ value, label: platformLabel(value, root.lang) })),
-        onApply(selected) { archivePlatforms = new Set(selected); archiveSelection.clear(); refreshArchives().catch(() => undefined); }
+        onApply(selected) {
+          const next = new Set(selected);
+          if (sameSelection(next, archivePlatforms)) return;
+          archivePlatforms = next; archiveSelection.clear(); refreshArchives().catch(options.onError ?? (() => undefined));
+        }
+      });
+      return;
+    }
+    const inboxFilter = event.target.closest("[data-source-directory]");
+    if (inboxFilter) {
+      if (inboxFilter.getAttribute("aria-expanded")==="true") { closeFilterPopover(); return; }
+      openFilterPopover(inboxFilter, {
+        title: root.lang === "en" ? "Inbox folders" : "解析目录",
+        folders: sourceModel.folders ?? [],
+        onApply(scope) {
+          if (JSON.stringify(scope)===JSON.stringify(inboxScope)) return;
+          // Drop the old snapshot before a slow refresh can be selected or used.
+          inboxScope=scope;
+          ++selectionEdits.source;
+          sourceSelection.clear();
+          knownRows.source.clear();
+          sourceModel={folders:sourceModel.folders,items:[],statuses:{},total:0,stats:{files:0,bytes:0,bookmark_html:0,claude_json:0}};
+          inspectedSource=null;
+          root.querySelector("[data-source-list]").scrollTop=0;
+          render();
+          refreshSources().catch(options.onError ?? (()=>undefined));
+        }
       });
       return;
     }
@@ -1201,6 +1559,7 @@ export function mountArchiver(options) {
           { value: "archived", label: root.lang === "en" ? "Archived conversations" : "归档区" }
         ],
         onApply(value) {
+          if (sameSelection(value, archiveScope)) return;
           archiveScope = value;
           archiveSelection.clear();
           refreshArchives().catch(() => undefined);
@@ -1228,8 +1587,10 @@ export function mountArchiver(options) {
       saveParseSettings().catch(() => undefined);
       return;
     }
+    const statusMenu = event.target.closest("[data-status-menu]");
+    if (statusMenu) { openStatusMenu(statusMenu); return; }
     const status = event.target.closest("[data-source-status]");
-    if (status) { sourceStatus = status.dataset.sourceStatus; sourceSelection.clear(); refreshSources().catch(() => undefined); return; }
+    if (status) { chooseStatus(status.dataset.sourceStatus); return; }
     if (event.target.closest("[data-source-select-all]")) {
       selectAll("source").catch(options.onError ?? (() => undefined));
       return;
@@ -1238,14 +1599,36 @@ export function mountArchiver(options) {
       selectAll("archive").catch(options.onError ?? (() => undefined));
       return;
     }
-    if (event.target.closest("[data-source-sort]")) {
-      sourceSort = sourceSort === "captured_desc" ? "captured_asc" : sourceSort === "captured_asc" ? "title" : "captured_desc";
-      Promise.resolve(options.onParserWorkflow?.({ sort: sourceSort === "title" ? "title" : sourceSort === "captured_asc" ? "time_asc" : "time_desc" })).catch(options.onError ?? (() => undefined));
-      sourceSelection.clear();
-      refreshSources().catch(() => undefined);
+    if (event.target.closest("button[data-source-name-sort]")) {
+      const current = pendingSourceWorkflow ?? sourceWorkflow;
+      applySourceWorkflow({ ...current, sort: current.sort === "title" ? "time_desc" : "title" });
       return;
     }
-    if (event.target.closest("[data-source-refresh]")) { Promise.all([refreshSources(), refreshArchives()]).catch(options.onError ?? (() => undefined)); return; }
+    const sourceTime = event.target.closest("button[data-source-time-field]");
+    if (sourceTime) {
+      const en = root.lang === "en";
+      const current = pendingSourceWorkflow ?? sourceWorkflow;
+      openFilterPopover(sourceTime, {
+        title: en ? "Time field" : "时间类型", multiple: false, selected: current.time_field,
+        items: [
+          { value: "imported_at", label: en ? "Added to library" : "入库时间" },
+          { value: "source_captured_at", label: en ? "Source captured" : "采集时间" }
+        ],
+        onApply(value) {
+          if (value !== current.time_field || current.sort === "title") applySourceWorkflow({
+            time_field: value, sort: current.sort === "title" ? "time_desc" : current.sort
+          });
+        }
+      });
+      sourceTime.setAttribute("aria-expanded", "true");
+      return;
+    }
+    if (event.target.closest("[data-source-sort]")) {
+      const current = pendingSourceWorkflow ?? sourceWorkflow, sort = current.sort;
+      applySourceWorkflow({ ...current, sort: sort === "time_desc" ? "time_asc" : sort === "time_asc" ? "title" : "time_desc" });
+      return;
+    }
+    if (event.target.closest("[data-source-refresh]")) { refreshFromDisk(); return; }
     if (event.target.closest("[data-source-delete]")) {
       const rows = [...sourceSelection].map(cap => knownRows.source.get(cap)).filter(row => row && row.status !== "missing");
       if (rows.length && !recyclingSources) {
@@ -1258,10 +1641,10 @@ export function mountArchiver(options) {
     if (event.target.closest("[data-archiver-parse-all]")) {
       setWorkflowOpen(false);
       const selected = [...sourceSelection].map(cap => knownRows.source.get(cap)).filter(Boolean);
-      options.onParse?.(selected.filter(ordinarySource), { one_click: true, directory: parseTargetDirectory, directoryLabel: archiveModel.directories?.find(entry => entry.capability === parseTargetDirectory)?.name, preserve_previous: parseSettings.preserve_previous });
+      options.onParse?.(selected.filter(ordinarySource), { one_click: true, ...(inboxScope ? {inbox_scope:inboxScope} : {}), directory: parseTargetDirectory, directoryLabel: archiveModel.directories?.find(entry => entry.capability === parseTargetDirectory)?.name, preserve_previous: parseSettings.preserve_previous });
       return;
     }
-    if (event.target.closest("[data-archive-refresh]")) { Promise.all([refreshSources(), refreshArchives()]).catch(options.onError ?? (() => undefined)); return; }
+    if (event.target.closest("[data-archive-refresh]")) { refreshFromDisk(); return; }
     if (event.target.closest("[data-archive-filter]")) {
       archiveScope = archiveScope.size === 1 && archiveScope.has("archived") ? new Set(["all"]) : new Set(["archived"]);
       archiveSelection.clear();
@@ -1288,7 +1671,7 @@ export function mountArchiver(options) {
       setTimeout(() => setWorkflowHighlight(key, false), 1500);
       return;
     }
-    if (event.target.closest("[data-archive-directory-new]")) { options.onDirectoryNew?.(); return; }
+    if (event.target.closest("[data-source-directory-manage]")) { options.onInboxManage?.(); return; }
     if (event.target.closest("[data-archive-directory-manage]")) { options.onDirectoryManage?.(archiveModel.directories ?? []); return; }
     const action = event.target.closest("[data-archive-action]");
     if (action) {
@@ -1309,7 +1692,7 @@ export function mountArchiver(options) {
     }
   }, { signal: controller.signal });
   root.addEventListener("pointerdown", (event) => {
-    if (activeFilterPopover && !event.target.closest(".archiver-filter-popover") && !event.target.closest("button[data-archive-platform], button[data-archive-directory], button[data-archive-time-field]")) closeFilterPopover();
+    if (activeFilterPopover && !event.target.closest(".archiver-filter-popover") && !event.target.closest("button[data-archive-platform], button[data-status-menu], button[data-source-directory], button[data-source-time-field], button[data-archive-directory], button[data-archive-time-field]")) closeFilterPopover();
     if (!parseSettingsPanel.hidden && !event.target.closest("[data-archiver-parse-settings-popover]") && !event.target.closest("[data-archiver-parse-settings]")) setParseSettingsOpen(false);
     if (!bookmarkExpanded || event.target.closest(".archiver-bookmark-rail")) return;
     bookmarkExpanded = false;
@@ -1366,21 +1749,29 @@ export function mountArchiver(options) {
   if (!empty) {
     const sourceInspection = sourceModel.items?.find((row) => row.status === "complete") ?? sourceModel.items?.[0];
     const archiveInspection = archiveModel.items?.at(-1) ?? archiveModel.items?.[0];
-    if (sourceInspection) sourceCallbacks.onInspect(sourceInspection);
+    if (sourceInspection) sourceCallbacks.onInspect(sourceInspection, false);
     if (archiveInspection) archiveCallbacks.onInspect(archiveInspection);
   }
   return {
     element: root,
     refreshSources,
+    showImported,
     setProgress(event, filenames = []) {
       const region = root.querySelector("[data-archiver-progress]");
       updateOperationProgress(region, event, filenames);
     },
     clearProgress() { root.querySelector("[data-archiver-progress]").hidden = true; },
+    openVersionSettings() {
+      if (claudeView) return claudeView.openVersionSettings();
+      syncParseSettings();setWorkflowOpen(false);emptyParseNotice.hidden=true;setParseSettingsOpen(true);
+      parseSettingsPanel.querySelector('[data-parse-setting="incremental_update"]')?.focus();
+    },
     showEmptyParseScope() {
       syncParseSettings();
       setWorkflowOpen(false);
-      emptyParseNotice.textContent = root.lang === "en" ? "No files can be parsed within the current one-click settings." : "当前一键解析范围内，没有可解析的文件。";
+      emptyParseNotice.textContent = inboxScope
+        ? (root.lang === "en" ? "No files in the selected folders match the current one-click settings." : "所选目录内，没有符合当前一键解析设置的文件。")
+        : (root.lang === "en" ? "No files can be parsed within the current one-click settings." : "当前一键解析范围内，没有可解析的文件。");
       emptyParseNotice.hidden = false;
       setParseSettingsOpen(true);
       parseSettingsPanel.querySelector("[data-parse-target-directory]")?.focus();
@@ -1390,7 +1781,11 @@ export function mountArchiver(options) {
       root.querySelector('[data-archiver-claude-view]').hidden = true;
       setWorkflowOpen(false);
       jsonImportView = mountPlatformJsonIndex({ root, state: options.state,
-        onImport: platform => options.onJsonImport?.(platform),
+        onImport: (platform,inbox) => options.onJsonImport?.(platform,inbox),
+        getFolders:()=>sourceModel.folders,manageFolders:options.onInboxManage,
+        revealInbox:options.onRevealInbox,
+        showImported:(paths,titles)=>showImported(paths,false,titles).catch(options.onError),
+        sessions: options.localAgentSessions, importSession: options.localAgentImport, pickAgentDirectory: options.agentDirectory, refreshAgents: () => refreshSources(),
         onClose: () => { jsonImportView?.cleanup(); jsonImportView = null; } });
       if (previewPlatform) jsonImportView.preview(previewPlatform);
     },
@@ -1430,15 +1825,31 @@ export function mountArchiver(options) {
     setClaudeProgress(event, rows) { claudeView?.setProgress(event, rows); },
     clearClaudeProgress() { claudeView?.clearProgress(); },
     refreshClaude() { return claudeView?.refresh(); },
-    replaceBookmarks(bookmarks) { bookmarkModel = bookmarks; render(); },
+    replaceBookmarks(bookmarks) {
+      if (profile !== "light" || bookmarkModel !== (options.model.bookmarks ?? null) || bookmarkStorePreviewed || root.dataset.bookmarkBusy === "true") return;
+      bookmarkModel = bookmarks; render();
+    },
+    async refreshInstalledBookmarks() {
+      if (bookmarkStorePreviewed || root.dataset.bookmarkBusy === "true") return;
+      const active=profile, before=bookmarkModel;
+      const latest=await options.queryBookmarks?.(active);
+      if (latest && root.isConnected && profile===active && before===bookmarkModel &&
+          !bookmarkStorePreviewed && root.dataset.bookmarkBusy!=="true") {
+        bookmarkModel=latest;
+        render();
+      }
+    },
     setLibraryLabel(value) { root.querySelector("[data-archiver-library-label]").textContent = value || "Cloudig"; },
+    directories: () => archiveModel.directories ?? [],
     refreshDirectories: refreshArchives,
-    async refreshAll() { await Promise.all([refreshSources(), refreshArchives(), options.queryBookmarks?.(profile).then((value) => { bookmarkModel = value; render(); })]); },
+    refreshArchives,
+    // A Library refresh has no dependency on a browser profile.
+    refreshAll() { return Promise.all([refreshSources(), refreshArchives()]); },
     updateState(nextState) {
       options.state = nextState;
       root.lang = nextState.language;
       parseSettings = { ...(nextState.parseOrdinary ?? parseSettings) };
-      sourceSort = nextState.workflowParser?.sort === "title" ? "title" : nextState.workflowParser?.sort === "time_asc" ? "captured_asc" : "captured_desc";
+      sourceWorkflow = { ...sourceWorkflow, ...nextState.workflowParser };
       parseTargetDirectory = (archiveModel.directories ?? []).find(d => `Conversations/${d.name}` === nextState.defaultOutputDirectory)?.capability ?? null;
       archiveWorkflow = normalizeArchiveWorkflow(nextState.workflowArchiver ?? archiveWorkflow);
       archiveSort = archiveQuerySort(archiveWorkflow.sort);

@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp, unlink, rmdir } from 'node:fs/promises';
+import { brotliDecompressSync } from 'node:zlib';
+import { unpackExample } from '../../../scripts/unpack-platform-examples.mjs';
+import { restoreArchiveRefs } from '../../../scripts/restore-archive-refs.mjs';
+let table;
+async function original(file){
+    table??=await readJson(siteRoot+'/example-data/index.json');
+    const source=table.files.find(x=>x.path===file.path);
+    const bytes=await unpackExample(table,source,key=>readFile(siteRoot+'/example-data/'+key+'.bin'),(b,n)=>brotliDecompressSync(b,{maxOutputLength:n}));
+    assert.equal(hash(bytes),file.sha256);return Buffer.from(bytes);
+}
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { preparePublicReading } from '../../../src/ui/document-site/public-reading.mts';
 import { prepareRecordConversationView } from '../../../src/app/reader/view-model.mts';
@@ -11,6 +22,107 @@ import { mountBookmarkDocument } from '../../../src/ui/shell/pages/document/book
 import { siteBase, rebaseApplicationText, siteRoot } from '../../../scripts/build-document-site.mjs';
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'));
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+test('website history links reopen the exact occurrence, follow browser history and keep language state', async () => {
+    const home = '#roadmap', section = 'history-chronicle-66', ref = 'history-ref-chronicle-81-1';
+    const chapter = home + '/' + section, citation = home + '/' + ref;
+    const base = 'https://example.test/Cloudig/';
+    const saved = new Map(['window', 'document', 'history', 'location', 'localStorage', 'fetch'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+    let dom;
+    const query = s => document.querySelector(s);
+    const click = s => { assert(query(s), s); query(s).click(); };
+    async function start(hash, lang) {
+        dom?.window.close();
+        dom = new JSDOM(await readFile(siteRoot + '/index.html', 'utf8'), { url: base + hash });
+        for (const key of saved.keys()) if (key !== 'fetch') globalThis[key] = dom.window[key];
+        document.documentElement.lang = lang;
+        globalThis.fetch = async url => {
+            const u = new URL(url, base);
+            const file = u.protocol === 'file:' ? u : siteRoot + u.pathname.slice('/Cloudig'.length);
+            return { ok: true, json: () => readJson(file) };
+        };
+        const entry = pathToFileURL(siteRoot + '/site.js');
+        entry.searchParams.set('test', lang + hash);
+        await import(entry.href);
+        assert(query('.history-document'), hash);
+    }
+    async function travel(step) {
+        const changed = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+        step();
+        await changed;
+    }
+    async function translate(lang) {
+        const changed = new Promise(resolve => {
+            const observer = new window.MutationObserver(() => {
+                if (query('.history-prose')?.lang === lang) { observer.disconnect(); resolve(); }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+        });
+        click('[data-site-language]');
+        await changed;
+        await Promise.resolve();
+    }
+    function checkNote() {
+        assert.equal(location.hash, citation);
+        assert.equal(query('#' + ref).getAttribute('aria-expanded'), 'true');
+        assert.match(query('.history-note-preview').textContent, /FuckTheDark/u);
+        assert.equal(query('#' + ref).closest('.history-section').id, section);
+        assert(!query('#' + ref).closest('[hidden]'));
+    }
+    try {
+        await start(home, 'zh-CN');
+        assert(query('.history-home'));
+        click('button[data-history-volume=chronicle]');
+        assert.equal(location.hash, home + '/chronicle');
+        click('[data-standard-menu=core]');
+        click('[data-standard-menu=all]');
+        const jog = '[data-standard-destination="' + section + '"]';
+        assert.equal(query(jog).hash, chapter);
+        click(jog);
+        assert.equal(location.hash, chapter);
+        assert.equal(query('#' + ref).hash, citation);
+        assert.match(query('#' + ref).textContent, /74/);
+        assert(!query('#' + ref).closest('[hidden]'));
+        click('#' + ref);
+        checkNote();
+        await travel(() => history.back());
+        assert.equal(location.hash, chapter);
+        assert(!query('.history-note-preview'));
+        await travel(() => history.forward());
+        checkNote();
+        await translate('en');
+        checkNote();
+        assert.match(query('.standard-return').textContent, /Documents/u);
+        assert.equal(query('[data-history-toggle="history-chronicle-64"]').getAttribute('aria-expanded'), 'false');
+        click('[data-close-history-note]');
+        assert.equal(location.hash, chapter);
+        assert(!query('.history-note-preview'));
+        await travel(() => history.back());
+        checkNote();
+        await travel(() => history.forward());
+        assert.equal(location.hash, chapter);
+        assert(!query('.history-note-preview'));
+        await translate('zh-CN');
+        assert.equal(query('.history-document').dataset.historyVolume, 'chronicle');
+        assert.equal(query('[data-history-toggle="history-chronicle-64"]').getAttribute('aria-expanded'), 'false');
+        for (const lang of ['zh-CN','en']) {
+            await start(citation, lang);
+            checkNote();
+        }
+        await travel(() => { location.hash = home + '/history-ref-chronicle-1-1'; });
+        assert(query('.history-home-preface .history-note-preview'));
+        await travel(() => { location.hash = home + '/history-chronicle-999999'; });
+        assert.equal(location.hash, home + '/chronicle');
+        await travel(() => { location.hash = home + '/%not-valid'; });
+        assert(query('.history-home'));
+        assert.equal(location.hash, home);
+    } finally {
+        dom?.window.close();
+        for (const [key, descriptor] of saved) {
+            if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+            else delete globalThis[key];
+        }
+    }
+});
 test('website Reader constrains its inner grid and wraps the toolbar within the reading column', async () => {
     const css = await readFile('src/ui/document-site/site.css', 'utf8');
     const rule = selector => css.match(new RegExp(`\\.site-demo \\.${selector} \\{([^}]+)\\}`))[1];
@@ -28,10 +140,10 @@ test('public website accepts explicit deployment roots and rewrites only applica
         assert.throws(() => siteBase(bad));
     assert.equal(rebaseApplicationText(`const a='/pages/document';const b="/assets/x.svg";const c='https://x/pages/y';`, '/Cloudig/'), `const a='/Cloudig/pages/document';const b="/Cloudig/assets/x.svg";const c='https://x/pages/y';`);
 });
-test('built site contains only registered public files; 39 curated pairs keep their bytes', async () => {
+test('built site contains only registered public files; all curated pairs keep their bytes', async () => {
     const manifest = await readJson(`${siteRoot}/site-manifest.json`), catalog = await readJson(`${siteRoot}/pages/document/content/examples.json`);
-    assert.equal(manifest.examples, 39);
-    assert.equal(manifest.platforms, 12);
+    assert.equal(manifest.examples,JSON.parse(await readFile('src/ui/shell/pages/document/content/examples.json','utf8')).examples.length);
+    assert.equal(manifest.platforms, 13);
     assert(manifest.files.some(f=>f.path==='runtime/interactive-frame.js'));
     assert(manifest.files.some(f=>f.path==='runtime/map-worker.js'));
     assert(manifest.files.some(f=>f.path==='runtime/dependencies/react-work.js'));
@@ -46,12 +158,64 @@ test('built site contains only registered public files; 39 curated pairs keep th
     }
     for (const e of catalog.examples)
         for (const k of ['html', 'record'])
-            assert.equal(hash(await readFile(`${siteRoot}/examples/${e[k].path}`)), e[k].sha256);
+            assert.equal((await original(e[k])).length,e[k].bytes);
+    assert.equal(hash(await readFile(siteRoot+'/example-data/index.json')),catalog.transport.sha256);
+    assert(![...paths].some(p=>p.startsWith('examples/html/')||p.startsWith('examples/records/')));
     const dom = new JSDOM(await readFile(`${siteRoot}/index.html`, 'utf8'));
     assert.equal(dom.window.document.documentElement.dataset.theme, 'dawn');
     assert(dom.window.document.querySelector('#reader-conversation-template'));
     assert.equal(dom.window.document.querySelectorAll('link[href^="/"]').length, 0);
     dom.window.close();
+});
+// Scope these checks to public exhibits. A personal archive must retain its sources.
+const withdrawnFiles = new Set([
+    '28835c2d5310d9405e8cef4fdce3b74c1a26a278d567d8ac67d6a0e267d79c55',
+    '3bcb055b111df2b1521caa27e83101653642c34dd301c4e0e51d43436df2987a',
+    '4ef310cd28a52fa117a9012631e0832bd1994df092756aab66a9a6638823369c',
+    '6fe627666ce281a55b60816148372fe78c82be0ab0eb5eb18f8fe00610feb439'
+]);
+function checkExhibitData(value, platform, id) {
+    if (!value || typeof value !== 'object') return;
+    if (platform === 'chatgpt' && ['saved_memory', 'past_chat'].includes(value.kind)) {
+        assert(!value.snippet && !value.url && /^(?:记忆来源|历史会话) \d+（已隐去）$/u.test(value.title), id + ' contains private memory');
+    }
+    if (Array.isArray(value.data_base64)) {
+        const bytes = Buffer.from(value.data_base64.join(''), 'base64');
+        assert(!withdrawnFiles.has(hash(bytes)), id + ' contains a withdrawn attachment');
+    }
+    for (const child of Object.values(value)) if (child && typeof child === 'object') checkExhibitData(child, platform, id);
+}
+test('public examples keep private links, memory and withdrawn file copies out of both download formats', async () => {
+    const { examples } = await readJson(`${siteRoot}/pages/document/content/examples.json`);
+    for (const example of examples) {
+        const { id, platform } = example;
+        for (const file of [example.html, example.record]) {
+            const data=(await original(file)).toString('utf8');
+            const raw=file===example.html?restoreArchiveRefs(data):data;
+            // Do not include file contents or matched personal data in test failures.
+            assert(!/(?:chatgpt\.com\/c\/|claude\.ai\/(?:chat|cowork)\/|assets\.grok\.com\/users\/|files\.deepseeksvc\.com\/api\/file\?|\b[A-Z]:[\\/]+Users[\\/]+[^\s"\\]+)/iu.test(raw.replace(/C:[\\]+Users[\\]+(?:&lt;你&gt;|\\u003c你\\u003e)[\\]+AppData/gu,'[documented AppData placeholder]')), id + ' contains a private locator');
+            // Copies inside tool output and HTML may not be declared in resources[].
+            for (const [encoded] of raw.matchAll(/(?:JVBERi0|UEsDB)[A-Za-z0-9+/]+={0,2}/g)) {
+                if (encoded.length > 4096) {
+                    assert(!withdrawnFiles.has(hash(Buffer.from(encoded, 'base64'))), id + ' contains a withdrawn inline file');
+                }
+            }
+            if (file === example.record) {
+                const record = JSON.parse(raw);
+                if (record.source.url) assert(new URL(record.source.url).href === new URL(record.source.url).origin + '/', id + ' has a private source path');
+                checkExhibitData(record, platform, id);
+            } else if (platform === 'chatgpt') {
+                for (const start of raw.matchAll(/<script\b[^>]*>/gi)) {
+                    const from = start.index + start[0].length, to = raw.indexOf('</script>', from);
+                    assert(to >= 0, id + ' has an incomplete script');
+                    const body = raw.slice(from, to).trimStart();
+                    if ((body.startsWith('{') || body.startsWith('[')) && body.includes('"memory_sources"')) {
+                        checkExhibitData(JSON.parse(body), platform, id);
+                    }
+                }
+            }
+        }
+    }
 });
 test('browser platform catalogue labels its real actions without changing desktop defaults', async () => {
     const dom = new JSDOM('<section><main class="archiver-center"></main></section>');
@@ -96,7 +260,11 @@ test('all public examples use exactly the desktop projection in both languages, 
     const catalog = await readJson(`${siteRoot}/pages/document/content/examples.json`);
     const builtins = { user: { name: '采云用户', avatar: 'Assets/Defaults/user.svg', localizedNames: { 'zh-CN': '采云用户', en: 'User' } }, assistant: { name: '智能伙伴', avatar: 'Assets/Defaults/assistant.svg', localizedNames: { 'zh-CN': '智能伙伴', en: 'AI' } }, platforms: Object.fromEntries(catalog.examples.map(e => [e.platform, { name: e.platform_name, avatar: `Assets/Platforms/${e.platform}.svg` }])) };
     for (const example of catalog.examples) {
-        const path = `${siteRoot}/examples/${example.record.path}`, record = await readJson(path), metadata = await inspectRecordConversation(path);
+        const folder=await mkdtemp('tests/private/site-example-'),path=folder+'/conversation.json';
+        const bytes=await original(example.record),record=JSON.parse(bytes);
+        await writeFile(path,bytes);
+        const metadata=await inspectRecordConversation(path);
+        await unlink(path);await rmdir(folder);
         for (const language of ['zh-CN', 'en']) {
             const source = { conversation: metadata.conversation, resourceBodies: metadata.resourceBodies, resolved: resolveRecordPresentation({ conversation: record, language, bindings: {}, identities: new Map(), availableAssets: new Set(), builtins }) };
             const desktop = prepareRecordConversationView(source), web = preparePublicReading(record, language, builtins);

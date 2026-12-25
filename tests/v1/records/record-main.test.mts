@@ -76,7 +76,7 @@ test("the bundled production entry creates flat records, parses with its package
     await engine.close(); engine = await start(root, script);
     assert.equal((await engine.request("library.startup.recover"))["status"], "valid"); const reopened = await engine.request("library.preferences.query"); assert.equal(reopened["theme"], "star-night"); assert.equal(reopened["theme_switched"], true); assert.equal(reopened["user_name"], "User");
     assert.equal(items(await engine.request("reader.archives.query", { offset: 0, limit: 200 }))[0]!["title"], "User Mark title"); assert.deepEqual(await readFile(path.join(root, "Identities/identity-settings.json")), subjectBefore);
-    const conversation = JSON.parse(await readFile(path.join(root, "Conversations", (await readdir(path.join(root, "Conversations")))[0]!), "utf8")); assert.equal(conversation.schema, "cloudig/conversation/1.0.0"); assert(conversation.conversation_id); assert(!Object.hasOwn(conversation, "user")); assert(!Object.hasOwn(conversation, "content_time"));
+    const conversation = JSON.parse(await readFile(path.join(root, "Conversations", (await readdir(path.join(root, "Conversations")))[0]!), "utf8")); assert.equal(conversation.schema, "cloudig/conversation/1.0.5"); assert(conversation.conversation_id); assert(!Object.hasOwn(conversation, "user")); assert(!Object.hasOwn(conversation, "content_time"));
     for (const old of ["cloudig-library.json", "Data", "Library", "Device", "Cloudig"]) assert(!await lstat(path.join(root, old)).catch(() => undefined));
   } finally { await engine.close(); }
 }));

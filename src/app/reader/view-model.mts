@@ -46,5 +46,6 @@ export function prepareRecordConversationView(input: Readonly<{ conversation: Js
     if (!mark.ok || input.mark["target"] !== input.conversation["conversation_id"]) throw new TypeError("Invalid or unrelated Mark");
   }
   const conversation = projectRecordForReading(input.conversation, input.resolved, input.mark, input.resolveAgentAvatar ? { resolveAgentAvatar: input.resolveAgentAvatar } : undefined);
-  return { page: request => buildConversationPageCore({ conversation, resolved: input.resolved, ...request }, conversation) };
+  const cache = {};
+  return { page: request => buildConversationPageCore({ conversation, resolved: input.resolved, ...request }, conversation, cache) };
 }

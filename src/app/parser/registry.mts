@@ -1,3 +1,4 @@
+import { CLAUDE_ZIP, GEMINI_ZIP } from "../../adapters/parser/grouped-official.mts";
 import { createHash } from "node:crypto";
 
 import { canonicalizeJcs } from "../../core/contracts/deterministic-json.mts";
@@ -21,8 +22,11 @@ import { DEEPSEEK_OFFICIAL_MANIFEST, DEEPSEEK_ZIP_MANIFEST } from "../../adapter
 import { QWEN_OFFICIAL_MANIFEST } from "../../adapters/parser/qwen-official.mts";
 import { GROK_OFFICIAL_MANIFEST } from "../../adapters/parser/grok-official.mts";
 import { MISTRAL_OFFICIAL_MANIFEST } from "../../adapters/parser/mistral-official.mts";
+import { MUSE_ZIP_MANIFEST } from "../../adapters/parser/muse-official.mts";
 import { CHATGPT_OFFICIAL_MANIFEST } from "../../adapters/parser/chatgpt-official.mts";
 import type { AdapterManifest, SourceAdapter } from "./adapter.mts";
+import { museAdapter } from "../../adapters/parser/muse.mts";
+import { claudeWorkAdapter } from "../../adapters/parser/claude-surfaces.mts";
 
 const STRICT_SEMVER = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 const SLUG = /^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$/u;
@@ -60,9 +64,11 @@ const ADAPTERS = [
   claudeLightAdapter,
   claudeFullAdapter,
   claudeTreeAdapter,
+  claudeWorkAdapter,
+  museAdapter("light"), museAdapter("full"),
   claudeContainerAdapter,
-  ...[DEEPSEEK_OFFICIAL_MANIFEST, DEEPSEEK_ZIP_MANIFEST, QWEN_OFFICIAL_MANIFEST, GROK_OFFICIAL_MANIFEST, MISTRAL_OFFICIAL_MANIFEST, CHATGPT_OFFICIAL_MANIFEST].map(manifest => ({ manifest, parse(): never { throw new TypeError("Official exports require a byte-range index and record selection"); } })),
-  ...(["cline-api", "cline-ui", "sillytavern", "kimi-code", "claude-code", "codex"] as const).map(agentManifest).map(manifest => ({ manifest, parse(): never { throw new TypeError("Agent JSON sources are parsed through the streaming record worker"); } }))
+  ...[CLAUDE_ZIP,GEMINI_ZIP,DEEPSEEK_OFFICIAL_MANIFEST, DEEPSEEK_ZIP_MANIFEST, QWEN_OFFICIAL_MANIFEST, GROK_OFFICIAL_MANIFEST, MISTRAL_OFFICIAL_MANIFEST, CHATGPT_OFFICIAL_MANIFEST, MUSE_ZIP_MANIFEST].map(manifest => ({ manifest, parse(): never { throw new TypeError("Official exports require a byte-range index and record selection"); } })),
+  ...(["cline-api", "cline-ui", "sillytavern", "kimi-code", "claude-code", "codex", "dsh", "antigravity"] as const).map(agentManifest).map(manifest => ({ manifest, parse(): never { throw new TypeError("Agent JSON sources are parsed through the streaming record worker"); } }))
 ] as const satisfies readonly SourceAdapter[];
 
 function routeKey(route: AdapterManifest["routes"][number]): string {
@@ -113,10 +119,11 @@ export function fallbackPayloadId(platform: string): string | undefined {
   if (platform === "yuanbao") return "yuanbao-export-data";
   if (platform === "mistral") return "mistral-export-data";
   if (platform === "claude") return "claude-export-data";
+  if (platform === "muse") return "muse-export-data";
   return undefined;
 }
 
-export const PARSER_VERSION = "1.1.65";
+export const PARSER_VERSION = "1.1.91";
 
 export function adapterBundleSnapshot(): Readonly<{
   schema: "cloudig/adapter-bundle/1.0.0";

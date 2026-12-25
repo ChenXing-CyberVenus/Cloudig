@@ -80,7 +80,8 @@ type RuntimeManifest = Readonly<{
   files: readonly RuntimeOwnedFile[];
 }> & (Readonly<{ schema: "cloudig/runtime-view/1.0.0"; archive: string; generation: number }> | Readonly<{ schema: "cloudig/runtime-view/2.0.0"; conversation_id: string }>);
 
-type RuntimeFile = Pick<CanonicalConversationFile, "assertStable" | "materializeResource" | "close"> & { index: Pick<CanonicalConversationFile["index"], "conversation" | "fingerprint"> };
+type ExternalOrigin = 'example' | Readonly<{ path: string; sha256: string }>;
+type RuntimeFile = { origin?: ExternalOrigin } & Pick<CanonicalConversationFile, "assertStable" | "materializeResource" | "close"> & { index: Pick<CanonicalConversationFile["index"], "conversation" | "fingerprint"> };
 
 type RuntimeSession = {
   token: string;
@@ -121,6 +122,8 @@ function extensionForMime(value: string): string {
     case "image/jpeg": return ".jpg";
     case "image/gif": return ".gif";
     case "image/webp": return ".webp";
+    case "image/avif": return ".avif";
+    case "image/bmp": return ".bmp";
     case "image/svg+xml": return ".svg";
     case "application/pdf": return ".pdf";
     case "text/plain": return ".txt";
@@ -134,6 +137,8 @@ function mimeForIdentity(reference: string): string {
   if (extension === ".jpg" || extension === ".jpeg") return "image/jpeg";
   if (extension === ".gif") return "image/gif";
   if (extension === ".webp") return "image/webp";
+  if (extension === ".avif") return "image/avif";
+  if (extension === ".bmp") return "image/bmp";
   if (extension === ".svg") return "image/svg+xml";
   throw new TypeError("Identity asset type is not supported");
 }
@@ -238,6 +243,7 @@ export class RuntimeConversationViews {
     let closed = false;
     const stable = async () => { if (closed || stamp(await lstat(absolute, { bigint: true })) !== stamp(before)) throw new TypeError("Conversation changed or view closed"); };
     const file: RuntimeFile = {
+      origin: input.sourceRoot ? 'example' : { path: reading.evidence.conversation.path, sha256: reading.evidence.conversation.sha256 },
       index: { conversation: reading.conversation, fingerprint }, assertStable: stable,
       async materializeResource({ resource, stagingPath, signal }) {
         await stable(); const body = reading.resourceBodies.get(resource); if (!body) throw new TypeError("Resource has no embedded body");
@@ -311,6 +317,16 @@ export class RuntimeConversationViews {
     const session = this.#views.get(token);
     if (!session || token !== this.#current) throw new TypeError("Runtime view capability is stale or revoked");
     return session;
+  }
+
+  // Native window events carry no view token. Bind them to the live Reader as well.
+  async externalOrigin(view?: string) {
+    const token = view ?? this.#current;
+    if (token === undefined) return { origin: 'application' as const };
+    const { file } = this.#session(token);
+    await file.assertStable();
+    if (!file.origin || this.#current !== token) throw new TypeError("External link source is unavailable");
+    return { origin: file.origin, token };
   }
 
   #appendManifestFile(session: RuntimeSession, owned: RuntimeManifest["files"][number]): Promise<void> {

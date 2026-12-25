@@ -3,7 +3,7 @@ import type { InteractiveState, InteractiveBindings } from "./interactive-protoc
 /** This self-contained function is serialized into the sandboxed work document.
  * Its only outward capability is reporting this one work's in-memory progress.
  * No bridge commands, resource reads, network proxies or filesystem paths. */
-export function interactiveClient(config: { token: string; state: InteractiveState; stateLimit: number; errorLimit: number; theme: string; scrollRegions?: boolean; bindings?: InteractiveBindings; documents?:readonly string[] }): void {
+export function interactiveClient(config: { token: string; state: InteractiveState; stateLimit: number; errorLimit: number; theme: string; widgetState?: unknown; scrollRegions?: boolean; bindings?: InteractiveBindings; documents?:readonly string[] }): void {
   const protocol = "cloudig/interactive-runtime/1";
   const send = (kind: string, detail: unknown) => window.parent.postMessage({ protocol, token: config.token, kind, detail }, "*");
   let bindings = config.bindings;
@@ -45,10 +45,32 @@ export function interactiveClient(config: { token: string; state: InteractiveSta
   };
   Object.defineProperty(window, "localStorage", { value: storage(config.state, true), configurable: false });
   Object.defineProperty(window, "sessionStorage", { value: storage({}, false), configurable: false });
+  if ("widgetState" in config) {
+    // One work, one in-memory session. Never forward edits to Muse or to the archive.
+    const key = "cloudig.muse.widget-state";
+    let state: unknown = config.widgetState;
+    try { if (config.state[key]) state = JSON.parse(config.state[key]); } catch { /* retain the captured state */ }
+    Object.defineProperty(window, "hatchWidget", { value: {
+      getState(fallback?: unknown) { return structuredClone(state ?? fallback ?? {}); },
+      setState(value: unknown) {
+        const saved = JSON.stringify(value);
+        if (saved === undefined) return;
+        window.localStorage.setItem(key, saved);
+        state = JSON.parse(saved);
+        window.dispatchEvent(new CustomEvent("hatch-widget-state", { detail:{ state:structuredClone(state) } }));
+      }
+    }});
+  }
   // Authored themes continue to work. This hint is available to future works,
   // but no broad CSS recolouring is applied to the author's canvas or artwork.
   document.documentElement.dataset["cloudigTheme"] = config.theme;
-  window.addEventListener("error", event => send("runtime-diagnostic", String(event.message).slice(0, config.errorLimit)));
+  window.addEventListener("error", event => {
+    // An exception before the first React commit would otherwise be reported as
+    // a successful, blank frame. Keep recoverable errors in running works quiet.
+    const root = document.getElementById("cloudig-react-root");
+    const failed = root && !root.hasChildNodes() && document.getElementById("cloudig-react-input");
+    send(failed ? "error" : "runtime-diagnostic", String(event.message).slice(0, config.errorLimit));
+  });
   window.addEventListener("unhandledrejection", () => send("runtime-diagnostic", "Unhandled error in saved work"));
   window.addEventListener("load", () => send("loaded", null), { once: true });
   let heightSignature="", viewportSelectors:string[]=[], layoutReady=false;

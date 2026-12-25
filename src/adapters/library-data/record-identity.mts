@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { lstat } from "node:fs/promises";
 import { editRecordFront, identityName, parseRecordIdentityDraft } from "../../core/records/identity-edit.mts";
 import { uuidV7 } from "../../core/records/ids.mts";
+import { webPlatformPresets } from "../../core/records/front.mts";
+import { recordSchemas } from "../../core/records/schema-registry.mts";
 import type { JsonObject } from "../../core/contracts/types.mts";
 import { commitRecords, readStoredRecord, resolveRecordPath, withRecordSnapshot, type RecordChange, type RecordReadGuard } from "../storage/record-store.mts";
 import { fingerprintFile } from "../storage/stream.mts";
@@ -28,7 +30,9 @@ export async function loadRecordIdentityState(root: string) {
     }
   }
   const revision = hash(JSON.stringify([bindings.sha256, ...[...fronts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => [id, value.sha256])]));
-  return { revision, language: (library.value["settings"] as JsonObject)["language"] as "zh-CN" | "en", bindings, fronts, images };
+  // A new platform can be displayed in a legacy library without ever writing to it.
+  const registered = new Set(webPlatformPresets.keys());
+  return { revision, registered, language: (library.value["settings"] as JsonObject)["language"] as "zh-CN" | "en", bindings, fronts, images };
 }
 export async function readRecordIdentityState(root: string) { return withRecordSnapshot(root, () => loadRecordIdentityState(root)); }
 
@@ -38,12 +42,26 @@ export async function commitRecordIdentity(root: string, input: Readonly<{
 }>) {
   const prepared = await withRecordSnapshot(root, async () => {
     const current = await loadRecordIdentityState(root); if (current.revision !== input.expected) throw new TypeError("Identity records changed; reopen the editor");
-    const platformIds = current.bindings.value["platforms"] as JsonObject, draft = parseRecordIdentityDraft(input.draft, new Set(Object.keys(platformIds))), userId = String(current.bindings.value["subject"]);
+    const platformIds = { ...current.bindings.value["platforms"] as JsonObject }, draft = parseRecordIdentityDraft(input.draft, current.registered), userId = String(current.bindings.value["subject"]);
     const changes = new Map<string, RecordChange>(), reads = new Map<string, RecordReadGuard>(), nextFronts = new Map<string, JsonObject>();
     for (const record of [current.bindings, ...current.fronts.values()]) reads.set(record.path, { path: record.path, expected: record.sha256 });
-    const targets = [[userId, draft.global.user], [String(current.bindings.value["assistant"]), draft.global.assistant], ...Object.entries(draft.platforms).map(([key, value]) => [String(platformIds[key]), value])] as const;
+    const pending = new Map<string, { path: string; value: JsonObject; sha256: null }>();
+    for (const [key, edit] of Object.entries(draft.platforms)) {
+      if (Object.hasOwn(platformIds, key) || (!edit.name && edit.avatar.state !== "picker")) continue;
+      const preset = webPlatformPresets.get(key)!, id = preset.front_id;
+      if (!id) throw new TypeError("Platform preset lacks a fixed identity");
+      if (Object.values(platformIds).includes(id) || current.fronts.has(id)) throw new TypeError("Platform identity is already in use");
+      // expected:null protects an independent Front that happens to be stored at this path.
+      pending.set(id, { path: `Identities/${id}.json`, sha256: null, value: {
+        schema: recordSchemas.identity.properties.schema.const, front_id: id, names: structuredClone(preset.identity.names),
+        kind: { world: "terran", subject: "ai" }, created_at: input.timestamp, edited_at: input.timestamp
+      } });
+      platformIds[key] = id;
+    }
+    const targets = [[userId, draft.global.user], [String(current.bindings.value["assistant"]), draft.global.assistant],
+      ...Object.entries(draft.platforms).filter(([key]) => Object.hasOwn(platformIds, key)).map(([key, value]) => [String(platformIds[key]), value])] as const;
     for (const [rawId, rawValue] of targets) {
-      const id = rawId as string, value = rawValue as typeof draft.global.user, record = current.fronts.get(id)!; let image: string | undefined;
+      const id = rawId as string, value = rawValue as typeof draft.global.user, record = current.fronts.get(id) ?? pending.get(id)!; let image: string | undefined;
       if (value.avatar.state === "keep") {
         const path = record.value["image"]; if (typeof path === "string" && current.images.has(path)) { image = path; reads.set(path, { path, expected: current.images.get(path)!.sha256 }); }
       } else if (value.avatar.state === "picker") {
@@ -59,8 +77,10 @@ export async function commitRecordIdentity(root: string, input: Readonly<{
         changes.set(record.path, { action: "write", kind: "identity", path: record.path, value: next, expected: record.sha256 });
       }
     }
-    if (current.bindings.value["apply_assistant_to_all"] !== draft.global.assistant.applyToAll) {
-      const value = { ...current.bindings.value, apply_assistant_to_all: draft.global.assistant.applyToAll, edited_at: input.timestamp };
+    if (pending.size || current.bindings.value["apply_assistant_to_all"] !== draft.global.assistant.applyToAll) {
+      const value = { ...current.bindings.value, platforms: platformIds,
+        ...(pending.size ? { schema: recordSchemas.identitySettings.properties.schema.const } : {}),
+        apply_assistant_to_all: draft.global.assistant.applyToAll, edited_at: input.timestamp };
       changes.set(current.bindings.path, { action: "write", kind: "identitySettings", path: current.bindings.path, value, expected: current.bindings.sha256 });
     }
     if (input.conversation) {

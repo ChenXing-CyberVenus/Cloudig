@@ -34,6 +34,63 @@ public partial class MainWindow
         async Task Key(string key,int code){foreach(var type in new[]{"keyDown","keyUp"})await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent",JsonSerializer.Serialize(new{type,key,code=key,windowsVirtualKeyCode=code}));await Task.Delay(100);}
         const string views="[...document.querySelectorAll('.reader-conversation-scroll .cloudig-dil-view')]";
         string View(string prefix)=>$"{views}.find(n=>n.innerText.trim().startsWith({JsonSerializer.Serialize(prefix)}))";
+        if (audit.Query.Contains("saved-image-groups=1", StringComparison.Ordinal))
+        {
+            var groups = audit.Query.Contains("native-albums=1",StringComparison.Ordinal)
+                ? "[...document.querySelectorAll('.reader-conversation-scroll .cloudig-dil-gallery .cloudig-box-images:is([data-layout=bento],[data-layout=carousel])')]"
+                : "[...document.querySelectorAll('.reader-conversation-scroll .cloudig-box-images:has(.cloudig-gallery-tile)')]";
+            var covers=new List<JsonElement>();
+            const string dialog = "document.querySelector('.cloudig-gallery-browser[open]')";
+            await Wait(groups + ".length>0");
+            var sizes = JsonSerializer.Deserialize<int[]>(await Read(groups + ".map(g=>Number(g.dataset.imageCount))"))!;
+            for (var i=0; i<sizes.Length; i++) {
+                var group = $"{groups}[{i}]";
+                var first = $"{group}.querySelector('.cloudig-gallery-tile')";
+                await Read(first + ".scrollIntoView({block:'center',behavior:'instant'})");
+                await Wait(group + ".querySelectorAll('.cloudig-gallery-tile img').length>0 && [..."+group+".querySelectorAll('.cloudig-gallery-tile img')].every(n=>n.naturalWidth>0)");
+                // Lazy content above this group can resize during the image wait.
+                // Re-centre and check the painted hit target before capturing.
+                await Point(first);
+                var cover = await Read($$"""
+                    (()=>{
+                      const g={{group}}, layout=g.dataset.layout;
+                      if(!['bento','carousel'].includes(layout))return null;
+                      const stage=g.querySelector('.cloudig-gallery-stage'), bounds=stage.getBoundingClientRect();
+                      const tiles=Array.from(stage.children,t=>t.getBoundingClientRect());
+                      const [a,b,c]=tiles, count=Number(g.dataset.imageCount), near=(x,y)=>Math.abs(x-y)<2;
+                      const viewport=g.closest('.reader-conversation-scroll').getBoundingClientRect();
+                      const ok=bounds.top>=viewport.top-1 && bounds.bottom<=viewport.bottom+1 && tiles.length===Math.min(count,3) && tiles.every(t=>t.width>0&&t.height>0&&t.left>=bounds.left-1&&t.right<=bounds.right+1&&t.bottom<=bounds.bottom+1)
+                        && (count>3?Number(g.querySelector('.cloudig-gallery-total')?.textContent)===count:!g.querySelector('.cloudig-gallery-total'))
+                        && (layout==='bento'
+                          ? near(bounds.width*200/363,bounds.height)&&near(b.width,bounds.width*.4)&&near(a.height,bounds.height)&&near(a.right+2,b.left)&&(!c||near(b.left,c.left)&&near(b.bottom+2,c.top)&&near(c.height,b.height))
+                          : tiles.every(t=>near(t.width,a.width)&&near(t.top,a.top)&&near(t.height,bounds.height)));
+                      return {ok,layout,count,width:bounds.width,height:bounds.height,tiles:tiles.map(t=>[t.x,t.y,t.width,t.height]),focus:[...stage.querySelectorAll('img')].map(im=>getComputedStyle(im).objectPosition)};
+                    })()
+                    """);
+                if(cover!="null"){
+                    var shape=JsonSerializer.Deserialize<JsonElement>(cover);
+                    if(!shape.GetProperty("ok").GetBoolean())throw new InvalidDataException("Album geometry: "+cover);
+                    covers.Add(shape);
+                    await Capture($"album-{i}");
+                }
+                if (i==0) await Capture("group-inline");
+                await Pointer(first);
+                for (var j=0; j<sizes[i]; j++) {
+                    if (j>0) await Pointer(dialog + ".querySelector('.cloudig-gallery-arrow:last-child')");
+                    await Wait($"({dialog})?.querySelector('.cloudig-gallery-count').textContent==='{j+1} / {sizes[i]}' && {dialog}.querySelector('img')?.naturalWidth>0");
+                    var info = await Read($"(()=>{{const d={dialog}, im=d.querySelector('img'), link=d.querySelector('.cloudig-gallery-caption a'), r=im.getBoundingClientRect();return {{visible:r.width>0&&r.height>0&&r.y>=0&&r.bottom<=innerHeight,caption:!!link&&link.textContent===im.alt,group:{i},index:{j}}}}})()");
+                    var item = JsonSerializer.Deserialize<JsonElement>(info);
+                    if (!item.GetProperty("visible").GetBoolean()) throw new InvalidDataException("Gallery bounds: "+info);
+                    facts.Add(item);
+                    if (i==0 && j==1) await Capture("group-next");
+                }
+                await Pointer(dialog + ".querySelector('.cloudig-gallery-header button')");
+                await Wait("!"+dialog);
+            }
+            await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile,".groups.json"),JsonSerializer.Serialize(new{sizes,facts,covers}));
+            TraceVisualAudit("saved-image-groups-passed",JsonSerializer.Serialize(sizes));
+            return;
+        }
         if(audit.Query.Contains("function-graph=1",StringComparison.Ordinal))
         {
             const string graph="document.querySelector('.cloudig-function-graph:has(input[type=range])')";
@@ -296,7 +353,7 @@ public partial class MainWindow
         await Wait($"(()=>{{const b=({View("B03")}).querySelector('button[type=submit]'),i=b.querySelector('.cloudig-dil-icon');return i&&getComputedStyle(i).color===getComputedStyle(b).color}})()");
         await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile,".dil-layout.json"),"{\"range_min\":0,\"range_max\":360,\"colors\":"+colors+",\"surfaces\":"+surfaces+"}");
         await Wait("[...document.querySelectorAll('.cloudig-dil-icon>.cloudig-box-image')].every(n=>n.getBoundingClientRect().height>0&&getComputedStyle(n).maskImage!=='none')");
-        await Wait("[...document.querySelectorAll('.cloudig-dil-gallery .cloudig-gallery-stage')].every(n=>{if(getComputedStyle(n).display!=='grid')return false;const box=n.closest('.cloudig-dil-gallery');if(!box.hasAttribute('data-image-ratio'))return n.getBoundingClientRect().height<=221;const parts=getComputedStyle(box).getPropertyValue('--cloudig-image-ratio').split('/').map(Number),ratio=parts[0]/(parts[1]||1),children=[...n.children],h=n.getBoundingClientRect().height;return children.length>0&&children.every(c=>{const r=c.getBoundingClientRect();return r.width>0&&Math.abs(r.height-r.width/ratio)<2&&Math.abs(h-r.height)<2})})");
+        await Wait("[...document.querySelectorAll('.cloudig-dil-gallery .cloudig-gallery-stage')].every(n=>{if(getComputedStyle(n).display!=='grid')return false;const box=n.closest('.cloudig-dil-gallery');if(n.closest('[data-layout=bento]'))return Math.abs(n.clientWidth*200/363-n.clientHeight)<2;if(!box.hasAttribute('data-image-ratio'))return n.getBoundingClientRect().height<=221;const parts=getComputedStyle(box).getPropertyValue('--cloudig-image-ratio').split('/').map(Number),ratio=parts[0]/(parts[1]||1),children=[...n.children],h=n.getBoundingClientRect().height;return children.length>0&&children.every(c=>{const r=c.getBoundingClientRect();return r.width>0&&Math.abs(r.height-r.width/ratio)<2&&Math.abs(h-r.height)<2})})");
         var gallery=$"({View("E02")}).querySelector('.cloudig-gallery-arrow:last-child')";
         if(await Read($"Boolean({gallery})")=="true") { await Pointer(gallery); await Capture("dil-gallery-page"); }
         // Real pointer + keyboard input must update a sibling view, not a copy.

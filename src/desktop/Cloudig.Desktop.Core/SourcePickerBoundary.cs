@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -29,12 +30,30 @@ public static partial class SourcePickerBoundary
         return $"p_{value}";
     }
 
+    // Only the unique conversation member is staged. Never expand paths from
+    // an archive or bring unrelated account data into the portable Library.
+    private static ZipArchiveEntry? ConversationArchive(ZipArchive zip)
+    {
+        var candidates = zip.Entries.Where(e => e.Name.StartsWith("Conversations__", StringComparison.OrdinalIgnoreCase)
+            && e.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        if (candidates.Length == 0) return null;
+        var entry = candidates[0];
+        if (candidates.Length != 1 || zip.Entries.Any(e =>
+            e.Name.StartsWith("conversations", StringComparison.OrdinalIgnoreCase) && e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("对话包不唯一，请直接选择需要的 Conversations ZIP。 / Choose one inner Conversations ZIP.");
+        if (entry.Length <= 0 || entry.Length > 4L * 1024 * 1024 * 1024 || entry.IsEncrypted ||
+            !entry.FullName.Replace('\\','/').Split('/').All(p => p.Length > 0 && p is not "." and not ".." && !p.Contains(':')))
+            throw new InvalidDataException("请直接选择内层 Conversations ZIP。 / Select the inner Conversations ZIP.");
+        return entry;
+    }
+
     public static async Task<SourcePickerResult> StageAsync(
         string runtimeRoot,
         string selectedPath,
         string picker,
         CancellationToken cancellationToken = default,
-        Action<long, long>? onProgress = null)
+        Action<long, long>? onProgress = null,
+        bool chatGptExport = false)
     {
         if (!PickerToken().IsMatch(picker)) throw new InvalidDataException("Source picker token is invalid.");
         var sourcePath = Path.GetFullPath(selectedPath);
@@ -57,15 +76,23 @@ public static partial class SourcePickerBoundary
         try
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var original = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
             await using var output = new FileStream(payloadPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            var total = input.Length;
+            using var zip = chatGptExport && source.Extension.Equals(".zip",StringComparison.OrdinalIgnoreCase)
+                ? new ZipArchive(original, ZipArchiveMode.Read, leaveOpen: true) : null;
+            var entry = zip is null ? null : ConversationArchive(zip);
+            if (entry is not null) filename = ValidateLeaf(entry.Name);
+            await using var member = entry?.Open();
+            if (member is null) original.Position = 0;
+            var input = member ?? original;
+            var total = entry?.Length ?? original.Length;
             var completed = 0L;
             var buffer = new byte[BufferBytes];
             while (true)
             {
                 var read = await input.ReadAsync(buffer.AsMemory(), cancellationToken);
                 if (read == 0) break;
+                if (read > total - completed) throw new InvalidDataException("对话文件长度异常。 / Invalid conversation archive length.");
                 hash.AppendData(buffer, 0, read);
                 await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                 completed += read;

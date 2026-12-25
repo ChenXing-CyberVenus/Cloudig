@@ -1,3 +1,4 @@
+import { platformCount, variantCount, treeCount } from "./bookmark-package-policy.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -17,7 +18,8 @@ assert(args.length === 0 || args.length === 2 && args[0] === "--package-root", "
 const root = path.resolve(args[1] ?? "artifacts/v1-desktop/app");
 assert(root.startsWith(path.resolve(process.cwd()) + path.sep), "Package must stay in this project");
 const program = path.join(root, "app");
-const productVersion = JSON.parse(await readFile("release/v1-preflight-spec.json", "utf8")).product.version;
+const releaseSpec = JSON.parse(await readFile("release/v1-preflight-spec.json", "utf8"));
+const productVersion = releaseSpec.product.version;
 for (const stale of ["engine", "web", "runtime", "runtimes", "app/Cloudig.exe"]) {
   await readFile(path.join(root, ...stale.split("/"))).then(() => {
     throw new Error(`Stale generated program path escaped the portable app root: ${stale}`);
@@ -42,9 +44,9 @@ assert.deepEqual(lock, {
     mode: lock.bookmarks.mode,
     package: "0.2.0",
     set: lock.bookmarks.set,
-    light: 12,
-    full: 12,
-    tree: 8
+    light: platformCount,
+    full: platformCount,
+    tree: treeCount
   }
 });
 const provenance = JSON.parse(await readFile(path.join(program, "build-provenance.json"), "utf8"));
@@ -83,6 +85,8 @@ for (const name of ['yauzl', 'pend']) {
 assert.ok((await readFile(path.join(root, "docs/THIRD-PARTY-LICENSES.txt"), "utf8")).includes("Microsoft.Web.WebView2 SDK"));
 const schemaIndex = JSON.parse(await readFile(path.join(root, "docs/schemas/index.json"), "utf8"));
 assert.equal(schemaIndex.cloudig_standard, "1.0");
+const frontRegistry = JSON.parse(await readFile(path.resolve("src/core/records/front-presets.json"), "utf8"));
+assert.deepEqual(schemaIndex.standard_fronts, frontRegistry.standard_fronts, "Packaged standard Front IDs drifted");
 const schemaSources = await readV1SchemaPackage(process.cwd());
 assert.equal(schemaIndex.schemas.length, schemaSources.length);
 for (const row of schemaSources) {
@@ -91,8 +95,8 @@ for (const row of schemaSources) {
 }
 const bookmarkManifest = JSON.parse(await readFile(path.join(root, "bookmarks", "bookmark-package.json"), "utf8"));
 assert.equal(bookmarkManifest.bookmark_set_version, lock.bookmarks.set);
-assert.equal(bookmarkManifest.platform_count, 12);
-assert.equal(bookmarkManifest.variant_count, 32);
+assert.equal(bookmarkManifest.platform_count, platformCount);
+assert.equal(bookmarkManifest.variant_count, variantCount);
 const currentById = new Map(currentBookmarkletBuildTargets.map((target) => [target.id.replace(":all-branches", ":all_branches"), target]));
 for (const platform of bookmarkManifest.platforms) {
   for (const variant of platform.variants) {
@@ -122,7 +126,8 @@ if (desktopBookmarkGate.error) throw new Error(`Desktop bookmark gate could not 
 if (desktopBookmarkGate.status !== 0) throw new Error(`${desktopBookmarkGate.stdout}\n${desktopBookmarkGate.stderr}`);
 assert.match(desktopBookmarkGate.stdout, /Cloudig desktop core checks passed\./u);
 const license = await readFile(path.join(root, "LICENSE"), "utf8");
-assert.match(license, /Justice For Open Good License 1\.1（JOG-1\.1）/u);
+assert.equal(createHash("sha256").update(license).digest("hex"), releaseSpec.license_sha256);
+assert.equal(JSON.parse(await readFile(path.join(program, "web/pages/document/content/license.json"), "utf8")).full_text, license);
 const shell = await readFile(path.join(program, "web", "index.html"), "utf8");
 assert.ok((await readFile(path.join(program, "engine", "record-parser-worker.mjs"))).byteLength > 0, "new-record Parser worker must be packaged beside the Engine");
 assert.match(shell, /data-page="welcome"/u);
@@ -148,6 +153,13 @@ for (const relative of [
   "web/pages/archiver/claude-container.css",
   "web/pages/archiver/claude-container.js",
   "web/pages/archiver/platform-json.js",
+  "web/pages/archiver/platform-import-guide-content.js",
+  "web/pages/archiver/platform-import-guide.js",
+  "web/pages/archiver/platform-import-guide.css",
+  "web/pages/archiver/assets/import-guide/manifest.json",
+  "web/pages/archiver/antigravity-sessions.js",
+  "web/assets/platforms/platform-antigravity.svg",
+  "web/assets/platforms/platform-dsh.svg",
   "web/pages/archiver/platform-json-presentation.js",
   "web/pages/archiver/platform-json.css",
   "web/assets/platforms/platform-codex.svg",

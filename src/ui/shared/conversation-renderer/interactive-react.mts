@@ -2,7 +2,7 @@ import { transform } from "@babel/standalone";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import * as JsxRuntime from "react/jsx-runtime";
-import { charts, icons } from "./interactive-react-libraries.mjs";
+import { charts, icons, motion, three, fiber, drei } from "./interactive-react-libraries.mjs";
 import { projectModules } from "./interactive-project-libraries.mjs";
 
 // This bundle is loaded only inside an explicitly opened work sandbox. Neither
@@ -10,8 +10,20 @@ import { projectModules } from "./interactive-project-libraries.mjs";
 const modules = new Map<string, unknown>([
   ["react", React], ["react/jsx-runtime", JsxRuntime], ["react-dom/client", { createRoot }],
   ...projectModules,
-  ["recharts", charts], ["lucide-react", icons]
+  ["recharts", charts], ["lucide-react", icons], ["framer-motion", motion],
+  ["three", three], ["@react-three/fiber", fiber], ["@react-three/drei", drei]
 ]);
+// The compiler has no loader for network packages. These scripts have already
+// been resolved to local work URLs by the same loader used for HTML works.
+for (const script of document.querySelectorAll<HTMLScriptElement>("script[data-work-package][data-work-global]")) {
+  const name=script.dataset["workPackage"]!, value=Reflect.get(globalThis,script.dataset["workGlobal"]!);
+  if(value===undefined || modules.has(name))continue;
+  // Browser builds and module builds expose different default/named exports.
+  if(name==="gsap") modules.set(name,{...value.core.globals(),__esModule:true,default:value,gsap:value});
+  else if(name==="marked") modules.set(name,{...value,__esModule:true,default:value.marked});
+  else modules.set(name,value);
+}
+export const availableModules = [...modules.keys()];
 type Module = { exports: Record<string, unknown> };
 type Factory = (module: Module, exports: Module["exports"], require: (name: string) => unknown, react: typeof React) => void;
 

@@ -12,6 +12,7 @@ export type JsonStreamHooks = Readonly<{
   string(path: readonly (string | number)[], offset: number): JsonStringSink | undefined;
   /** Metadata probes may retain only these root keys, without materializing message/resource bodies. */
   rootKeys?: readonly string[];
+  maxDepth?: number;
   afterChunk?(): void | Promise<void>;
 }>;
 
@@ -61,8 +62,9 @@ export async function parseStreamingJson(source: Readable, signal?: AbortSignal,
     const frame = stack.at(-1);
     if (character === "{" || character === "[") {
       if (!expectingValue()) invalid();
-      if (stack.length >= 512) throw new RangeError("JSON nesting exceeds the supported depth");
-      stack.push({ value: character === "[" ? [] : {}, array: character === "[", retain: retainPath(nextPath()), state: "first", path: nextPath(), position: 0, ...(character === "{" ? { keys: new Set<string>() } : {}) });
+      if (stack.length >= (hooks?.maxDepth ?? 512)) throw new RangeError("JSON nesting exceeds the supported depth");
+      const path=nextPath();
+      stack.push({ value: character === "[" ? [] : {}, array: character === "[", retain: retainPath(path), state: "first", path, position: 0, ...(character === "{" ? { keys: new Set<string>() } : {}) });
     } else if (character === "}" || character === "]") {
       if (!frame || frame.array !== (character === "]") || !["first", "after"].includes(frame.state)) invalid();
       stack.pop(); value(frame!.value);

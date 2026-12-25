@@ -19,7 +19,9 @@ export function savedMistralSlides(input: InteractivePackage, document: Document
   });
   // The captured ./default.css import was already applied by this exact engine.
   const overlay=read(input.data?.["theme_css"]).replace(/@import\s+(?:url\(\s*)?["']\.\/default\.css["']\s*\)?\s*;/giu,"");
-  const rawCss=[read(input.data?.["page_css"]),deck.css,overlay].join("\n");
+  // Marp scopes its default rules to an SVG path. A saved theme's ordinary
+  // selectors must still outrank that generated path, including title ink.
+  const rawCss=[`@layer marpBase {\n${read(input.data?.["page_css"])}\n${deck.css}\n}`,overlay].join("\n");
   const css=rawCss.replace(/url\(\s*(["']?)(.*?)\1\s*\)/gu,(full:string,_q:string,url:string)=>typeof aliases[url]==="string"?`url(${JSON.stringify('/'+aliases[url])})`:full);
   return {slides,css};
 }

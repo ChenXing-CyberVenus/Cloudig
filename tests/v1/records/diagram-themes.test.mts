@@ -4,10 +4,9 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {validateRecord, encodeRecord, decodeRecord} from '../../../src/core/records/index.mts';
 import {referencedResources} from '../../../src/core/records/conversation-images.mts';
-import {CONVERSATION_SCHEMA} from '../../../src/core/records/schema-registry.mts';
 const fixture=()=>JSON.parse(readFileSync(new URL('./fixtures/04-1.json',import.meta.url),'utf8'));
 test('themed native diagrams validate references and preserve strict earlier schemas',()=>{
- const c=fixture();c.schema=CONVERSATION_SCHEMA;
+ const c=fixture();c.schema="cloudig/conversation/1.0.3";
  c.resources=['light','dark'].map((theme,i)=>{const b=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><text>${theme}</text></svg>`);return{id:`native-${i}`,kind:'diagram',availability:'embedded',mime:'image/svg+xml',bytes:b.length,sha256:createHash('sha256').update(b).digest('hex'),data_base64:[b.toString('base64')]};});
  const diagram={type:'diagram',format:'mermaid',source:'graph LR; A-->B',rendered:'native-0',rendered_themes:{light:'native-0',dark:'native-1'}};
  c.messages.items.forEach((m:any)=>m.content=[]);c.messages.items[0].content=[diagram];

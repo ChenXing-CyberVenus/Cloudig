@@ -7,7 +7,7 @@ export function mountTerranPointFields(options) {
   const zh = language !== "en";
   const text = zh
     ? { historical: "大爆炸至公元9999年", future: "公元9999年后", ancient: "大爆炸前", exact: "精确公历时间", fuzzy: "模糊公历时间", before: "亿万年前", after: "单位年后", now: "现今", special: "特殊时间", infinite_past: "无限久前", infinite_future: "无限久后", unknown: "不知何时", whenever: "无论何时" }
-    : { historical: "Big Bang to AD 9999", future: "After AD 9999", ancient: "Before Big Bang", exact: "Exact calendar", fuzzy: "Fuzzy calendar", before: "Years ago", after: "Years ahead", now: "Now", special: "Special time", infinite_past: "Infinite past", infinite_future: "Infinite future", unknown: "Unknown", whenever: "Whenever" };
+    : { historical: "Big Bang to AD 9999", future: "After AD 9999", ancient: "Before Big Bang", exact: "Exact calendar", fuzzy: "Fuzzy calendar", before: "Years ago", after: "Years ahead", now: "Now", special: "Special time", infinite_past: "Infinite past", infinite_future: "Infinite future", unknown: "Sometime", whenever: "Whenever" };
   const relative = direction => ({ kind: "relative", direction, unit: "wan", value: "", anchor: structuredClone(options.anchor) });
   const bands = {
     historical: { mode: "exact", precision: null, endpoint: { kind: "calendar", era: "AD" } },

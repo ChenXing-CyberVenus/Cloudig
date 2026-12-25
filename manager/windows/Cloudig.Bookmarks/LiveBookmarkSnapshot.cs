@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Cloudig.Bookmarks;
 
 // Read-only. The browser owns every write, including sync and encrypted mirrors.
-public sealed record LiveBookmark(string Id,string Guid,int Index,string Slot,string Title,string Url,string? DefaultTitle,string? Version=null);
+public sealed record LiveBookmark(string Id,string Guid,int Index,string Slot,string Title,string Url,string? DefaultTitle,string? Version=null,bool Verified=false);
 public sealed record LiveBookmarkSnapshot(string FolderId,string FolderGuid,IReadOnlyList<LiveBookmark> Items)
 {
     public static LiveBookmarkSnapshot Read(BookmarkStore store)

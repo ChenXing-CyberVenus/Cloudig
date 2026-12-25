@@ -9,6 +9,7 @@ import { claudeSchedules, isScheduleCall } from "./claude-schedule.mts";
 import { mermaidCardSource, mermaidCardVisual } from "./diagram-card.mts";
 import { ClaudeResourceData } from "./claude-resource-data.mts";
 import { claudeInteractive, interactiveFileMime, safeVirtualPath } from "./claude-interactive.mts";
+import { cardMedia, mapCamera } from "./claude-card-media.mts";
 import { claudeDeliveries } from "./claude-deliveries.mts";
 import { claudePlatformFlag } from "./claude-platform-flag.mts";
 import { defaultTreeAdapter, parseFragment, serialize, serializeOuter, type DefaultTreeAdapterTypes } from "parse5";
@@ -29,7 +30,7 @@ type ReadingFile = Readonly<{
   name?: string;
 }>;
 
-const NIL_PARENT = "00000000-0000-4000-8000-000000000000";
+import { CLAUDE_ROOT as NIL_PARENT } from "./claude-parent.mts";
 
 function object(value: JsonValue | undefined): JsonObject | undefined {
   return isJsonObject(value) ? value : undefined;
@@ -343,6 +344,20 @@ class ClaudeResourcePool {
     };
   }
 
+  sameDeliveryImage(media:JsonObject,artifact:JsonObject):boolean{
+    const meta=this.#meta(media);
+    if(!meta||meta["message_id"]!==artifact["message_id"])return false;
+    const data=text(meta["data_url"])??this.#imageEvidence(meta)?.dataUrl;
+    return !!data && embeddedImageDataUrl(data).sha256===object(artifact["delivery"])?.["sha256"];
+  }
+
+  toolImage(entry: JsonObject, owner: string): string | undefined {
+    const meta=this.#meta(entry);
+    if (!meta || meta["kind"]!=="tool-image" || meta["message_id"]!==owner || meta["display_eligible"]===false) return;
+    const data=text(meta["data_url"]) ?? this.#imageEvidence(meta)?.dataUrl;
+    return data ? this.#resource(meta,"image",data) : undefined;
+  }
+
   diagramResource(media: JsonObject): string | undefined {
     const block = this.mediaBlock(media);
     return block?.["type"] === "diagram" ? text(block["rendered"]) : undefined;
@@ -413,6 +428,13 @@ class ClaudeResourcePool {
       seen.set(id, path); files.push({ path, resource: id }); return path;
     };
     const fragment = parseFragment(text(card["html"]) ?? ""); this.restoreReading(fragment);
+    const data = object(view["data"]) ?? {}, input = object(data["input"]) ?? {};
+    const native = cardMedia(fragment,card,input,result);
+    const byKey = (key: string | undefined) => {
+      if (!key) return;
+      const found = owned.filter(m => m["job_key"] === key || m["resource_key"] === key);
+      return found.length === 1 ? found[0] : undefined;
+    };
     const pending: DefaultTreeAdapterTypes.ChildNode[] = [...fragment.childNodes];
     while (pending.length) {
       const node = pending.shift()!; if (!("tagName" in node) || ["pre", "code", "script", "iframe"].includes(node.tagName)) continue;
@@ -434,7 +456,9 @@ class ClaudeResourcePool {
       for (const item of values(gallery["images"])) {
         const info = object(item), url = httpUrl(info?.["thumbnail_url"]) ?? httpUrl(info?.["url"]); if (!info || !url) continue;
         const urls = new Set([url, httpUrl(info["url"])]);
-        const captured = owned.find(m => urls.has(text(object(this.#meta(m)?.["candidate"])?.["url"]) ?? ""));
+        const jobKeys = new Set([...urls].flatMap(u => u ? [...native.byUrl.get(u) ?? []] : []));
+        const fromCard = jobKeys.size === 1 ? byKey([...jobKeys][0]) : undefined;
+        const captured = fromCard ?? owned.find(m => urls.has(text(object(this.#meta(m)?.["candidate"])?.["url"]) ?? ""));
         const pageMatches = owned.filter(m => !!info["page_url"] && this.#meta(m)?.["source_url"] === info["page_url"]);
         const key = text((captured ?? (pageMatches.length === 1 ? pageMatches[0] : undefined))?.["resource_key"]);
         const image = this.inlineImage(url, key, text(info["title"]), owned);
@@ -442,25 +466,42 @@ class ClaudeResourcePool {
         if (typeof image.block["resource"] !== "string") continue;
         const path = add(image.block["resource"]), id = text(info["id"]);
         const previous = images.find(entry => entry["path"] === path && (!entry["source_id"] || entry["source_id"] === id));
-        if (previous) { if (id) previous["source_id"] = id; }
-        else images.push({ path, ...(id ? { source_id: id } : {}) });
+        const attrs = { ...(id ? { source_id: id } : {}), ...(httpUrl(info["page_url"]) ? { page_url: info["page_url"]! } : {}),
+          ...(text(info["title"]) ? { title: info["title"]! } : {}) };
+        if (previous) Object.assign(previous, attrs);
+        else images.push({ path, ...attrs });
       }
     }
     // Map photos are not image_gallery entries. The paired result stores place
     // IDs and photo URLs; only exact, same-call captured media can supply bytes.
     // Unfetched photos remain in the source result, not invented file bindings.
-    if (card["kind"] === "places_map") for (const raw of values(result?.["content"])) {
-      const entry = object(raw); if (entry?.["type"] !== "text" || typeof entry["text"] !== "string") continue;
-      let data: JsonObject | undefined; try { data = object(JSON.parse(entry["text"]) as JsonValue); } catch { continue; }
-      const places = object(data?.["enriched_places"]); if (!places) continue;
+    if (card["kind"] === "places_map") {
+      const {places,photos} = native;
+      if(Object.keys(places).length) data["enriched_places"]=places;
+      const map = byKey(text(card["map_key"]));
+      if (map && map["kind"] === "place_map") {
+        const meta = this.#meta(map), id = text(this.mediaBlock(map)?.["resource"]);
+        if (meta && id && this.values.find(r=>r["id"]===id)?.["availability"]==="embedded") {
+          data["map"]=mapCamera(card,meta,add(id),input);
+          used.add(map);
+        }
+      }
       for (const [placeId, place] of Object.entries(places)) {
-        const bind = (captured: JsonObject, photoUrl?: string) => {
+        const bind = (captured: JsonObject, photoUrl?: string, credit?: string) => {
+          if(captured["kind"]!=="image-search" || used.has(captured))return;
           const image = this.mediaBlock(captured), id = text(image?.["resource"]); if (!id) return;
           used.add(captured); const path = add(id);
           const previous = images.find(item => item["path"] === path && (!item["source_id"] || item["source_id"] === placeId));
-          if (previous) { previous["source_id"] = placeId; if (photoUrl) previous["source_url"] = photoUrl; }
-          else images.push({ path, source_id: placeId, ...(photoUrl ? { source_url: photoUrl } : {}) });
+          const attrs = { path, source_id:placeId, ...(photoUrl?{source_url:photoUrl}:{}), ...(credit?{credit}:{}),
+            ...(httpUrl(object(place)?.["maps_url"])?{page_url:object(place)!["maps_url"]!}:{}) };
+          if (previous) Object.assign(previous,attrs);
+          else images.push(attrs);
         };
+        for (const photo of photos) {
+          if (photo.place!==placeId) continue;
+          const captured=byKey(photo.key);
+          if(captured) bind(captured,photo.src,photo.credit);
+        }
         for (const rawPhoto of values(object(place)?.["photos"])) {
           const photo = object(rawPhoto), url = httpUrl(photo?.["url"]); if (!url) continue;
           const candidates = owned.filter(m => {
@@ -491,7 +532,7 @@ class ClaudeResourcePool {
       icons.push({ name, path: add(id) });
     }
     if (files.length) view["files"] = files;
-    if (images.length || icons.length) view["data"] = { ...object(view["data"]), ...(images.length ? { images } : {}), ...(icons.length ? { icons } : {}) };
+    if (images.length || icons.length || data["map"] || data["enriched_places"]) view["data"] = { ...data, ...(images.length ? { images } : {}), ...(icons.length ? { icons } : {}) };
   }
 
   artifactBlocks(artifact: JsonObject, owner: string): JsonObject[] {
@@ -501,13 +542,22 @@ class ClaudeResourcePool {
     const language = text(artifact["language"]) ?? extension;
     const source = text(artifact["source"]);
     let dataUrl = text(artifact["file_data_url"]);
+    const delivery = object(artifact["delivery"]);
+    const digest = text(delivery?.["sha256"]);
     if (!dataUrl) {
       const reading = this.#readingFiles.find((entry) => !entry.used
         && entry.value.messageId === owner
-        && (!name || entry.value.name === name));
+        && (!name || entry.value.name === name)
+        && (!digest || embeddedBase64DataUrl(entry.value.dataUrl).sha256 === digest));
       if (reading) {
         reading.used = true;
         dataUrl = reading.value.dataUrl;
+      }
+    }
+    if (delivery?.["status"] === "embedded") {
+      const saved = dataUrl && embeddedBase64DataUrl(dataUrl);
+      if (!saved || !digest || saved.sha256 !== digest || saved.byteLength !== integer(artifact["size_bytes"])) {
+        throw new TypeError("Claude delivery byte size or SHA-256 mismatch");
       }
     }
     const runnable = this.interactive && !!source && ["html", "htm", "jsx", "tsx"].includes(extension ?? "");
@@ -530,7 +580,7 @@ class ClaudeResourcePool {
         files: [{ path: filename, resource }], entry: filename }];
     }
     if (extension === "svg" && source) result.push({ type: "diagram", format: "svg", source, rendered: resource });
-    else if (source) result.push({ type: "code", code: source, ...(language ? { language } : {}), ...(name ? { filename: name } : {}) });
+    else if (source && !delivery) result.push({ type: "code", code: source, ...(language ? { language } : {}), ...(name ? { filename: name } : {}) });
     result.push({ type: "attachment", resource });
     return result;
   }
@@ -626,7 +676,10 @@ function projectMessageContent(input: Readonly<{
   onSystemContent?: (block: JsonObject) => void;
 }>): JsonObject[] {
   const { message, messageIndex, resources, sources, tools, limitations } = input;
-  const media = mediaRecords(message);
+  // Tool reads are occurrences, not independent gallery or attachment items.
+  const allMedia = mediaRecords(message);
+  const media = allMedia.filter(m=>m["kind"]!=="tool-image");
+  const reads = allMedia.filter(m=>m["kind"]==="tool-image" && m["message_id"]===message["id"]);
   const usedMedia = new Set<JsonObject>();
   const diagrams = media.filter((entry) => text(entry["kind"]) === "diagram-svg" && integer(entry["before_text_index"]) === undefined);
   const beforeText = new Map<number, JsonObject[]>();
@@ -709,10 +762,19 @@ function projectMessageContent(input: Readonly<{
   // panels belong after the preceding prose, not before the entire answer.
   const capturedReading = deliveryEvidence?.readingHtml ?? input.readingHtml;
   const capturedText: string[] = [];
+  const capturedByBlock = new Map<JsonValue,string|null>();
   let processPrefix = "";
   for (const node of capturedReading ? parseFragment(capturedReading).childNodes : []) {
     if (!("tagName" in node)) continue;
-    if (hasClass(node, "markdown")) { capturedText.push(processPrefix + serialize(node)); processPrefix = ""; }
+    if (hasClass(node, "markdown")) {
+      const html=processPrefix + serialize(node);
+      const slot=attr(node,"data-osis-block");
+      if (!input.cowork && slot && /^\d+$/u.test(slot)) {
+        const owner=blocks[Number(slot)];
+        if(owner && object(owner)?.["type"]==="text") capturedByBlock.set(owner,capturedByBlock.has(owner)?null:html);
+      }
+      capturedText.push(html); processPrefix="";
+    }
     else if (message["role"] === "user" && hasClass(node, "user-bubble")) {
       capturedText.push(...node.childNodes.filter(child => hasClass(child, "markdown")).map(child => serialize(child as DefaultTreeAdapterTypes.Element)));
     } else if (input.cowork && "tagName" in node && (hasClass(node, "activity") || attr(node, "data-osis-cowork-activity-label") !== undefined)) {
@@ -777,6 +839,14 @@ function projectMessageContent(input: Readonly<{
   const content: JsonObject[] = [];
   for (const raw of values(message["attachments"])) {
     const attachment = object(raw);
+    const linked = artifactsById.get(text(attachment?.["delivery_artifact_id"]) ?? "");
+    if (linked && linked["file_uuid"] && linked["file_uuid"] === attachment?.["id"] && object(linked["delivery"])?.["status"]==="embedded") {
+      // A file sent by the tool can also appear in the ordinary attachment
+      // list. Only suppress its byte-identical non-inline copy, never a read.
+      for(const m of media)if(m["kind"]==="attachment-image" && m["attachment_id"]===linked["file_uuid"] &&
+          !m["inline"] && resources.sameDeliveryImage(m,linked))usedMedia.add(m);
+      continue;
+    }
     if (attachment) content.push(...resources.attachmentBlocks(attachment, text(message["id"])!));
   }
   let textIndex = 0;
@@ -802,8 +872,25 @@ function projectMessageContent(input: Readonly<{
     }
   };
 
+  // Group only explicit same-call search galleries at the same insertion point.
   const appendMedia = (entry: JsonObject): void => {
     if (usedMedia.has(entry)) return;
+    if (resources.interactive && entry["kind"]==="image-search" && text(entry["gallery_key"])) {
+      const group=media.filter(m=>!usedMedia.has(m) && m["kind"]===entry["kind"] && m["tool_use_id"]===entry["tool_use_id"]
+        && m["gallery_key"]===entry["gallery_key"] && m["before_text_index"]===entry["before_text_index"]);
+      const files:JsonObject[]=[],images:JsonObject[]=[];
+      for (const m of group) {
+        const ref=resources.mediaBlock(m)?.["resource"]; if (!ref) continue;
+        const path="assets/search-"+(files.length+1);
+        files.push({path,resource:ref});
+        images.push({path,title:text(m["name"])??"",page_url:httpUrl(m["source_url"])??""});
+      }
+      if(files.length>1){
+        group.forEach(m=>usedMedia.add(m));
+        content.push({type:"interactive",source:"claude.ai_image_gallery_display_v0",format:"structured",display:"box",files,data:{images}});
+        return;
+      }
+    }
     const block = resources.mediaBlock(entry);
     usedMedia.add(entry);
     if (block) content.push(block);
@@ -821,6 +908,39 @@ function projectMessageContent(input: Readonly<{
   const appendPlacedArtifacts = (index: number): void => {
     for (const placement of placedArtifacts) if (placement.before === index) content.push(...takeArtifact(placement.artifact));
   };
+  // A tool output can interleave text with several images. Keep one ordered
+  // run per output_resource under the original call, even for repeated bytes.
+  const projectResult = (block: JsonObject, base: JsonObject):JsonObject[] => {
+    const items=values(block["content"]), images=new Map<number,string>();
+    for(const raw of values(block["tool_images"])){
+      const info=object(raw), index=integer(info?.["content_index"]);
+      if(!info || index===undefined || !text(info["resource_key"]) || !text(block["tool_use_id"]))continue;
+      const item=object(items[index]);
+      if(item?.["type"]!=="image" || (item["file_uuid"] && item["file_uuid"]!==info["file_uuid"]))continue;
+      const matches=reads.filter(m=>m["tool_use_id"]===block["tool_use_id"] &&
+        m["resource_key"]===info["resource_key"] && (!info["job_key"]||m["job_key"]===info["job_key"]));
+      if(matches.length!==1)continue;
+      const id=resources.toolImage(matches[0]!,String(message["id"]));
+      if(id)images.set(index,id);
+    }
+    if(!images.size){
+      const output=visibleToolOutput(block);
+      return [{...base,...(output!==undefined?{output}:{})}];
+    }
+    const result:JsonObject[]=[];
+    let pending:JsonValue[]=[];
+    const emit=(id?:string)=>{
+      const output=visibleToolOutput({content:pending});
+      if(id||output!==undefined)result.push({...base,...(output!==undefined?{output}:{}),...(id?{output_resource:id}:{})});
+      pending=[];
+    };
+    for(const [index,item] of items.entries()){
+      const id=images.get(index);
+      if(id)emit(id);else pending.push(item);
+    }
+    emit();
+    return result;
+  };
   const projectTool = (block: JsonObject): JsonObject[] => {
     if (capturedActivities) {
       const id = text(block["id"] ?? block["tool_use_id"]), key = `${block["type"]}:${id}`;
@@ -829,14 +949,13 @@ function projectMessageContent(input: Readonly<{
     }
     const type = block["type"], call = tools.id(type === "tool_use" ? block["id"] : block["tool_use_id"]);
     if (type === "tool_use") tools.remember(block["id"], block);
-    const output = type === "tool_result" ? visibleToolOutput(block) : undefined;
-    const result: JsonObject[] = [{ type: "tool", kind: type === "tool_use" ? "call" : "result",
+    const base: JsonObject = { type: "tool", kind: type === "tool_use" ? "call" : "result",
       ...(call ? { call } : {}), ...(text(block["name"]) ? { name: text(block["name"])! } : {}),
       ...(text(block["message"]) ? { title: text(block["message"])! } : {}),
       ...(type === "tool_use" && block["input"] !== undefined && block["input"] !== null ? { input: block["input"]! } : {}),
-      ...(output !== undefined ? { output } : {}),
       ...(type === "tool_result" && typeof block["is_error"] === "boolean" ? { success: !block["is_error"] } : {}),
-      ...(stableDuration(block) !== undefined ? { duration: stableDuration(block)! } : {}) }];
+      ...(stableDuration(block) !== undefined ? { duration: stableDuration(block)! } : {}) };
+    const result = type==="tool_result" ? projectResult(block,base) : [base];
     if (type === "tool_result") {
       const sourceIds = deduplicate([...sources.addCitationList(block["sources"]),
         ...(block["_osis_cowork_page_state_tool"] === true ? [] : sources.addToolContent(block["content"]))]);
@@ -1030,7 +1149,7 @@ function projectMessageContent(input: Readonly<{
       for (const entry of beforeText.get(textIndex) ?? []) appendMedia(entry);
       if (block["reading_surface_visible"] === false) { textIndex += 1; continue; }
       const markdown = text(block["markdown"]);
-      const rich = capturedActivities ? capturedText[visibleTextIndex] : text(block["rich_html"]) ?? (useCapturedText ? capturedText[visibleTextIndex] : undefined);
+      const rich = capturedActivities ? capturedText[visibleTextIndex] : text(block["rich_html"]) ?? (capturedByBlock.size ? capturedByBlock.get(raw) : useCapturedText ? capturedText[visibleTextIndex] : undefined);
       visibleTextIndex += 1;
       if (rich) {
         appendRich(rich);
@@ -1053,7 +1172,17 @@ function projectMessageContent(input: Readonly<{
     } else if (type === "tool_use" || type === "tool_result") {
       if (capturedActivities) continue;
       content.push(...projectTool(block));
-      if (type === "tool_result") appendArtifacts(block["tool_use_id"]);
+      if (type === "tool_result") {
+        appendArtifacts(block["tool_use_id"]);
+        const raw = object(block["raw"]) ?? block;
+        for (const file of values(raw["file_deliveries"])) {
+          const uuid = text(object(file)?.["file_uuid"]);
+          if (!uuid) continue;
+          const matches = input.artifacts.filter(a=>a["file_uuid"]===uuid &&
+            values(object(a["delivery"])?.["tool_use_ids"]).includes(block["tool_use_id"] ?? raw["tool_use_id"] ?? null));
+          if (matches.length===1) content.push(...takeArtifact(matches[0]!));
+        }
+      }
     } else if (type === "flag") {
       const notice = claudePlatformFlag(object(block["raw"]) ?? block);
       content.push(notice); input.onSystemContent?.(notice);
@@ -1088,10 +1217,10 @@ function projectMessageContent(input: Readonly<{
     // New Cowork placeholders distinguish published cards from Write/Read
     // working records. Preserve unplaced bytes inside a process fold, not as
     // another published document at the end of the answer.
-    if (inlineKeys.size > 0) {
+    if (inlineKeys.size > 0 || (artifact["delivery"] && !values(object(artifact["delivery"])?.["tool_use_ids"]).length)) {
       const resource = projected.find(block => block["type"] === "attachment")?.["resource"];
       content.push({ type: "tool", kind: "activity", title: text(artifact["path"] ?? artifact["name"]) ?? "File",
-        ...(text(artifact["source"]) ? { output: artifact["source"]! } : {}),
+        ...(!artifact["delivery"] && text(artifact["source"]) ? { output: artifact["source"]! } : {}),
         ...(resource ? { output_resource: resource } : {}) });
     }
     else content.push(...projected);
@@ -1241,29 +1370,29 @@ async function parseClaudeWeb(context: AdapterParseContext, profile: Profile, pa
 
 export const CLAUDE_LIGHT_MANIFEST: AdapterManifest = {
   id: "claude-light-dom-v1",
-  version: "3.0.17",
+  version: "3.0.20",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/light-dom-v1", profile: "light" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16"].map(version => ({ adapter: "claude-light-dom-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19"].map(version => ({ adapter: "claude-light-dom-v1", version, action: "reparse_source" as const }))
 };
 
 export const CLAUDE_FULL_MANIFEST: AdapterManifest = {
   id: "claude-full-capture-v1",
-  version: "3.0.17",
+  version: "3.0.20",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/full-capture-v1", profile: "full" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16"].map(version => ({ adapter: "claude-full-capture-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19"].map(version => ({ adapter: "claude-full-capture-v1", version, action: "reparse_source" as const }))
 };
 
 export const CLAUDE_TREE_MANIFEST: AdapterManifest = {
   id: "claude-all-branches-v1",
-  version: "3.0.17",
+  version: "3.0.20",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/all-branches-v1", profile: "tree" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16"].map(version => ({ adapter: "claude-all-branches-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19"].map(version => ({ adapter: "claude-all-branches-v1", version, action: "reparse_source" as const }))
 };
 
 export const claudeLightAdapter: SourceAdapter = Object.freeze({

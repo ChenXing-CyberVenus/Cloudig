@@ -97,7 +97,8 @@ test('brand language roundtrip preserves the exact Chinese originals in both hea
 
 test('Archiver renders English platform names and all three operation labels without changing profiles', async () => {
   const source = await readFile(base + 'pages/archiver/archiver.js', 'utf8');
-  const definitions = source.slice(source.indexOf('const platformDefinitions'), source.indexOf('function renderSourceStatuses'));
+  const catalog=(await readFile(base+'platforms.js','utf8')).replace(/^export /gmu,'');
+  const definitions = catalog + ';const platformDefinitions=webPlatforms;' + source.slice(source.indexOf('const agentPlatformDefinitions ='), source.indexOf('function renderSourceStatuses')).replace(/^export /gmu,'');
   const dom = new JSDOM('<main lang="en"><div data-archiver-bookmark-list></div><p data-bookmark-version-help></p></main>');
   const root = dom.window.document.querySelector('main');
   const render = new Function('document', 'localizePlatformLabel', definitions + '; return renderBookmarks;')(dom.window.document, localizePlatformLabel);

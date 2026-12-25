@@ -2,6 +2,10 @@
   "schema": "cloudig/identity-presets/1.0.0",
   "status": "design_approved",
   "sample_date": "2026-09-07",
+  "standard_fronts": {
+    "osis": { "name": "奥思 Osis", "front_id": "01a2a852-26eb-722c-93b1-e42490faf928" },
+    "chenxing": { "name": "晨星 ChenXing", "front_id": "01a2a852-26eb-7287-82f3-0aabf7dcdf39" }
+  },
   "presets": [
     {
       "usage": "user_fallback",
@@ -315,6 +319,30 @@
             "claimers": [
               {
                 "name": "Anthropic"
+              }
+            ]
+          }
+        ],
+        "kind": {
+          "world": "terran",
+          "subject": "ai"
+        },
+        "role": "assistant",
+        "display_name": 1
+      }
+    },
+    {
+      "platform": "muse",
+      "usage": "platform_fallback",
+      "front_id": "01a27014-edba-725b-8a08-22778f8aad63",
+      "identity": {
+        "schema": "cloudig/identity/1.0.0",
+        "names": [
+          {
+            "name": "Muse",
+            "claimers": [
+              {
+                "name": "Meta"
               }
             ]
           }

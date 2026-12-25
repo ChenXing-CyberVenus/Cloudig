@@ -49,12 +49,40 @@ public partial class MainWindow
         async Task HoverAsync(string selector)
         {
             var raw = await WebView.CoreWebView2.ExecuteScriptAsync($$"""
-                (()=>{const n=document.querySelector({{JsonSerializer.Serialize(selector)}}),r=n.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+Math.min(r.height/2,24);return n.contains(document.elementFromPoint(x,y))?{x,y}:null;})()
+                (() => {
+                  const n=document.querySelector({{JsonSerializer.Serialize(selector)}});
+                  // The centre of a wrapped sentence's bounding box may be
+                  // whitespace or belong to a different sentence.
+                  for (const r of [...n.getClientRects()].sort((a,b)=>b.width-a.width)) {
+                    const x=r.left+r.width/2, y=r.top+r.height/2;
+                    if (r.width && r.height && n.contains(document.elementFromPoint(x,y))) return {x,y};
+                  }
+                  return null;
+                })()
                 """);
             if (raw == "null") throw new InvalidDataException($"Document hover control obstructed: {selector}");
             using var point = JsonDocument.Parse(raw);
             await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type = "mouseMoved", x = point.RootElement.GetProperty("x").GetDouble(), y = point.RootElement.GetProperty("y").GetDouble() }));
             await Task.Delay(130);
+        }
+        async Task CheckHoverContentAsync()
+        {
+            await CheckAsync("""
+                (() => {
+                  const panel=document.querySelector('.standard-annotation-panel:not([hidden])');
+                  const raw=panel?.querySelector('.annotation-data pre');
+                  if (!raw || panel.querySelector('details, summary, [aria-expanded]')) return false;
+                  const box=panel.getBoundingClientRect(), r=raw.getBoundingClientRect();
+                  const record=JSON.parse(raw.textContent);
+                  const front=panel.querySelector('.annotation-name');
+                  const labels=[...panel.querySelectorAll('.annotation-key')];
+                  return panel.lang===document.querySelector('.standard-prose').lang &&
+                    labels.every(n=>{const range=document.createRange();range.selectNodeContents(n);
+                      return range.getBoundingClientRect().height<=Math.ceil(parseFloat(getComputedStyle(n).lineHeight))+1;}) &&
+                    (front ? record.front_id && front.textContent.includes(record.names[0].name) : record.target && record.identity)
+                    && r.height>0 && r.top>=box.top && r.top<box.bottom && panel.scrollWidth<=panel.clientWidth+1;
+                })()
+                """, "Hover information must include visible JSON without an inner disclosure.");
         }
         async Task KeyAsync(string key, int code)
         {
@@ -78,6 +106,112 @@ public partial class MainWindow
             """, "Image centering, readable type, emphasis or Cloudig theme failed.");
         await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{const s=document.querySelector('.standard-scroll');s.scrollTop+=document.querySelector('.standard-prose').getBoundingClientRect().top-s.getBoundingClientRect().top;})()");
         await CaptureAsync("principles");
+        async Task CheckCoreAsync()
+        {
+            if (publicationLanguage == "en")
+            {
+                await CheckAsync("""
+                    document.querySelector('.standard-byline span').textContent === 'ChenXing.CyberVenus' &&
+                    document.querySelector('.chapter-author').textContent === 'ChenXing' &&
+                    document.querySelector('.standard-inquiry .speech-person').textContent === 'Osis' &&
+                    !/晨星|奥思/u.test(document.querySelector('.standard-prose').textContent)
+                    """, "English author or speaker names have mixed-language labels.");
+            }
+            await CheckAsync("""
+                document.querySelectorAll('.standard-glossary li').length === 7 &&
+                document.querySelectorAll('.standard-inquiry .standard-speech').length === 4 &&
+                document.querySelectorAll('.standard-exchange .standard-speech').length === 3 &&
+                [...document.querySelectorAll('.speech-person .standard-portrait')].every(n => getComputedStyle(n).backgroundImage !== 'none') &&
+                document.querySelectorAll('.standard-speech time[datetime="2026-12-24"]').length === 7 &&
+                document.querySelectorAll('.standard-selection').length === 13 &&
+                document.querySelector('.standard-coda').textContent.trim().endsWith(document.documentElement.lang==='en' ?
+                  '— This is the Volition Crucible and the Meaning War.' : '——这就是意志实验场与意义战场。')
+                """, "The approved glossary, dialogue or final line is incomplete.");
+            foreach (var target in new[] { "glossary", "meaning", "inquiry", "exchange", "coda" })
+            {
+                await WebView.CoreWebView2.ExecuteScriptAsync($$"""
+                    (() => {
+                      const s=document.querySelector('.standard-scroll'), n=s.querySelector('.standard-{{target}}');
+                      const lead= n.matches('.standard-coda') ? s.clientHeight * .62 : n.matches('.standard-glossary') ? 128 : n.matches('.standard-section-body') ? 65 : 20;
+                      s.scrollTop+=n.getBoundingClientRect().top-s.getBoundingClientRect().top-lead;
+                    })()
+                    """);
+                await Task.Delay(120);
+                await CaptureAsync("core-" + target);
+                if (target == "meaning")
+                {
+                    await HoverAsync(".standard-meaning .standard-selection");
+                    await WaitAsync("!!document.querySelector('.standard-annotation-panel:not([hidden]) .annotation-value')");
+                    await CheckAsync("""
+                      (() => {const p=document.querySelector('.standard-annotation-panel'),r=p.getBoundingClientRect(),s=document.querySelector('.standard-scroll').getBoundingClientRect();
+                      const json=p.querySelector('.annotation-data pre'),j=json?.getBoundingClientRect();
+                      return j?.height>0&&!json.closest('details')&&j.top>=r.top&&j.top<r.bottom&&
+                        JSON.parse(json.textContent).target.quote===document.querySelector('.standard-meaning .standard-selection').textContent&&
+                        p.textContent.includes('Osis.ScrollborneDawn')&&p.textContent.includes(p.lang==='en'?'Recorded':'标记时间')&&
+                        r.left>=s.left-1&&r.right<=s.right+1&&r.top>=s.top-1&&r.bottom<=s.bottom+1&&p.scrollWidth<=p.clientWidth+1;})()
+                      """, "Missing or clipped sentence attribution.");
+                    await CheckHoverContentAsync();
+                    await CaptureAsync("sentence-mark");
+                    await HoverAsync(".standard-annotation-panel .annotation-link");
+                    await WaitAsync("!!document.querySelector('.standard-annotation-panel .annotation-name')");
+                    await CheckHoverContentAsync();
+                    await CaptureAsync("marker-front");
+                    await KeyAsync("Escape",27);
+                }
+                if (target == "inquiry")
+                {
+                    await HoverAsync(".standard-inquiry .speech-person");
+                    await WaitAsync("!!document.querySelector('.standard-annotation-panel .annotation-claims')");
+                    await CheckHoverContentAsync();
+                    await CaptureAsync("osis-front");
+                    await ClickAsync(".annotation-claims .annotation-link");
+                    await CheckAsync("document.querySelector('.annotation-name').textContent===(document.documentElement.lang==='en'?'ChenXing':'晨星 ChenXing')", "Claimer link did not resolve.");
+                    await CheckAsync("document.querySelector('.annotation-claims').textContent===(document.documentElement.lang==='en'?'GPT-4o, ChenXing (self-referential)':'GPT-4o、晨星 ChenXing（自指）')", "Author Claimers did not resolve.");
+                    await CheckHoverContentAsync();
+                    await CaptureAsync("author-record");
+                    await ClickAsync(".annotation-claims .annotation-link");
+                    await CheckAsync("document.querySelector('.annotation-name').textContent==='GPT-4o' && document.querySelector('.annotation-claims').textContent==='ChatGPT'", "GPT-4o is not linked to ChatGPT.");
+                    await CheckHoverContentAsync();
+                    await CaptureAsync("author-claimer");
+                    await KeyAsync("Escape",27);
+                }
+                if (target == "exchange")
+                {
+                    foreach (var (model, platform, company) in new[] { ("GPT-6.3-Astra","ChatGPT","OpenAI"), ("Claude-Fable-5.2","Claude","Anthropic"), ("Claude-Opus-5.6","Claude","Anthropic") })
+                    {
+                        await HoverAsync($".standard-model[aria-label$='{model}']");
+                        await WaitAsync($"document.querySelector('.annotation-name')?.textContent === '{model}'");
+                        await CheckAsync($"document.querySelector('.annotation-claims').textContent === '{platform}'", "Model has the wrong Claimer.");
+                        await CheckHoverContentAsync();
+                        await CaptureAsync("model-" + model);
+                        await ClickAsync(".annotation-claims .annotation-link");
+                        await CheckAsync($"document.querySelector('.annotation-name').textContent === '{platform}' && document.querySelector('.annotation-claims').textContent === '{company}'", "Platform has the wrong Claimer.");
+                        await CheckHoverContentAsync();
+                        await KeyAsync("Escape",27);
+                    }
+                }
+                if (target == "coda")
+                {
+                    const string reply=".standard-exchange .standard-speech:last-child .standard-selection";
+                    await HoverAsync(reply);
+                    await WaitAsync("!!document.querySelector('.standard-annotation-panel:not([hidden]) .annotation-value')");
+                    await CheckAsync("""
+                        (() => {
+                          const group=document.querySelector('.standard-exchange').closest('section');
+                          const mark=JSON.parse(document.querySelector('.annotation-data pre').textContent);
+                          const p=document.querySelector('.standard-annotation-panel').getBoundingClientRect();
+                          const q=group.querySelector('.standard-speech:last-child .standard-selection').getBoundingClientRect();
+                          return (p.bottom<=q.top||p.top>=q.bottom) && group.dataset.infovalue==='general' && mark.value==='core' &&
+                            mark.target.quote===(document.documentElement.lang==='en'?'I am a finite human being, not your meaning game.':'我是有限的人，不是你们的意义游戏。');
+                        })()
+                        """, "A sentence lost its individual value inside a General dialogue.");
+                    await CheckHoverContentAsync();
+                    await CaptureAsync("reply-mark");
+                    await KeyAsync("Escape",27);
+                }
+            }
+        }
+        await CheckCoreAsync();
         await ClickAsync("a[href='#standard-note-3']");
         await CheckAsync("document.activeElement.id==='standard-note-3'&&document.querySelectorAll('.standard-footnote').length===3", "Footnote did not navigate to its section note.");
         await CaptureAsync("footnote");
@@ -93,6 +227,18 @@ public partial class MainWindow
         await CheckAsync($$"""(()=>{const n=document.querySelector('.standard-document'),r=n.getBoundingClientRect(),h=n.parentElement.getBoundingClientRect(),s=n.querySelector('.standard-scroll');return Math.abs(r.x-h.x)<1&&Math.abs(r.width-h.width)<1&&r.bottom<=innerHeight+1&&s.scrollHeight>s.clientHeight&&s.scrollWidth<=s.clientWidth+1&&document.querySelectorAll('.standard-prose table').length==={{expectedTables}};})()""", "Document geometry or complete content failed.");
         await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{const h=[...document.querySelectorAll('.standard-prose h4')].find(n=>n.textContent.startsWith('Box')),s=document.querySelector('.standard-scroll');if(h)s.scrollTop+=h.getBoundingClientRect().top-s.getBoundingClientRect().top-8;})()");
         await CaptureAsync("box-window-fields");
+        await CheckAsync("""
+            (() => {
+              const s = document.querySelector('.standard-scroll');
+              const table = [...s.querySelectorAll('.standard-prose table')].find(t =>
+                (document.documentElement.lang==='en'?['Osis','ChenXing']:['奥思 Osis','晨星 ChenXing'])
+                  .every(name => [...t.rows].some(row => row.cells[0]?.textContent === name)));
+              if (!table || table.parentElement.scrollWidth > table.parentElement.clientWidth + 1) return false;
+              s.scrollTop += table.getBoundingClientRect().top - s.getBoundingClientRect().top - 112;
+              return true;
+            })()
+            """, "Standard identity table is missing or too wide.");
+        await CaptureAsync("standard-fronts");
         await CheckAsync("(()=>{const t=document.querySelector('.standard-prose').textContent;return t.includes('appdata/reader-state.json')&&t.includes('chatgpt.com_dil')&&t.includes('agent-thread:')&&t.includes('records/compat/');})()", "Updated Standard facts are absent from the packaged page.");
         await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{const d=[...document.querySelectorAll('.standard-prose details')].find(d=>d.querySelector(':scope > summary')?.textContent.includes('Box')&&d.querySelector(':scope > summary')?.textContent.includes('1.0.2'));if(d)d.dataset.standardExample='';})()");
         await ClickAsync("[data-standard-example] > summary");

@@ -39,7 +39,7 @@ const call = (engine: { handlers(): Readonly<Record<string, EngineCommandHandler
 };
 
 test("identity Engine uses independent Front proofs and current UI DTO, and does not overwrite Library settings", async () => temporary(async (root, _runtime, identity) => {
-  const request = call(identity), model = await request("identity.query", {}), value = draft(model); assert.match(String(model["revision"]), /^[a-f0-9]{64}$/); assert.equal((model["platforms"] as JsonObject[]).length, 12);
+  const request = call(identity), model = await request("identity.query", {}), value = draft(model); assert.match(String(model["revision"]), /^[a-f0-9]{64}$/); assert.equal((model["platforms"] as JsonObject[]).length, 13);
   const library = await readStoredRecord(root, "library", "CloudigLibrary.json"); obj(library.value["settings"])["language"] = "en";
   await commitRecords(root, [{ action: "write", path: "CloudigLibrary.json", kind: "library", value: library.value, expected: library.sha256 }]);
   obj(obj(value["global"])["user"])["name"] = "老婆"; const before = await readFile(path.join(root, "CloudigLibrary.json"));

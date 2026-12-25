@@ -11,9 +11,9 @@ export function screenshotNeedsZoom(naturalWidth,naturalHeight,width,height) {
   const gain=Math.max(naturalWidth/width,naturalHeight/height);
   return gain>=MIN_ZOOM_GAIN&&Math.max(naturalWidth-width,naturalHeight-height)>=MIN_ZOOM_DELTA_PX;
 }
-export async function mountFeatureDocument({page,language,onClose,onDocument,onExternal}) {
+export async function mountFeatureDocument({page,language,edition,onClose,onDocument,onExternal}) {
   const center=page.querySelector('.reader-main,.archiver-center');if(!center)throw new Error('Feature guide needs a central reading surface');
-  const publications=Object.fromEntries(await Promise.all(['zh-CN','en'].map(async l=>[l,await load(l)])));
+  const publications=Object.fromEntries(await Promise.all(['zh-CN','en'].map(async l=>[l,edition?.get('features-'+l)??await load(l)])));
   const element=document.createElement('section');element.className='standard-document feature-document';
   let lang=language,navigation,zoomObserver,zoomFrame=0,disposed=false;const folded=new Set();
   const view=element.ownerDocument.defaultView;
@@ -47,7 +47,7 @@ export async function mountFeatureDocument({page,language,onClose,onDocument,onE
     for(const f of element.querySelectorAll('[data-feature-figure]')){
       const id=f.dataset.featureFigure,stage=document.createElement('div');stage.className='feature-figure-parts';
       if(id==='02-archiver')stage.innerHTML=`<div class="feature-region-map" role="img" aria-label="${en?'Archiver: bookmark panel, source and archive columns, function navigation':'档案馆区域关系示意：左侧书签，中间来源与档案，右侧功能导航'}"><div class="feature-map-title">${en?'Archiver · region diagram':'档案馆 · 区域关系示意'}</div>${(en?['Bookmarklets','Sources → Parse','Conversation archives','Functions & guides']:['书签安装','来源 → 解析','对话档案','功能与文档']).map((t,i)=>`<div class="feature-map-cell feature-map-${i}"><b>0${i+1}</b><span>${t}</span></div>`).join('')}</div>`;
-      else for(const key of p.figures[id]){const part=document.createElement('div');part.className='feature-crop';part.dataset.crop=key;const entry=key.endsWith('-entry');if(entry){part.classList.add('feature-entry');const label=document.createElement('span');label.textContent=en?'Entrance':'操作入口';part.append(label);}for(const theme of ['dawn','star-night']){const asset=p.images[key][theme],image=document.createElement('img');image.src=`/pages/document/assets/function-guide/${asset.file}`;image.width=asset.width;image.height=asset.height;image.loading='lazy';image.decoding='async';image.className=`feature-shot-${theme}`;image.alt=f.querySelector('figcaption').textContent;part.append(image);}stage.append(part);}
+      else for(const key of p.figures[id]){const part=document.createElement('div');part.className='feature-crop';part.dataset.crop=key;const entry=key.endsWith('-entry');if(entry){part.classList.add('feature-entry');const label=document.createElement('span');label.textContent=en?'Entrance':'操作入口';part.append(label);}for(const theme of ['dawn','star-night']){const asset=p.images[key][theme],image=document.createElement('img');image.src=`${edition?.prefix??"/pages/document"}/assets/function-guide/${asset.file}`;image.width=asset.width;image.height=asset.height;image.loading='lazy';image.decoding='async';image.className=`feature-shot-${theme}`;image.alt=f.querySelector('figcaption').textContent;part.append(image);}stage.append(part);}
       f.prepend(stage);
       if(id!=='02-archiver'){
         const zoom=document.createElement('button');zoom.type='button';zoom.className='feature-zoom cloudig-button cloudig-button-outline';zoom.hidden=true;zoom.setAttribute('aria-expanded','false');zoom.textContent=en?'View larger image':'查看大图';

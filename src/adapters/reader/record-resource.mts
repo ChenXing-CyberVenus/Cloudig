@@ -4,6 +4,7 @@ import { Readable, PassThrough } from "node:stream";
 import { once } from "node:events";
 import type { JsonObject } from "../../core/contracts/types.mts";
 import { validateConversationRecordMetadata, type ObservedRecordResource } from "../../core/records/index.mts";
+import { RECORD_ENCODING_LIMITS } from "../../core/records/record-json-chunks.mts";
 import { parseStreamingJson, type JsonStringSink } from "../parser/json-object-stream.mts";
 import { writeOwnedStagingFile } from "../storage/stream.mts";
 import { recordSchemaIssue } from "../../core/records/schema-registry.mts";
@@ -70,7 +71,7 @@ export async function inspectRecordConversation(filePath: string, signal?: Abort
         signal?.throwIfAborted(); const buffer = Buffer.isBuffer(raw) ? raw : Buffer.from(raw); digest.update(buffer); bytes += buffer.length; yield buffer;
       }
     }
-    const value = await parseStreamingJson(Readable.from(chunks()), signal, { string(at) {
+    const value = await parseStreamingJson(Readable.from(chunks()), signal, { maxDepth: RECORD_ENCODING_LIMITS.conversationDepth, string(at) {
       if (at.length !== 4 || at[0] !== "resources" || typeof at[1] !== "number" || at[2] !== "data_base64" || typeof at[3] !== "number") return undefined;
       let resource = resources.get(at[1]);
       if (!resource) { resource = { digest: createHash("sha256"), bytes: 0, offset: -1, end: -1, segments: 0 }; resources.set(at[1], resource); }

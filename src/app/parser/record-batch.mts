@@ -1,26 +1,27 @@
 import type { JsonObject } from "../../core/contracts/types.mts";
-import { savePreparedRecord } from "../../adapters/library-data/record-parser-commit.mts";
+import { ParseCandidates, savePreparedRecord } from "../../adapters/library-data/record-parser-commit.mts";
 import { RecordSourceReads, RecordStoreConflict, recordFileIdentity, type RecordFileIdentity } from "../../adapters/storage/record-store.mts";
 import { prepareRecordJobs, recordJobSelector, type RecordParseJob, type RecordWorkerProgress } from "./record-workers.mts";
 import { parserErrorMessage } from "./diagnostics.mts";
 import { isSourceContentError } from "./failure-policy.mts";
 import { scanRecordSources, recordParseFailure, clearRecordParseFailure, type RecordParseUnit } from "../../adapters/library-data/record-parse-status.mts";
+import { ConversationIdConflict } from "../../adapters/library-data/record-catalog.mts";
 import { updateRecordSystemLog } from "../../adapters/library-data/record-system-log.mts";
 
 export type RecordBatchItem = Readonly<{ index: number; sourcePath: string; locator?: string }> & (
-  | Readonly<{ status: "created" | "updated"; conversationId: string; path: string; errors: readonly JsonObject[]; maintenanceWarnings: readonly string[] }>
-  | Readonly<{ status: "failed"; message: string; contentFailure: boolean }>
+  | Readonly<{ status: "created" | "updated"; conversationId: string; path: string; newVersion?: boolean; errors: readonly JsonObject[]; maintenanceWarnings: readonly string[] }>
+  | Readonly<{ status: "failed"; message: string; contentFailure: boolean; catalogConflict?: true }>
   | Readonly<{ status: "cancelled" | "not_started" }>
 );
 export type RecordBatchProgress = Readonly<{ index: number; completed: number; total: number; phase: "start" | "extract" | "commit" | "item_done" | "done"; detail?: RecordWorkerProgress }>;
 
 /** The caller confirms the metadata-only range before invoking this execution function. */
 export async function runRecordParseBatch(root: string, jobs: readonly RecordParseJob[], options: Readonly<{
-  parserVersion: string; timestamp: string; keepPrevious?: boolean; directory?: string; directoryIdentity?: RecordFileIdentity; relocateExisting?: boolean; signal?: AbortSignal; workers?: number;
+  parserVersion: string; timestamp: string; keepPrevious?: boolean; incremental?: boolean; directory?: string; directoryIdentity?: RecordFileIdentity; relocateExisting?: boolean; signal?: AbortSignal; workers?: number;
   units?: readonly RecordParseUnit[];
   onProgress?: (event: RecordBatchProgress) => void; onWorkerMetrics?: Parameters<typeof prepareRecordJobs>[2]["onMetrics"];
 }>): Promise<Readonly<{ state: "completed" | "cancelled" | "recovery_required"; items: readonly RecordBatchItem[]; sourceChecks: { hashes: number; reused: number }; maintenanceWarnings: readonly string[] }>> {
-  const sourceReads = new RecordSourceReads(), items: RecordBatchItem[] = jobs.map((job, index) => ({ index, sourcePath: job.sourcePath,
+  const candidates = new ParseCandidates(), sourceReads = new RecordSourceReads(), items: RecordBatchItem[] = jobs.map((job, index) => ({ index, sourcePath: job.sourcePath,
     ...(recordJobSelector(job) ? { locator: recordJobSelector(job)! } : {}), status: "not_started" }));
   let completed = 0, active = -1, state: "completed" | "cancelled" | "recovery_required" = "completed";
   const maintenanceWarnings: string[] = [];
@@ -43,13 +44,13 @@ export async function runRecordParseBatch(root: string, jobs: readonly RecordPar
         emit(active, "commit");
         try {
           if ((outcome.prepared.conversation["source"] as JsonObject)["sha256"] !== units[active]!.source.sha256) throw new TypeError("Source changed after the confirmed selection; refresh before parsing it");
-          const saved = await savePreparedRecord(root, { conversation: outcome.prepared.conversation, sourcePath: job.sourcePath, sourceReads,
+          const saved = await savePreparedRecord(root, { candidates, incremental: options.incremental === true, conversation: outcome.prepared.conversation, sourcePath: job.sourcePath, sourceReads,
             ...(units[active]!.source.agentParts ? {sourceParts:units[active]!.source.agentParts} : {}),
             ...(options.keepPrevious === undefined ? {} : { keepPrevious: options.keepPrevious }), ...(options.directory ? { directory: options.directory } : {}), ...(options.directoryIdentity ? { directoryIdentity: options.directoryIdentity } : {}), ...(options.relocateExisting ? { relocateExisting: true } : {}), ...(options.signal ? { signal: options.signal } : {}) });
-          items[active] = { ...prior, status: saved.replaced ? "updated" : "created", path: saved.path, conversationId: String(saved.conversation["conversation_id"]), errors: outcome.prepared.errors, maintenanceWarnings: saved.maintenanceWarnings };
+          items[active] = { ...prior, ...(saved.newVersion ? {newVersion:true} : {}), status: saved.replaced ? "updated" : "created", path: saved.path, conversationId: String(saved.conversation["conversation_id"]), errors: outcome.prepared.errors, maintenanceWarnings: saved.maintenanceWarnings };
         } catch (e) {
           if (options.signal?.aborted || e instanceof Error && e.name === "AbortError") throw e;
-          items[active] = { ...prior, status: "failed", message: parserErrorMessage(e, "Saving the parsed record failed"), contentFailure: false };
+          items[active] = { ...prior, status: "failed", message: parserErrorMessage(e, "Saving the parsed record failed"), contentFailure: false, ...(e instanceof ConversationIdConflict ? { catalogConflict: true } : {}) };
           if (e instanceof RecordStoreConflict && e.operationId) { state = "recovery_required"; completed++; emit(active, "item_done"); break; }
         }
       }
@@ -64,7 +65,10 @@ export async function runRecordParseBatch(root: string, jobs: readonly RecordPar
     if (item.status === "not_started" || item.status === "cancelled") continue;
     const unit = units[item.index]!;
     try {
-      if (item.status === "failed") await recordParseFailure(root, unit, item.message, item.contentFailure);
+      // UUID conflicts belong to the current catalog, not to the source bytes.
+      if (item.status === "failed") {
+        if (!item.catalogConflict) await recordParseFailure(root, unit, item.message, item.contentFailure);
+      }
       else await clearRecordParseFailure(root, unit);
     } catch (e) { maintenanceWarnings.push(parserErrorMessage(e, "Parser status could not be saved")); }
     logs.push({ path: item.sourcePath, ...(item.locator ? { locator: item.locator } : {}), recorded_at: options.timestamp,

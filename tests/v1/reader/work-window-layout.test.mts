@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { bindWorkWindowLayout, readWorkSize, workWindowHeight } from "../../../src/ui/shared/conversation-renderer/work-window-layout.mts";
+import { installWorkVisibility } from "../../../src/ui/shared/conversation-renderer/work-visibility.mts";
 import { interactiveClient } from "../../../src/ui/shared/conversation-renderer/interactive-client.mts";
 
 test("flow windows fit contents while viewport works and long content share the available cap",()=>{
@@ -29,4 +30,40 @@ test("runtime detects authored viewport roots but not an internal control height
   dom.window.dispatchEvent(new dom.window.Event('load'));assert.equal(sent.find(v=>v.kind==='resize')?.detail.layout,expected);
   dom.window.dispatchEvent(new dom.window.Event('pagehide'));dom.window.close();
  }
+});
+
+test("offscreen work suspends recurring jobs and only a matching parent can reclaim an untouched frame",()=>{
+  const dom=new JSDOM('<input><audio></audio>',{url:"https://work.test",runScripts:"outside-only",pretendToBeVisual:true});
+  const w=dom.window;
+  const replies:unknown[]=[], frames:FrameRequestCallback[]=[];
+  let tick:()=>void=()=>assert.fail("timer not started"),count=0;
+  w.postMessage=payload=>{replies.push(payload.detail)};
+  w.setInterval=((callback:()=>void)=>{tick=callback;return 3}) as typeof w.setInterval;
+  w.requestAnimationFrame=fn=>frames.push(fn);
+  const send=(kind:string,detail:unknown,token="one")=>w.dispatchEvent(new w.MessageEvent("message",{source:w as unknown as Window,data:{kind,protocol:"work",token,detail}}));
+  try {
+    w.eval(`(${installWorkVisibility.toString()})("work","one")`);
+    w.setInterval(()=>count++,17);
+    send("visibility",false,"other");tick();assert.equal(count,1);
+    send("visibility",false);tick();assert.equal(count,1);
+    w.cancelAnimationFrame(w.requestAnimationFrame(()=>assert.fail("cancelled frame ran")));
+    w.requestAnimationFrame(()=>count++);
+    assert.equal(frames.length,0);
+    send("reclaim",21,"other");send("reclaim",22);
+    assert.deepEqual(replies,[22]);
+    w.sessionStorage.setItem("progress","saved");send("reclaim",23);w.sessionStorage.clear();
+    send("visibility",true);
+    for(const f of frames)f(1);
+    tick();assert.equal(count,3);
+    w.document.querySelector("input")!.dispatchEvent(new w.Event("input"));
+    send("visibility",false);send("reclaim",24);
+    const audio=w.document.querySelector("audio")!;
+    Object.defineProperty(audio,"paused",{value:false,configurable:true});
+    audio.dispatchEvent(new w.Event("play"));
+    tick();assert.equal(count,4);
+    Object.defineProperty(audio,"paused",{value:true});
+    audio.dispatchEvent(new w.Event("pause"));
+    tick();assert.equal(count,4);
+    send("reclaim",25);assert.deepEqual(replies,[22]);
+  } finally {w.close()}
 });

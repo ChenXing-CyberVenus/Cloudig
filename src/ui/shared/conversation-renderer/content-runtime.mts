@@ -26,6 +26,93 @@ function externalHttpUrl(value: string): boolean {
   }
 }
 
+let noteScope = 0;
+
+// Parse inert typography as tokens. Never enable arbitrary HTML in Markdown:
+// code spans/fences, escaped delimiters and literal tags with attributes stay text.
+function readingMarkup(md: MarkdownItInstance): void {
+  md.inline.ruler.before("html_inline", "cloudig_typography", (state, silent) => {
+    if (state.src[state.pos] !== "<") return false;
+    const tag = /^<(\/?)(sup|sub|mark|kbd|ins|del|u|s|small)>|^<br\s*\/?>/iu.exec(state.src.slice(state.pos, state.pos + 16));
+    if (!tag || state.pos + tag[0].length > state.posMax) return false;
+    if (!silent) {
+      const token = state.push("html_inline", "", 0);
+      token.content = tag[2] ? "<" + tag[1] + tag[2].toLowerCase() + ">" : "<br>";
+    }
+    state.pos += tag[0].length;
+    return true;
+  });
+
+  // Delimiters may share one line with the summary and body, or surround
+  // ordinary Markdown blocks. Emit ONLY known tags, parse the text as Markdown.
+  md.block.ruler.before("html_block", "cloudig_disclosure", (state, start, _end, silent) => {
+    if (state.sCount[start]! - state.blkIndent >= 4) return false;
+    const pos = state.bMarks[start]! + state.tShift[start]!;
+    if (state.src[pos] !== "<") return false;
+    const line = state.src.slice(pos, state.eMarks[start]).trim();
+    if (!/^<(?:details(?:\s+open)?|summary|\/details)>/iu.test(line)) return false;
+    const open = /^<details(\s+open)?>/iu.exec(line);
+    let body = line.slice(open?.[0].length ?? 0).trim();
+    const close = /<\/details>$/iu.test(body);
+    if (close) body = body.slice(0, -10).trim();
+    const heading = /^<summary>(.*?)<\/summary>/iu.exec(body);
+    if (!open && !heading && body) return false;
+    if (silent) return true;
+    const inline = (content: string) => {
+      const t = state.push("inline", "", 0);
+      t.content = content; t.children = []; t.map = [start, start + 1];
+    };
+    if (open) {
+      const token = state.push("details_open", "details", 1);
+      if (open[1]) token.attrSet("open","open");
+    }
+    if (heading) {
+      state.push("summary_open", "summary", 1);
+      inline(heading[1]!);
+      state.push("summary_close", "summary", -1);
+      body = body.slice(heading[0].length).trim();
+    }
+    if (body) {
+      state.push("paragraph_open", "p", 1);
+      inline(body);
+      state.push("paragraph_close", "p", -1);
+    }
+    if (close) state.push("details_close", "details", -1);
+    state.line = start + 1;
+    return true;
+  }, { alt:["paragraph"] });
+
+  // An article can contain many independent [^1] notes, including on append.
+  md.core.ruler.before("block", "cloudig_note_scope", state => {
+    if (state.src.includes("[^") || state.src.includes("^[")) state.env['docId'] = "note" + (++noteScope);
+  });
+  // A standalone note definition can survive a split at a diagram. The
+  // plugin normally discards unused definitions. Keep the original lines.
+  md.core.ruler.before("footnote_tail", "cloudig_unpaired_notes", state => {
+    const refs = (state.env['footnotes'] as {refs?:Record<string,number>} | undefined)?.refs;
+    if (!refs) return;
+    let unpaired = false;
+    state.tokens = state.tokens.filter((t, i) => {
+      if (t.type === "footnote_reference_close" && unpaired) {
+        unpaired = false;
+        return false;
+      }
+      const key = t.meta?.["label"];
+      if (t.type !== "footnote_reference_open" || typeof key !== "string" || refs[":" + key] !== -1) return true;
+      unpaired = true;
+      const label = new state.Token("text", "", 0);
+      label.content = "[^" + key + "]: ";
+      const line = state.tokens[i + 2];
+      if (state.tokens[i + 1]?.type === "paragraph_open" && line?.type === "inline" && line.children) {
+        line.children.unshift(label);
+        return false;
+      }
+      t.type = "text"; t.content = label.content;
+      return true;
+    });
+  });
+}
+
 export function createMarkdownRenderer(options: Readonly<{ localResources?: boolean }> = {}): MarkdownItInstance {
   const markdown = new MarkdownIt({
     html: false,
@@ -35,7 +122,8 @@ export function createMarkdownRenderer(options: Readonly<{ localResources?: bool
     highlight: highlightCode
   });
   const validMarkdownLink = markdown.validateLink;
-  if (options.localResources) markdown.use(footnote);
+  markdown.use(footnote);
+  if (!options.localResources) readingMarkup(markdown);
   markdown.validateLink = value => externalHttpUrl(value) || options.localResources === true && validMarkdownLink(value) && !/^[a-z][a-z\d+.-]*:/iu.test(value);
   markdown.renderer.rules["softbreak"] = (_tokens, _index, _options, env) => env?.["preserveLineBreaks"] ? "<br>\n" : "\n";
   markdown.use(texmath, {

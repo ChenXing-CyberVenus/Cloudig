@@ -1,3 +1,5 @@
+import { trustBadge } from "../../work-trust.js";
+import { webSources, agentPlatforms as agentPlatformDefinitions } from "../../platforms.js";
 import { formatTimeRange } from "/shared/time/endpoint-editor.js";
 import { bindOverflowText } from "../../overflow-text.js";
 import { localizePlatformLabel } from "../../platform-labels.js";
@@ -12,32 +14,10 @@ import {
   normalizeArchiveWorkflow
 } from "../../archive-workflow.js";
 
-// The wood-rail selector is deliberately limited to the twelve official
-// platforms. Agent Tool sources remain first-class archive sources, but they
-// are not bookmark platforms and must not make this fixed two-row rail grow.
-const platformDefinitions = Object.freeze([
-  ["chatgpt", "ChatGPT", "/assets/platforms/platform-chatgpt.svg"],
-  ["claude", "Claude", "/assets/platforms/platform-claude.svg"],
-  ["gemini", "Gemini", "/assets/platforms/platform-gemini.svg"],
-  ["grok", "Grok", "/assets/platforms/platform-grok.svg"],
-  ["mistral", "Mistral", "/assets/platforms/platform-mistral.svg"],
-  ["zai", "Z.ai", "/assets/platforms/platform-zai.svg"],
-  ["deepseek", "DeepSeek", "/assets/platforms/platform-deepseek.svg"],
-  ["doubao", "豆包", "/assets/platforms/platform-doubao.png"],
-  ["qwen", "Qwen", "/assets/platforms/platform-qwen.svg"],
-  ["kimi", "Kimi", "/assets/platforms/platform-kimi.svg"],
-  ["yuanbao", "元宝", "/assets/platforms/platform-yuanbao.svg"],
-  ["chatglm", "ChatGLM", "/assets/platforms/platform-chatglm.svg"]
-]);
-
-const agentPlatformDefinitions = Object.freeze([
-  ["cline", "Cline", "/assets/platforms/platform-cline.svg"],
-  ["sillytavern", "SillyTavern", "/assets/platforms/platform-sillytavern.svg"],
-  ["kimi-code", "Kimi Code", "/assets/platforms/platform-kimi-code.svg"],
-  ["claude-code", "Claude Code", "/assets/platforms/platform-claude-code.svg"],
-  ["codex", "Codex", "/assets/platforms/platform-codex.svg"]
-]);
-
+// Keep the original sequence for familiar sources. New web platforms fill the first row.
+const readerOrder = ["chatgpt","claude","gemini","grok","mistral","zai","deepseek","doubao","qwen","kimi","yuanbao","chatglm"];
+const preferred = new Map(readerOrder.map((id,index)=>[id,index]));
+const platformDefinitions = [...webSources].sort(([a],[b])=>(preferred.get(a) ?? Infinity)-(preferred.get(b) ?? Infinity));
 const allPlatformDefinitions = Object.freeze([...platformDefinitions, ...agentPlatformDefinitions]);
 const assetByPlatform = new Map(allPlatformDefinitions.map(([id, _label, asset]) => [id, asset]));
 
@@ -135,8 +115,21 @@ function renderPlatforms(root, selected, onChange, language) {
     });
     target.append(button);
   };
-  for (const entry of platformDefinitions) render(entry, official);
-  for (const entry of agentPlatformDefinitions) render(entry, agents, true);
+  const columns = 7;
+  const populate = (container, entries, agent) => {
+    const rows = Math.ceil(entries.length / columns);
+    const last = entries.length % columns;
+    for (const [i, entry] of entries.entries()) {
+      render(entry, container, agent);
+      if (last && i === entries.length - last) container.lastElementChild.style.gridColumn = (columns - last + 1) + " / span 2";
+    }
+    return rows;
+  };
+  const officialRows = populate(official, platformDefinitions, false);
+  const agentRows = populate(agents, agentPlatformDefinitions, true);
+  root.style.setProperty("--web-rows", String(officialRows));
+  root.style.setProperty("--agent-rows", String(agentRows));
+  root.style.setProperty("--source-columns", String(columns));
   host.append(official, agents);
   sync();
   const toggle = root.querySelector("[data-reader-platform-toggle]");
@@ -352,7 +345,7 @@ function renderReaderTotal(root, model, language) {
   const count = Number.isSafeInteger(model.catalog_total) ? model.catalog_total : Number.isSafeInteger(model.total) ? model.total : (model.items ?? []).length;
   total.textContent = count > 0
     ? language === "en" ? `Total ${count} conversation${count === 1 ? "" : "s"}` : `总${count}篇对话`
-    : language === "en" ? "No conversations" : "暂无会话";
+    : language === "en" ? "No conversations" : "暂无对话";
   total.title = total.textContent;
 }
 
@@ -406,9 +399,19 @@ function renderRows(root, model, language, timeField, onOpen, onMenu) {
       const menu = document.createElement("button");
       menu.type = "button";
       menu.className = "reader-row-menu";
-      menu.setAttribute("aria-label", language === "en" ? `Actions for ${title.textContent}` : `${title.textContent}的操作`);
+      menu.title = language === "en" ? "Edit and manage" : "编辑与管理";
+      menu.setAttribute("aria-label", menu.title + " · " + title.textContent);
+      const pen = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      pen.setAttribute("viewBox", "0 0 24 24");
+      pen.setAttribute("aria-hidden", "true");
+      const nib = document.createElementNS(pen.namespaceURI, "path");
+      nib.setAttribute("fill", "currentColor");
+      nib.setAttribute("d", "M11.4 8.5 17.1 2.8a2.9 2.9 0 0 1 4.1 4.1l-5.7 5.7z M9.7 10.2l.9-.9 4.1 4.1-.9.9z M9 11.1l3.9 3.9-2.1 4.5-7.6 2.1 4.3-4.3a1.3 1.3 0 1 0-.8-.8l-4.3 4.3 2.1-7.6z");
+      pen.append(nib);
+      menu.append(pen);
       button.append(copy);
       rowRoot.append(button, menu);
+      if(row.trust)rowRoot.append(trustBadge(row));
       button.addEventListener("click", () => onOpen(row));
       menu.addEventListener("click", () => onMenu(row, menu));
       host.append(rowRoot);
@@ -437,7 +440,7 @@ function renderDust(root) {
 }
 
 function applyNames(root, state) {
-  for (const [key, zh, en] of [["previous", "上一篇会话", "Previous conversation"], ["next", "下一篇会话", "Next conversation"]]) {
+  for (const [key, zh, en] of [["previous", "上一篇对话", "Previous conversation"], ["next", "下一篇对话", "Next conversation"]]) {
     const button = root.querySelector(`[data-reader-${key}]`);
     if (button) { button.title = state.language === "en" ? en : zh; button.setAttribute("aria-label", button.title); }
   }
@@ -458,7 +461,11 @@ function updateGeometry(root) {
   const topbar = root.querySelector(".reader-topbar").getBoundingClientRect(), brand = root.querySelector(".reader-brand").getBoundingClientRect(), actions = root.querySelector(".reader-topbar-actions").getBoundingClientRect();
   if (topbar.width > 0) {
     const middle = topbar.left + topbar.width / 2, gap = 12;
-    root.style.setProperty("--reader-total-max-width", `${Math.max(0, Math.floor(2 * (Math.min(middle - brand.right, actions.left - middle) - gap)))}px`);
+    const span = Math.max(0, actions.left-brand.right-2*gap);
+    const half = Math.min(span/2,(root.lang||root.ownerDocument?.documentElement.lang)==="en"?125:88);
+    const center = Math.max(brand.right+gap+half,Math.min(middle,actions.left-gap-half));
+    root.style.setProperty("--reader-total-center", (center-topbar.left)+"px");
+    root.style.setProperty("--reader-total-max-width", Math.max(0,Math.floor(2*Math.min(center-brand.right-gap,actions.left-center-gap)))+"px");
   }
   const bodyHeight = Math.max(1, root.querySelector(".reader-body").clientHeight);
   root.style.setProperty("--reader-scene-scale", String(bodyHeight / 1032));
@@ -548,10 +555,25 @@ export function mountReaderCover(options) {
       : []
   });
 
+  let paintedModel, paintedLanguage, paintedTime;
+  const paintRows = () => {
+    const language = options.state.language;
+    if (paintedModel === model && paintedLanguage === language && paintedTime === query.time_field) {
+      renderReaderTotal(root, model, language);
+      return;
+    }
+    renderRows(root, model, language, query.time_field, selectAndOpen, openRowMenu);
+    paintedModel = model;
+    paintedLanguage = language;
+    paintedTime = query.time_field;
+  };
+
   const selectForReading = (row) => {
-    selectedCapability = row.capability;
-    model = selectedModel(model);
-    renderRows(root, model, options.state.language, query.time_field, selectAndOpen, openRowMenu);
+    if (selectedCapability !== row.capability) {
+      selectedCapability = row.capability;
+      model = selectedModel(model);
+      paintRows();
+    }
     // The narrow catalog is a temporary overlay, not a second reading column.
     // Finish its selection before opening the article it would otherwise cover.
     if (root.dataset.catalogOverlay === "true") {
@@ -669,8 +691,10 @@ export function mountReaderCover(options) {
     closeRowMenu();
     renderRowMenu(root, row, trigger, options.state.language, directories(), async (operation) => {
       closeRowMenu();
-      await options.onArchiveAction?.(operation);
-      await refresh();
+      // Editing refreshes on save. Opening/cancelling the dialog has no
+      // effect on the list or its current scroll position.
+      const changed = await options.onArchiveAction?.(operation);
+      if (operation.action !== "edit" && changed && !controller.signal.aborted) await refresh();
     });
   };
 
@@ -731,7 +755,8 @@ export function mountReaderCover(options) {
       const knownDirectories = new Set(directories().map((entry) => entry.capability));
       selectedDirectories = new Set([...selectedDirectories].filter((capability) => knownDirectories.has(capability)));
       renderDirectoryState();
-      renderRows(root, model, options.state.language, query.time_field, selectAndOpen, openRowMenu);
+      paintRows();
+      return model;
     } catch (error) {
       // Preserve the last complete model; query failure never flashes an empty list.
       if (!controller.signal.aborted) options.onWorkflowError?.(error);
@@ -748,11 +773,13 @@ export function mountReaderCover(options) {
   const applyReaderWorkflow = async (next) => {
     if (workflowBusy) return;
     const previous = workflow;
-    workflow = normalizeArchiveWorkflow(next);
+    const normalized = normalizeArchiveWorkflow(next);
+    if (workflow.sort === normalized.sort && workflow.time_field === normalized.time_field) return;
+    workflow = normalized;
     query.sort = archiveQuerySort(workflow.sort);
     query.time_field = archiveQueryTimeField(workflow.time_field);
     renderSortState();
-    renderRows(root, model, options.state.language, query.time_field, selectAndOpen, openRowMenu);
+    paintRows();
     workflowBusy = true;
     try {
       const stored = await options.onWorkflowChange?.(workflow);
@@ -766,7 +793,7 @@ export function mountReaderCover(options) {
       query.sort = archiveQuerySort(workflow.sort);
       query.time_field = archiveQueryTimeField(workflow.time_field);
       renderSortState();
-      renderRows(root, model, options.state.language, query.time_field, selectAndOpen, openRowMenu);
+      paintRows();
       await options.onWorkflowError?.(error);
     } finally {
       workflowBusy = false;
@@ -788,7 +815,7 @@ export function mountReaderCover(options) {
   model = selectedModel(model);
   renderDirectoryState();
   renderSortState();
-  renderRows(root, model, options.state.language, query.time_field, selectAndOpen, openRowMenu);
+  paintRows();
   applyNames(root, options.state);
   root.querySelector("[data-reader-library-label]").textContent = options.libraryLabel ?? "cloudig\\inbox";
 
@@ -797,6 +824,7 @@ export function mountReaderCover(options) {
     onContent(value) { options.onContentSearch?.({ query: value, selection: selectedDirectories.size ? [...selectedDirectories] : ["all"], directories: directories(), platforms: allPlatformDefinitions.map(([value, name]) => ({ value, label: localizePlatformLabel(value, name, options.state.language) })), ...(selectedPlatforms.size ? { selectedPlatforms: [...selectedPlatforms] } : {}) }); }
   });
   root.querySelector("[data-reader-directory='all']").addEventListener("click", () => {
+    if (!selectedDirectories.size) return;
     selectedDirectories.clear();
     renderDirectoryState();
     refresh();
@@ -809,8 +837,10 @@ export function mountReaderCover(options) {
     }, { signal: controller.signal });
   }
   root.querySelector("[data-reader-directory-confirm]").addEventListener("click", () => {
+    const changed = pendingDirectories.size !== selectedDirectories.size || [...pendingDirectories].some(k => !selectedDirectories.has(k));
     selectedDirectories = new Set(pendingDirectories);
     closeDirectoryOverlay();
+    if (!changed) return;
     renderDirectoryState();
     refresh();
   }, { signal: controller.signal });
@@ -864,10 +894,12 @@ export function mountReaderCover(options) {
   return {
     element: root,
     selectForReading,
+    directories,
+    refreshArchives: refresh,
     refreshAll: refresh,
     updateHeader(nextState) {
       options.state = nextState;
-      renderReaderTotal(root, model, nextState.language);
+      paintRows();
     },
     updateState(nextState) {
       options.state = nextState;
@@ -878,7 +910,7 @@ export function mountReaderCover(options) {
       applyNames(root, nextState);
       renderDirectoryState();
       renderSortState();
-      renderRows(root, model, nextState.language, query.time_field, selectAndOpen, openRowMenu);
+      paintRows();
       updateGeometry(root);
       requestAnimationFrame(() => { if (!controller.signal.aborted) updateGeometry(root); });
     },

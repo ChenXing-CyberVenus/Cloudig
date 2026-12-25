@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cloudig.local/records/conversation/1.0.3",
+  "$id": "https://cloudig.local/records/conversation/1.0.5",
+  "title": "Cloudig conversation · 1.0.5",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,12 +11,13 @@
     "lifecycle",
     "source",
     "platform",
+    "style",
     "identity",
     "messages"
   ],
   "properties": {
     "schema": {
-      "const": "cloudig/conversation/1.0.3"
+      "const": "cloudig/conversation/1.0.5"
     },
     "conversation_id": {
       "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/uuid"
@@ -24,7 +26,8 @@
       "$ref": "#/$defs/parser"
     },
     "lifecycle": {
-      "$ref": "#/$defs/lifecycle"
+      "$ref": "#/$defs/lifecycle",
+      "description": "首次解析时间以 first_parsed_at 为准，conversation_id 仅表示身份。"
     },
     "source": {
       "$ref": "#/$defs/source"
@@ -32,6 +35,9 @@
     "platform": {
       "type": "string",
       "minLength": 1
+    },
+    "style": {
+      "$ref": "https://cloudig.local/records/style/1.0.0#/$defs/conversation"
     },
     "title": {
       "type": "object",
@@ -52,10 +58,12 @@
       "items": {
         "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/nameText"
       },
-      "uniqueItems": true
+      "uniqueItems": true,
+      "description": "来源明确归属于会话或发言的模型，可汇总去重。不得采信当前选择器或从昵称推测。"
     },
     "message_time": {
       "type": "object",
+      "description": "来源对话的消息时间范围。已知时保留在文件中，不随节选、分支选择或折叠重算。",
       "additionalProperties": false,
       "required": [
         "start"
@@ -72,33 +80,21 @@
     "identity": {
       "type": "array",
       "items": {
-        "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/sourceFront"
+        "$ref": "#/$defs/sourceFront"
       }
     },
     "messages": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "items"
-      ],
-      "properties": {
-        "current": {
-          "type": "string",
-          "minLength": 1
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/message"
-          }
-        }
-      }
+      "$ref": "#/$defs/sequence"
+    },
+    "marks": {
+      "$ref": "#/$defs/marks"
     },
     "resources": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/resource"
-      }
+      },
+      "description": "内嵌文件按原始字节顺序每 196608 字节独立编码一段 Base64，最后一段可短。空文件无正文段。"
     },
     "references": {
       "type": "array",
@@ -110,7 +106,8 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/limitation"
-      }
+      },
+      "description": "采云写入时核对登记码。读取保留未知码。缺陷说明不承载遗漏的消息。"
     }
   },
   "$defs": {
@@ -260,10 +257,6 @@
           "type": "string",
           "minLength": 1
         },
-        "parent": {
-          "type": "string",
-          "minLength": 1
-        },
         "speaker": {
           "type": "string",
           "minLength": 1
@@ -271,12 +264,41 @@
         "timestamp": {
           "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/utc"
         },
+        "refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/reply"
+          }
+        },
         "content": {
           "type": "array",
+          "minItems": 0,
           "items": {
             "$ref": "#/$defs/block"
+          },
+          "description": "属于本次发言的内容块，按来源顺序保留思考、工具、状态和正文。纯占位且无任何独立信息或引用的节点不写入。"
+        },
+        "marks": {
+          "$ref": "#/$defs/marks"
+        },
+        "messages": {
+          "$ref": "#/$defs/sequence",
+          "description": "来源明确挂在本消息下的独立消息，可有自己的发言者、回复或标记，不要求一定有时间。"
+        }
+      },
+      "if": {
+        "properties": {
+          "content": {
+            "minItems": 1,
+            "type": "array"
           }
         }
+      },
+      "then": {
+        "required": [
+          "speaker"
+        ]
       }
     },
     "textBlock": {
@@ -1179,6 +1201,309 @@
           "$ref": "#/$defs/containerBlock"
         }
       ]
+    },
+    "sequence": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "description": "根层、消息内部和分支路线都遵循同一规则。分叉只能是所在数组的末项，须通过配套语义校验。"
+    },
+    "marks": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "$ref": "#/$defs/mark"
+      }
+    },
+    "inclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref"
+      ],
+      "properties": {
+        "ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "const": "include"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "reply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "reply_to"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "excerpt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "fork": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "branches"
+      ],
+      "properties": {
+        "branches": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/step"
+            }
+          },
+          "description": "各条路线按可确认的原平台版本顺序排列。每条路线包含自己的全部后续。"
+        },
+        "selected": {
+          "type": "string",
+          "minLength": 1,
+          "description": "来源明确选定的路线入口 ID，不移动原路线顺序。"
+        }
+      }
+    },
+    "mark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "emoji",
+            "like",
+            "dislike"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "authors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/attribution"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "count"
+          ]
+        },
+        {
+          "required": [
+            "authors"
+          ]
+        }
+      ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "emoji"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "value"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "value"
+          ]
+        }
+      }
+    },
+    "attribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "identity": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "created_at": {
+          "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/utc"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "identity"
+          ]
+        },
+        {
+          "required": [
+            "role"
+          ]
+        },
+        {
+          "required": [
+            "created_at"
+          ]
+        }
+      ],
+      "not": {
+        "required": [
+          "identity",
+          "role"
+        ]
+      },
+      "description": "只按来源证据记录。只知角色就保留角色，不根据目标消息发言者或身份表人数推断。"
+    },
+    "step": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/message"
+        },
+        {
+          "$ref": "#/$defs/inclusion"
+        },
+        {
+          "$ref": "#/$defs/fork"
+        }
+      ]
+    },
+    "sourceFront": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "source_id",
+        "names",
+        "kind",
+        "role"
+      ],
+      "properties": {
+        "schema": {
+          "const": "cloudig/identity/1.0.0"
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/name"
+          }
+        },
+        "display_name": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/kind"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "image": {
+          "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/relativePath"
+        },
+        "created_at": {
+          "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/utc"
+        },
+        "edited_at": {
+          "$ref": "https://cloudig.local/records/common/1.0.0#/$defs/utc"
+        },
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "image_resource": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本篇 resources 内的图片编号。"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "role": {
+                "enum": [
+                  "tool",
+                  "system"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "world",
+                  "subject"
+                ],
+                "properties": {
+                  "world": {
+                    "const": "terran"
+                  },
+                  "subject": {
+                    "const": "program"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "not": {
+        "required": [
+          "image",
+          "image_resource"
+        ]
+      }
     }
   }
 }

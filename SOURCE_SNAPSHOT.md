@@ -1,6 +1,6 @@
-# Cloudig 1.0.13 source snapshot
+# Cloudig 1.0.14 source snapshot
 
-Production code is copied byte-for-byte from build commit `b4768aaf1ebc7b7da7f380c74ff42349f512dfd7`, the source of the signed 1.0.13 installer. README version links and this snapshot metadata are release documentation. The included bookmark package is the exact accepted set 2026.12.07.2 from that installer.
+Production code is copied byte-for-byte from build commit `c3157f21e64e17fb869f51ca5a5a6c22df50e2d1`, the source of the signed 1.0.14 installer. README version links and this snapshot metadata are release documentation. The included bookmark package is the exact accepted set 2026.12.24.4 from that installer.
 
 This is an inspectable source snapshot, without local development history, personal libraries, private test inputs, or platform examples. Public product documents and examples remain available at https://chenxing-cybervenus.github.io/Cloudig/.
 

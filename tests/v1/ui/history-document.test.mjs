@@ -3,11 +3,29 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import MarkdownIt from 'markdown-it';
+import { documentTables } from '../../../scripts/document-tables.mjs';
 import { compileHistory, compileDialogueSources, historyPublicationOptions, historyManuscriptForPackage } from '../../../scripts/build-history-document.mjs';
 import { compileAppeal } from '../../../scripts/compile-history-appeal.mjs';
 import { ornament } from '../../../src/ui/shell/pages/document/history-ornaments.js';
 
 const md = new MarkdownIt({ html: true }), root = 'src/ui/shell/pages/document';
+test('roadmap release plans share bilingual links and leave the published chapter links intact', async () => {
+  for (const lang of ['zh-CN', 'en']) {
+    const { volumes } = JSON.parse(await readFile(`${root}/content/history-${lang}.json`, 'utf8'));
+    const roadmap = volumes.find(v => v.id === 'future');
+    const labels = new Map(roadmap.sections.map(s => [s.id, s.label]));
+    assert.equal(labels.size, roadmap.sections.length);
+    assert.match(labels.get('history-future-2'), /^V1\.0\s/u);
+    assert.match(labels.get('history-future-3'), /^(未来可能会做的|Possible Future Work)$/u);
+    assert.match(labels.get('history-future-4'), /^V2\.0\s/u);
+    assert.match(labels.get('history-future-5'), /^V3\.0\s/u);
+    const dom = new JSDOM(roadmap.html);
+    const plan = dom.window.document.getElementById('history-future-v1-0-15');
+    assert.match(plan.textContent, lang === 'en' ? /only the components that have changed/u : /只下载有变化的组件/u);
+    assert.match(labels.get('history-future-v1-1'), /DawnGlow\.WingedPages/u);
+    dom.window.close();
+  }
+});
 test('history citation labels stay small instead of scaling with headings', async () => {
   const css = await readFile(`${root}/history.css`, 'utf8');
   const rule = css.match(/\.history-prose \.source-note-ref\s*\{([^}]+)\}/u)?.[1];
@@ -25,9 +43,14 @@ test('history citation labels stay small instead of scaling with headings', asyn
 for (const language of ['zh-CN', 'en']) test(`history ${language}: signed source still reconstructs all prose, 54 illustrations and its original 639 sources`, async () => {
   const source = await readFile(`src/ui/documents/history/${language}.md`, 'utf8'), options = await historyPublicationOptions(), data = compileHistory(source, language, { ...options, dialogues: null, prefaceEnglish: null });
   assert.equal(data.volumes.length, 8);
+  for (const n of ['32','33']) {
+    const work=data.volumes.find(v=>v.id==='sol');
+    assert(work.notes['sol-'+n].references.length>0);
+    assert(JSDOM.fragment(work.html).querySelector('td a[data-history-note="sol-'+n+'"]'));
+  }
   assert.equal(data.volumes[6].id, 'appeal'); assert.equal(data.volumes[7].id, 'references');
   assert.equal(data.volumes.reduce((n, v) => n + Object.keys(v.notes).length, 0), 639);
-  const input = new JSDOM(`<main>${md.render(source)}</main>`).window.document.querySelector('main');
+  const input = new JSDOM(`<main>${md.render(documentTables(source))}</main>`).window.document.querySelector('main');
   const start = [...input.children].find(n => n.matches('h2') && /^(未来路线|Future Roadmap)$/u.test(n.textContent));
   while (input.firstChild !== start) input.firstChild.remove();
   const outputs = data.volumes.filter(v => v.id !== 'appeal').map(volume => {

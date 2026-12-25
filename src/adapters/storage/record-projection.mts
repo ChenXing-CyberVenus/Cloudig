@@ -16,7 +16,7 @@ export async function writeRecordInternalJson(root: string, relative: string, te
 }
 
 async function publishInternalJson(root: string, relative: string, text: string, durable:boolean): Promise<void> {
-  if (!/^appdata\/(?:indexes\/|logs\/|parse-failures\/).+\.json$/u.test(relative)) throw new TypeError("Unexpected internal JSON path");
+  if (relative !== "appdata/imports/inbox.json" && relative !== "appdata/trust.json" && relative !== "appdata/device/incremental-guide.json" && !/^appdata\/(?:indexes\/|logs\/|parse-failures\/).+\.json$/u.test(relative)) throw new TypeError("Unexpected internal JSON path");
   const target = await resolveRecordPath(root, relative); await mkdir(path.dirname(target), { recursive: true });
   const temporary = path.join(path.dirname(target), `.projection-${uuidV7()}.next`), handle = await open(temporary, "wx", 0o600);
   let owned: { dev: bigint; ino: bigint } | undefined, installed = false;

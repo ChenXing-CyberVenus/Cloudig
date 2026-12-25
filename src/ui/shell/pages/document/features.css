@@ -14,6 +14,7 @@
 .feature-document .feature-prose p { margin: 14px 0; }
 .feature-document .feature-prose li + li { margin-top: 8px; }
 .feature-document .feature-prose table { width: 100%; margin: 24px 0; table-layout: auto; }
+.feature-document .feature-prose th { min-inline-size: min(6em, 22vw); word-break: normal; overflow-wrap: normal; text-wrap: balance; }
 .feature-document .feature-prose td { overflow-wrap: anywhere; }
 .feature-figure { margin: 28px 0 32px; padding: 16px 0; border-block: 1px solid var(--standard-rule); }
 .feature-figure-parts { display: grid; gap: 16px; justify-items: center; }

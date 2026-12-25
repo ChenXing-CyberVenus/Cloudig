@@ -15,7 +15,8 @@ function throwIfAborted(signal?: AbortSignal): void {
 export async function fingerprintFile(filePath: string, signal?: AbortSignal): Promise<ByteFingerprint> {
   const hash = createHash("sha256");
   let bytes = 0;
-  for await (const chunk of createReadStream(filePath)) {
+  // Hash large archives in bounded chunks without tens of thousands of small reads.
+  for await (const chunk of createReadStream(filePath, { highWaterMark: 1024 * 1024 })) {
     throwIfAborted(signal);
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     hash.update(buffer);

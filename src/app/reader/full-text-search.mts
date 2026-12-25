@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../core/records/sequence.mts";
 import { containerDisplay } from "../../core/records/content-container.mts";
 import { DIL_VIEW_FORMAT } from "../../core/records/dil-program.mts";
 import MarkdownIt from "markdown-it";
@@ -85,7 +86,7 @@ export function* scanConversationMessages(conversation: JsonObject, input: Reado
   const roles = new Map((Array.isArray(conversation["identity"]) ? conversation["identity"].filter(isJsonObject) : []).map(f => [String(f["source_id"]), f["role"]]));
   const table = (value: JsonValue | undefined) => new Map((Array.isArray(value) ? value.filter(isJsonObject) : []).map(v => [String(v["id"]), v]));
   const resources = table(conversation["resources"]), references = table(conversation["references"] ?? conversation["sources"]);
-  const tree = conversation["messages"], messages = Array.isArray(tree) ? tree : isJsonObject(tree) && Array.isArray(tree["items"]) ? tree["items"] : [];
+  const messages = messageDefinitions(conversation);
   for (const [index, message] of messages.entries()) {
     input.signal?.throwIfAborted(); if (!isJsonObject(message)) continue;
     const texts = new Map<SearchCategory, string[]>();

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile, realpath, lstat, rm, readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, realpath, lstat, utimes, rm, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createRecordLibrary } from "../../../src/adapters/library-data/record-library.mts";
+import { setDirectoryTrust } from "../../../src/adapters/library-data/file-trust.mts";
 import { readRecordCatalog } from "../../../src/adapters/library-data/record-catalog.mts";
 import { readRecordTimes } from "../../../src/adapters/library-data/record-time.mts";
 import { commitRecords, readStoredRecord, withRecordSnapshot } from "../../../src/adapters/storage/record-store.mts";
@@ -121,7 +122,12 @@ test("full-text Engine searches every branch with user/assistant defaults, stabl
   const hit = rows(branch)[0]!, bounds = { offset: 0, limit: 1 }, opened = await request("reader.search.open", { archive: hit["archive"]!, message: hit["message"]!, request: { messages: bounds, navigation: bounds, branches: bounds } });
   assert.equal(obj(opened["session"])["selected_leaf"], "alternative"); assert.equal(obj(opened["focus"])["source_index"], 2);
   const rendered = JSON.parse(await readFile(path.join(root, "cache", "Views", String(obj(opened["page"])["virtual_path"]).replace(/^\//u, "")), "utf8"));
-  assert.equal(rendered.messages[0].id, "alternative"); await request("reader.view.close", { view: opened["token"]! });
+  assert.equal(rendered.messages[0].id, "alternative");
+  const view = opened["token"]!;
+  assert.equal((await request("reader.external.check", { view }))["allowed"], true);
+  await request("reader.trust.set", { archives: [hit["archive"]!], level: "untrusted" });
+  assert.equal((await request("reader.external.check", { view }))["allowed"], false);
+  await request("reader.view.close", { view });
   assert.equal((await request("reader.search.query", { ...query, query: "PROCESS_ONLY_MATCH" }))["total"], 0);
   assert.equal((await request("reader.search.query", { ...query, query: "PROCESS_ONLY_MATCH", categories: ["process"] }))["total"], 1);
   assert.equal((await request("reader.search.query", { ...query, categories: [] }))["total"], 0);
@@ -147,9 +153,9 @@ test("directory scope unions selected active directories with Archives, never wi
   await assert.rejects(request("reader.archives.query", { ...query, locations: ["Conversations/../"] }), { code: "CLOUDIG_IPC_PAYLOAD_INVALID" });
 }));
 
-test("all eight time selectors use their own facts; node endpoints sort by the selected end without changing snapshots", () => {
+test("all nine time selectors use their own facts; node endpoints sort by the selected end without changing snapshots", () => {
   const fact = (name: string, day: number): RecordArchiveFact => ({ path: `Conversations/${name}.json`, id: name, sha256: "c", markSha: null, bytes: 1, mtimeNs: String(BigInt(Date.parse(`2026-09-${day}T00:00:00Z`)) * 1000000n), messages: 1, resources: 0, access: "normal",
-    header: { lifecycle: { first_parsed_at: `2026-09-${day}T01:00:00Z` }, source: { captured_at: `2026-09-${day}T02:00:00Z` }, message_time: { start: `2026-09-${day}T03:00:00Z`, end: `2026-09-${day}T04:00:00Z` } },
+    header: { lifecycle: { first_parsed_at: `2026-09-${day}T01:00:00Z`, last_parsed_at: `2026-09-${day}T01:30:00Z` }, source: { captured_at: `2026-09-${day}T02:00:00Z` }, message_time: { start: `2026-09-${day}T03:00:00Z`, end: `2026-09-${day}T04:00:00Z` } },
     resolved: { conversationName: name, platform: "chatgpt", models: [], userName: "U", assistantName: "A", userAvatar: "u", assistantAvatar: "a", effectiveEditedAt: `2026-09-${day}T05:00:00Z`, contentTime: { state: "set", range: { start: { kind: "calendar", era: "AD", year: 2026, month: 9, day }, end: { kind: "calendar", era: "AD", year: 2027, month: 9, day } } } } });
   const older = fact("Z older", 10), newer = fact("A newer", 12), facts = [newer, older];
   for (const timeField of RECORD_ARCHIVE_TIME_FIELDS) for (const [sort, expected] of [["content_asc", [older.id, newer.id]], ["content_desc", [newer.id, older.id]]] as const)
@@ -170,7 +176,7 @@ test("Conversation editor preserves originals, does not create empty Marks, and 
   assert.equal((await request("reader.archive.info.preview", { archive, draft }))["can_touch"], false);
   assert.equal((await save(request, archive, info, draft, { touch_on_noop: true }))["status"], "unchanged"); assert.deepEqual(await readdir(path.join(root, "Marks")), []);
   // A preference change does not invalidate this edit.
-  const lib = await readStoredRecord(root, "library", "CloudigLibrary.json"); obj(lib.value["settings"])["theme"] = "StarNight";
+  const lib = await readStoredRecord(root, "library", "CloudigLibrary.json"); obj(obj(lib.value["settings"])["style"])["theme"] = "StarNight";
   await commitRecords(root, [{ action: "write", kind: "library", path: "CloudigLibrary.json", expected: lib.sha256, value: lib.value }]);
   draft["models"] = { state: "set", values: ["User declared model"] }; await save(request, archive, info, draft);
   let catalog = await withRecordSnapshot(root, () => readRecordCatalog(root)), model = (catalog.marks[0]!.value["models"] as JsonObject[])[0]!;
@@ -210,4 +216,48 @@ test("source/Mark conflicts remain readable originals, never automatic winners o
   const archive = String(rows(list)[0]!["capability"]), info = await request("reader.archive.info.query", { archive });
   await assert.rejects(save(request, archive, info, obj(info["draft"])), { code: "CLOUDIG_ARCHIVE_INFO_CONFLICT" });
   const page = { offset: 0, limit: 100 }, opened = await request("reader.view.open", { archive, request: { messages: page, navigation: page, branches: page } }); assert.equal(typeof opened["token"], "string"); await request("reader.view.close", { view: opened["token"]! });
+}));
+
+test("Last parsed reads the existing lifecycle, distinct from first parse, edits and filesystem dates", async()=>temporary(async(root,engine)=>{
+  const t=(day:number)=>"2026-10-0"+day+"T01:00:00.000Z";
+  for(const [name,a,b,c,d] of [["Updated",1,6,6,2],["Edited",2,3,7,5]] as const){
+    const {file}=await fixture(root,name,undefined,{lifecycle:{first_parsed_at:t(a),last_parsed_at:t(b),cloudig_edited_at:t(c)}});
+    await utimes(path.join(root,file),new Date(t(d)),new Date(t(d)));
+  }
+  const request=call(engine),list=async(field?:string)=>rows(await request("reader.archives.query",{offset:0,limit:200,...(field?{time_field:field}:{})}));
+  for(const field of [undefined,"json_modified","cloudig_edited","json_created"])assert.equal((await list(field))[0]!["title"],"Edited");
+  const byParse=await list("last_parsed_at");
+  assert.equal(byParse[0]!["title"],"Updated");
+  assert.equal(obj(byParse[0]!["times"])["last_parsed_at"],t(6));
+}));
+
+test("desktop external links recheck the active file, directory isolation and revoked views", async () => temporary(async (root, engine) => {
+  const { file } = await fixture(root, "Links", "Conversations/One/Links.json"), request = call(engine);
+  const archive = rows(await request("reader.archives.query", { offset: 0, limit: 8 }))[0]!["capability"]!;
+  const page = { offset: 0, limit: 10 }, { token } = await request("reader.view.open", { archive, request: { messages: page, navigation: page, branches: page } });
+  const payload = { view: token! };
+  async function check(allowed: boolean) {
+    for (const input of [payload, {}]) {
+      const decision = await request("reader.external.check", input);
+      assert.equal(decision["allowed"], allowed);
+      assert.equal(decision["view"], token);
+    }
+  }
+  await check(true);
+  await assert.rejects(request("reader.external.check", { view: token!, level: "trusted" }));
+  await request("reader.trust.set", { archives: [archive], level: "untrusted" });
+  await check(false);
+  assert.equal((await request("reader.external.check", payload))["reason"], "untrusted");
+  await request("reader.trust.set", { archives: [archive], level: "trusted" });
+  await check(true);
+  await setDirectoryTrust(root, "Conversations/One", "untrusted", timestamp, false, []);
+  await check(false);
+  assert.equal((await request("reader.external.check", payload))["reason"], "isolated");
+  await setDirectoryTrust(root, "Conversations/One", "standard", timestamp, false, []);
+  await check(true);
+  await writeFile(path.join(root, file), "changed");
+  await assert.rejects(request("reader.external.check", payload));
+  await request("reader.view.close", payload);
+  await assert.rejects(request("reader.external.check", payload));
+  assert.equal((await request("reader.external.check", {}))["allowed"], true);
 }));

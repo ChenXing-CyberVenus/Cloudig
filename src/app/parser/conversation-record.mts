@@ -4,7 +4,9 @@ import { isJsonObject } from "../../core/contracts/types.mts";
 import { validateRecord, validateConversationRecordMetadata, type ObservedRecordResource } from "../../core/records/index.mts";
 import { isAgentInstanceSourceId, SourceFronts } from "../../core/records/front.mts";
 import { uuidV7 } from "../../core/records/ids.mts";
-import { CONVERSATION_SCHEMA, LEGACY_CONVERSATION_SCHEMA } from "../../core/records/schema-registry.mts";
+import { orderMessages } from "./message-order.mts";
+import { checkConversationWrite, messageRange } from "../../core/records/sequence.mts";
+import { CONVERSATION_SCHEMA } from "../../core/records/schema-registry.mts";
 import type { ParsedSourceDraft, SourceMessageFacts } from "./adapter.mts";
 
 // Adapter extraction evidence, not another persisted participant/schema layer.
@@ -15,11 +17,15 @@ export type SourceRecordFacts = Readonly<{
   conversationModel?: string;
   messages?: readonly SourceMessageFacts[];
   current?: string;
+  /** The source supplies an explicit relationship graph, even if every root is parentless. */
+  parentGraph?: boolean;
   // Evidence that the source file itself is one conversation (not a multi-chat
   // container). It may use its first filename without claiming a platform title.
   singleConversationFile?: boolean;
   // Original single-conversation member name inside a ZIP (not the ZIP title).
   filenameSource?: string;
+  // Canonical storage names such as transcript_full.jsonl do not name the conversation.
+  genericFilename?: boolean;
   blockSpeakers?: ReadonlyMap<JsonObject, SourceMessageFacts>;
 }>;
 const obj = (v: JsonValue | undefined): JsonObject => isJsonObject(v) ? v : {};
@@ -95,10 +101,29 @@ export function assembleConversationRecord(input: Readonly<{
     // Only a genuinely linear extraction gets sequential parents. Explicit trees
     // keep missing parents and multiple roots exactly as the source says.
     const parent = f ? f.parent : text(raw["parent"]) ?? (linear && i > 0 ? `m${i}` : undefined);
-    return { id, ...(parent ? { parent } : {}),
+    return { id, ...(parent ? { parent } : {}), ...(raw["marks"]?{marks:raw["marks"]}:{}),
+      ...(raw["refs"]?{refs:raw["refs"]}:{}),
       ...(speaker ? { speaker } : {}),
       ...(raw["timestamp"] !== undefined ? { timestamp: raw["timestamp"]! } : {}), content };
   });
+  // A source actor can mark a message without ever sending a message.
+  // Resolve native IDs only after every actual speaker has been registered.
+  const bindMarks=(values:JsonObject[])=>values.map(mark=>({
+    ...mark,...(mark["authors"]?{authors:list(mark["authors"]).map(author=>{
+      const id=text(author["identity"]),role=text(author["role"]);
+      if(!id||!role)return author;
+      const {role:_,...entry}=author;
+      const match=fronts.values.find(f=>f["source_id"]===id && f["role"]===role);
+      return {...entry,identity:match?.["source_id"]??fronts.get({role,sourceId:id})};
+    })}:{})
+  }));
+  for(const m of messages)if(m["marks"])m["marks"]=bindMarks(list(m["marks"]));
+  for(const f of fronts.values){
+    const id=text(f["source_id"]);
+    const portrait = id && obj(draft["portraits"])[id];
+    if (typeof portrait === "string") f["image_resource"] = portrait;
+    if(id && draft["portrait_owner"]===id && f["role"]==="assistant" && typeof draft["portrait_resource"]==="string")f["image_resource"]=draft["portrait_resource"];
+  }
   const resources = list(draft["resources"]).map(raw => {
     const resource: JsonObject = { ...raw }, original: JsonObject = { ...obj(raw["original"]) };
     for (const field of ["name", "mime", "url", "bytes", "sha256"]) {
@@ -109,27 +134,33 @@ export function assembleConversationRecord(input: Readonly<{
   });
   const previousTitle = obj(previous?.["title"]), title: JsonObject = {};
   if (Object.hasOwn(previousTitle, "filename")) title["filename"] = previousTitle["filename"]!;
-  else if (!previous && (!["json-container", "zip-container"].includes(String(source["format"])) || facts.singleConversationFile)) {
+  else if (!previous && !facts.genericFilename && (!["json-container", "zip-container"].includes(String(source["format"])) || facts.singleConversationFile)) {
     const filename=facts.filenameSource ?? String(source["file"]);
-    const stem = path.parse(filename.replace(/\.jsonl\.zst$/iu,".jsonl")).name; if (stem) title["filename"] = stem;
+    const stem = path.parse(filename.replace(/\.jsonl\.zstd?$/iu,".jsonl")).name; if (stem) title["filename"] = stem;
   }
   if (text(draft["title"])) title["original"] = draft["title"]!;
   const current = facts.current ?? text(draft["current_message"]);
-  const pending = messages.flatMap(message => list(message["content"]));
-  let needsCurrentSchema = false;
-  while (pending.length) { const block = pending.pop()!; if (block["type"] === "box" || block["type"] === "window" || block["rendered_themes"] !== undefined) needsCurrentSchema = true; pending.push(...list(block["content"])); }
+  const limits=list(draft["limitations"]).map(l=>({...l}));
+  const ordered=orderMessages(messages,current,draft["placements"],limits,facts.parentGraph || source["profile"]==="tree");
+  // A source range may cover more messages than a retained excerpt. Only derive
+  // missing ranges during import, before filtering or resolving any branch.
+  const messageTime=draft["message_time"] ?? messageRange(messages);
   const record: JsonObject = {
-    schema: needsCurrentSchema ? CONVERSATION_SCHEMA : previous?.["schema"] ?? LEGACY_CONVERSATION_SCHEMA, conversation_id: previous?.["conversation_id"] ?? uuidV7(Date.parse(timestamp)),
+    schema: CONVERSATION_SCHEMA, conversation_id: previous?.["conversation_id"] ?? uuidV7(Date.parse(timestamp)),
     parser: { version: input.parserVersion, adapter: { id: parsed.adapter.id, version: parsed.adapter.version } },
     lifecycle: { first_parsed_at: obj(previous?.["lifecycle"])["first_parsed_at"] ?? timestamp, last_parsed_at: timestamp, cloudig_edited_at: timestamp },
     source, platform: draft["platform"]!, ...(Object.keys(title).length ? { title } : {}),
     ...(draft["models"] !== undefined ? { models: draft["models"]! } : {}),
-    ...(draft["message_time"] !== undefined ? { message_time: draft["message_time"]! } : {}),
-    identity: fronts.values, messages: { ...(current ? { current } : {}), items: messages },
+    ...(messageTime?{message_time:messageTime}:{}),
+    style: draft["style"] ?? (draft["platform"] === "muse"
+      ? {message_alignment:"duet",bubble_roles:["user","assistant"]}
+      : {message_alignment:"timeline",bubble_roles:["user"]}),
+    identity: fronts.values, messages:ordered, ...(draft["marks"]?{marks:bindMarks(list(draft["marks"]))}:{}),
     ...(resources.length ? { resources } : {}),
     ...(draft["sources"] !== undefined ? { references: draft["sources"]! } : {}),
-    ...(draft["limitations"] !== undefined ? { limitations: draft["limitations"]! } : {})
+    ...(limits.length ? { limitations: limits } : {})
   };
+  checkConversationWrite(record);
   const valid = validateRecord("conversation", record);
   if (!valid.ok) throw new TypeError(`Extracted Conversation does not satisfy the record contract: ${JSON.stringify(valid.issues)}`);
   return record;

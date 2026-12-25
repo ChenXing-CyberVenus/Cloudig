@@ -9,7 +9,7 @@ import { formatRecordTimeRange } from "../../core/records/time-display.mts";
 import { projectRecordForReading, type RecordPresentation } from "../../core/records/presentation.mts";
 import { validateRecord, validateConversationRecordMetadata, type ObservedRecordResource } from "../../core/records/index.mts";
 import { htmlResourceImages } from "../../core/records/html-resources.mts";
-import { conversationImages } from '../../core/records/conversation-images.mts';
+import { conversationIllustrations } from '../../core/records/conversation-images.mts';
 import { inertHtmlFragment } from "../../adapters/parser/inert-html.mts";
 import { dilReference, savedDil, dilText } from "../../adapters/parser/chatgpt-dil.mts";
 import { selectedMessageBlocks, type ContentMode } from "../reader/content-selection.mts";
@@ -411,13 +411,38 @@ export function buildConversationMarkdown(input: Readonly<{
   ];
   if (input.includeHeader !== false) parts.push(`${metadata.join("\n")}\n\n---\n\n`);
 
+  const en = input.locale === "en";
+  const byId=new Map(messages.map(m=>[m["id"],m]));
+  const annotations = (raw: JsonObject[string] | undefined) => {
+    if (!Array.isArray(raw)) return;
+    for (const m of raw.filter(isJsonObject)) {
+      const symbol=text(m["value"])??(m["kind"]==="like"?"👍":"👎");
+      const authors=Array.isArray(m["authors"])?m["authors"].filter(isJsonObject).map(a=>[a["name"]??a["role"],a["created_at"]].filter(Boolean).join(" · ")):[];
+      parts.push("> "+escapeLabel(line([symbol+" "+String(m["count"]??authors.length),...authors].join(" · ")))+"\n\n");
+    }
+  };
+  if (!wanted && input.includeHeader!==false) annotations(conversation["marks"]);
   for (const { message, blocks } of selectedMessages) {
     const heading = [roleName(message, input.resolved, copy), text(message["timestamp"]), text(message["model"])]
       .filter((entry): entry is string => entry !== undefined)
       .map(line)
       .join(" · ");
-    if (blocks.length === 0) parts.push(`## ${heading}\n\n*${copy.noVisibleContent}*\n\n`);
-    let lastHeading: string | undefined;
+    const related = message["inside"] || message["included_id"] || message["refs"];
+    if (related) {
+      parts.push("## "+heading+"\n\n");
+      if(message["inside"]){
+        const host=byId.get(message["inside"]);
+        parts.push("> ↳ "+(en?"Discussion":"讨论")+(host?" · "+line(roleName(host,input.resolved,copy)):"")+"\n\n");
+      }
+      if(message["included_id"]) parts.push(en?"> Reposted message\n\n":"> 引入原消息\n\n");
+      if(Array.isArray(message["refs"])) for(const r of message["refs"].filter(isJsonObject)){
+        const target=byId.get(r["id"]);
+        const who=target?roleName(target,input.resolved,copy):text(r["name"])??(en?"message":"消息");
+        parts.push("> ↩ "+(en?"Reply to ":"回复 ")+escapeLabel(line(who))+(r["excerpt"]?" · "+escapeLabel(line(String(r["excerpt"]))):"")+"\n\n");
+      }
+    }
+    if (blocks.length === 0 && !related) parts.push(`## ${heading}\n\n*${copy.noVisibleContent}*\n\n`);
+    let lastHeading: string | undefined = related ? heading : undefined;
     for (const block of blocks) {
       const actor = isJsonObject(block["party"]) ? block["party"] : undefined;
       const system = actor?.["role"] === "system";
@@ -426,13 +451,21 @@ export function buildConversationMarkdown(input: Readonly<{
       lastHeading = currentHeading;
       parts.push(...asParts(blockMarkdown(block, !system && message["role"] === "user")), "\n\n");
     }
+    annotations(message["marks"]);
   }
 
   if (!wanted) {
-    const images = conversationImages(conversation);
+    const { art, unplaced: images } = conversationIllustrations(conversation);
+    if (art.length) {
+      parts.push(en ? '## Conversation artwork\n\n' : '## 对话形象与图标\n\n');
+      for (const { image, caption, frames } of art) {
+        parts.push(resourceLink(String(image['id']), caption || (en ? 'Channel icon' : '频道图标'), true), '\n\n');
+        if (frames) parts.push(resourceLink(String(frames['id']), en ? 'Animation frames' : '动作图集', true), '\n\n');
+      }
+    }
     if (images.length) {
       parts.push(input.locale === 'en' ? '## Conversation images\n\nImages saved with this conversation without an available message location.\n\n'
-        : '## 会话附图\n\n随本篇保存、但无法定位到原消息的图片。\n\n');
+        : '## 对话附图\n\n随本篇保存、但无法定位到原消息的图片。\n\n');
       for (const image of images) parts.push(resourceLink(String(image['id']), text(image['name']) ?? copy.resource, true), '\n\n');
     }
   }

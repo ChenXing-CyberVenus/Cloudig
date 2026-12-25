@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { zipSync, strToU8 } from "fflate";
@@ -51,7 +52,7 @@ test("Kimi exact markers preserve surrounding prose; mirrors reuse one work and 
   const draft = await kimiFullAdapter.parse({ source: { file: "source.html", bytes: 1, sha256: "a".repeat(64) }, manifest: {}, payload: { messages: [{ id: "m", role: "assistant" }], message_order: ["m"] },
     extensions: { kimiRichContent: rich }, reading: { fragments: [{ messageId: "m", html }], images: [], files: [], mermaid: [] } });
   const record = assembleConversationRecord({ parsed: { draft, adapter: kimiFullAdapter.manifest, sourceFingerprint: { bytes: 1, sha256: "a".repeat(64) }, systemLogErrors: [] }, facts: {}, parserVersion: "1.1.46", timestamp: "2026-10-24T00:00:00Z" });
-  const content = ((record["messages"] as JsonObject)["items"] as JsonObject[])[0]!["content"] as JsonObject[];
+  const content = (messageDefinitions(record))[0]!["content"] as JsonObject[];
   assert.deepEqual(content.map(b => b["type"]), ["html", "box", "html", "attachment", "html", "box"]);
   assert(!JSON.stringify(content).includes("old source UI")); assert(!JSON.stringify(content).includes("mirror"));
   assert.equal((record["resources"] as JsonObject[]).length, 2);

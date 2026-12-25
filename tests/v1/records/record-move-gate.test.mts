@@ -23,6 +23,8 @@ test("a pending whole-root move blocks record access and new cache writes, while
     await assert.rejects(createRuntimeCacheSession(path.join(root, "cache"), root), { code: "CLOUDIG_LIBRARY_MOVE_PENDING" });
     await cache.close(); assert(!await lstat(cache.root).catch(() => undefined));
     assert.deepEqual(await readFile(path.join(root, "CloudigLibrary.json")), before);
-    await rm(path.join(root, "appdata/Move/request.json")); assert.equal((await readRecordPreferences(root)).library["schema"], "cloudig/library/1.0.0"); passed = true;
+    await rm(path.join(root, "appdata/Move/request.json"));
+    assert.equal((await readRecordPreferences(root)).library["schema"], JSON.parse(before.toString("utf8")).schema);
+    passed = true;
   } finally { if (passed) { assert.equal(path.dirname(await realpath(root)), await realpath(base)); assert(!(await lstat(root)).isSymbolicLink()); await rm(root, { recursive: true }); } }
 });

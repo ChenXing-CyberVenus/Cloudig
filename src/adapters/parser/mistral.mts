@@ -7,7 +7,7 @@ import {
 } from "parse5";
 
 import { mapSequential, type AdapterManifest, type AdapterParseContext, type SourceAdapter } from "../../app/parser/adapter.mts";
-import { MistralWork } from "./mistral-work.mts";
+import { MistralWork, mistralSchedule } from "./mistral-work.mts";
 import { WorkResources } from "./work-resources.mts";
 import { canonicalizeJcs } from "../../core/contracts/deterministic-json.mts";
 import type { JsonObject, JsonValue } from "../../core/contracts/types.mts";
@@ -346,11 +346,12 @@ class MistralSourcePool {
 
   add(raw: JsonObject): string | undefined {
     const url = httpUrl(raw["url"]);
-    if (!url) return undefined;
+    const native = sourceText(raw["source_uri"]);
+    if (!url && !native) return undefined;
     const title = sourceText(raw["title"]);
     const snippet = sourceText(raw["description"] ?? raw["snippet"]);
     const name = sourceText(raw["source"]);
-    const key = `${url}\u0000${title ?? ""}`;
+    const key = `${url ?? native}\u0000${title ?? ""}`;
     const candidates = this.#byKey.get(key) ?? [];
     const record = candidates.map(id => this.values.find(entry => entry["id"] === id)!).find(entry =>
       !snippet || !entry["snippet"] || entry["snippet"] === snippet);
@@ -360,7 +361,7 @@ class MistralSourcePool {
       return String(record["id"]);
     }
     const id = `s${this.values.length + 1}`;
-    this.values.push({ id, kind: "web", url, ...(title ? { title } : {}), ...(snippet ? { snippet } : {}), ...(name ? { name } : {}) });
+    this.values.push({ id, ...(url ? { kind:"web", url } : { kind:"other", text:native! }), ...(title ? { title } : {}), ...(snippet ? { snippet } : {}), ...(name ? { name } : {}) });
     this.#byKey.set(key, [...candidates, id]);
     return id;
   }
@@ -446,24 +447,39 @@ function orderedItems(payload: JsonObject, profile: Profile, limitations: JsonOb
   return result;
 }
 
-function toolBlock(tool: JsonObject, sources: MistralSourcePool): JsonObject {
+function toolBlock(tool: JsonObject, sources: MistralSourcePool, chunks:readonly JsonValue[], files:WorkResources): JsonObject {
   const name = sourceText(tool["name"]);
   const query = sourceText(tool["query"]);
   const argumentsText = sourceText(tool["arguments_text"]);
   const sourceIds = sources.addAll(tool["results"]);
-  const output = sourceIds.length > 0 ? { sources: sourceIds } : undefined;
+  const position=nonNegativeInteger(tool["chunk_index"]);
+  const witness=position===undefined?undefined:object(chunks[position]);
+  const chunk=sourceText(tool["id"])&&witness?.["id"]===tool["id"]?witness:undefined;
+  const ui = object(object(chunk?.["publicArguments"])?.["toolUIState"]);
+  const run = object(ui?.["result"]);
+  const interrupted = chunk?.["isInterrupted"] === true;
+  const failed = run?.["status"] === "failed" || tool["success"] === false;
+  const returned=chunk?.["publicResult"];
+  const result=run && (run["error"]||run["output"]) && returned!=null && JSON.stringify(run["output"]??run["error"])!==JSON.stringify(returned)
+    ? {publicResult:returned,execution:run} : returned ?? run, start=finiteNonNegative(chunk?.["startTime"]), end=finiteNonNegative(chunk?.["endTime"]);
+  const saved=typeof result==="string"?result:result==null?"":JSON.stringify(result);
+  const large=Buffer.byteLength(saved)>2048;
+  const output=sourceIds.length?{sources:sourceIds,...(saved&&!large?{result:result!}:{})}:saved&&!large?result:undefined;
   return {
     type: "tool",
     kind: "activity",
     ...(name ? { name } : {}),
     ...(argumentsText ?? query ? { input: argumentsText ?? query! } : {}),
-    ...(output ? { output } : {}),
+    ...(output!==undefined ? { output } : {}),
+    ...(large?{output_resource:files.text(typeof result==="string"?"result.txt":"result.json",saved,typeof result==="string"?"text/plain":"application/json")}:{ }),
+    ...(start!==undefined&&end!==undefined&&end>=start?{duration:(end-start)/1000}:{}),
     ...(typeof tool["success"] === "boolean" ? { success: tool["success"] } : {}),
-    ...(typeof tool["done"] === "boolean" ? { status: tool["done"] ? "completed" : "incomplete" } : {})
+    ...(chunk && sourceText(chunk["id"]) ? {call: chunk["id"]!} : {}),
+    ...(interrupted ? {status:"interrupted"} : failed ? {status:"failed",success:false} : typeof tool["done"] === "boolean" ? { status: tool["done"] ? "completed" : "incomplete" } : {})
   };
 }
 
-function processBlocks(message: JsonObject, sources: MistralSourcePool, reading: readonly string[] = []): JsonObject[] {
+function processBlocks(message: JsonObject, sources: MistralSourcePool, files:WorkResources, reading: readonly string[] = []): JsonObject[] {
   const thoughts = values(message["public_thoughts"]).map((raw) => {
     const thought = object(raw);
     if (!thought) throw new TypeError("Mistral public thought is not an object");
@@ -480,7 +496,7 @@ function processBlocks(message: JsonObject, sources: MistralSourcePool, reading:
     for (const tool of tools) {
       if (tool.used || nonNegativeInteger(tool.value["after_reasoning_index"]) !== after) continue;
       tool.used = true;
-      result.push(toolBlock(tool.value, sources));
+      result.push(toolBlock(tool.value, sources, values(message["content_chunks"]),files));
     }
   };
   const appendThought = (thought: JsonObject, rich?: string): void => {
@@ -518,8 +534,32 @@ function processBlocks(message: JsonObject, sources: MistralSourcePool, reading:
     }
     while (publicIndex < thoughts.length) appendPublic(publicIndex++);
   }
-  for (const tool of tools) if (!tool.used) result.push(toolBlock(tool.value, sources));
+  for (const tool of tools) if (!tool.used) result.push(toolBlock(tool.value, sources, values(message["content_chunks"]),files));
   return result;
+}
+
+// Attach unique reference/definition pairs inside this fragment only.
+// The closing parenthesis belongs to the paragraph, not to the definition.
+export function groupNativeCitations(fragment: Parent): void {
+  const byId = new Map<string,Element[]>(), callers = new Map<string,Element[]>();
+  for (const node of descendants(fragment)) {
+    const label = hasClass(node,"osis-cite") && attribute(node,"aria-controls");
+    const detail = hasClass(node,"osis-cite-detail") && attribute(node,"id");
+    if(label) callers.set(label,[...(callers.get(label) ?? []),node]);
+    if(detail) byId.set(detail,[...(byId.get(detail) ?? []),node]);
+  }
+  for(const [id,nodes] of callers) {
+    const parts=byId.get(id), button=nodes[0]!, wrapper=button.parentNode;
+    if(nodes.length!==1 || parts?.length!==1 || !wrapper || !isElement(wrapper) || !hasClass(wrapper,"osis-native-ref")) continue;
+    const detail=parts[0]!;
+    if(!detail.parentNode || descendants(detail).includes(wrapper))continue;
+    defaultTreeAdapter.detachNode(detail);
+    wrapper.attrs=wrapper.attrs.filter(attr=>attr.name!=="class");
+    wrapper.attrs.push({name:"class",value:"cloudig-document-citation"});
+    button.tagName="span";button.nodeName="span";button.attrs=[];
+    detail.attrs=[{name:"class",value:"cloudig-document-sources"}];
+    defaultTreeAdapter.appendChild(wrapper,detail);
+  }
 }
 
 function projectFragment(input: Readonly<{
@@ -530,8 +570,10 @@ function projectFragment(input: Readonly<{
   resources: MistralResourcePool;
   limitations: JsonObject[];
   work?: MistralWork;
+  sequence?: { message: JsonObject; sources: MistralSourcePool; consumed: boolean };
 }>): JsonObject[] {
   const fragment = parseFragment(input.html);
+  groupNativeCitations(fragment);
   const blocks: JsonObject[] = [];
   const usedAttachments = new Set<number>();
   const addBlock = (block: JsonObject): string => {
@@ -630,8 +672,107 @@ function projectFragment(input: Readonly<{
     parent.childNodes = next;
     for (const child of next) child.parentNode = parent;
   };
-  rewrite(fragment);
-  const serialized = serialize(fragment);
+  // Use the producer's chunk addresses. Exporter fold wrappers are a view;
+  // the native sequence owns the order, including steps omitted from the DOM.
+  const sequence = input.sequence, work = input.work;
+  const chunks = work?.chunks(input.owner) ?? values(sequence?.message["content_chunks"]);
+  const parts = new Map<number, Element>();
+  if (work && sequence && sequence.message["role"] === "assistant") {
+    for (const part of descendants(fragment)) {
+      if (!hasClass(part,"osis-work-part")) continue;
+      const index = Number(attribute(part,"data-osis-chunk-index"));
+      if (Number.isSafeInteger(index) && chunks[index] && !parts.has(index)) parts.set(index, part);
+    }
+  }
+  let serialized = "";
+  if (sequence && work && parts.size) {
+    sequence.consumed = true;
+    const tools = values(sequence.message["tools"]).filter(isJsonObject);
+    const images = new Map<number,string>();
+    // Vibe may display a later image inside an earlier paragraph.
+    for (const node of descendants(fragment)) {
+      const target = Number(attribute(node,"data-osis-image-chunk"));
+      if (!Number.isSafeInteger(target) || object(chunks[target])?.["type"] !== "image_url") continue;
+      const img = descendants(node).find(e=>e.tagName==="img");
+      if (!img) continue;
+      const block = input.resources.addDomImage(input.owner,attribute(img,"src"),attribute(img,"alt"),undefined,undefined);
+      if (typeof block?.["resource"]==="string") images.set(target,block["resource"]);
+    }
+    for (const [i,node] of parts) {
+      if (object(chunks[i])?.["type"] !== "image_url") continue;
+      const img = descendants(node).find(el => el.tagName === "img");
+      if (img) {
+        const image = input.resources.addDomImage(input.owner,attribute(img,"src"),attribute(img,"alt"),undefined,undefined);
+        if (image && typeof image["resource"] === "string") images.set(i, image["resource"]);
+      }
+    }
+    const ordered: string[] = [];
+    for (const [index, raw] of chunks.entries()) {
+      const chunk = object(raw); if (!chunk) continue;
+      const node = parts.get(index), kind = chunk["type"];
+      const emit = (block: JsonObject) => ordered.push(addBlock(block));
+      if (kind === "text" && object(chunk["_context"])?.["type"] === "reasoning") {
+        const ctx = object(chunk["_context"])!;
+        const start = finiteNonNegative(ctx["startTime"]), end = finiteNonNegative(ctx["endTime"]);
+        const rich = node && descendants(node).find(x=>hasClass(x,"osis-rich"));
+        const html = rich && inertHtmlFragment(serialize(rich));
+        const text = sourceText(chunk["text"]);
+        if (html || text) emit({ type:"reasoning", text:html || text!, format:html?"html":"markdown",
+          ...(start!==undefined && end!==undefined && end>=start ? {duration:(end-start)/1000} : {}) });
+        continue;
+      }
+      if (kind === "tool_call") {
+        const tool = tools.find(t=>t["chunk_index"]===index && t["id"]===chunk["id"]) ??
+          {id:chunk["id"]??"",name:chunk["name"]??"",chunk_index:index,done:chunk["isDone"]??null,
+            arguments_text:JSON.stringify(chunk["publicArguments"]??null)};
+        emit(toolBlock(tool, sequence.sources, chunks, work.pool));
+        for (const file of work.reads(input.owner,index,chunk)) emit(file);
+        for (const linked of work.children(chunk)) emit(linked);
+        const schedule=mistralSchedule(chunk);
+        if (schedule) {
+          // A listing is a tool read. The complete input and output are already
+          // present above. Only mutations produce a visible task receipt.
+          if ((schedule["data"] as JsonObject)["operation"]!=="list")emit(schedule);
+        }
+        else if (node && descendants(node).some(el=>attribute(el,"data-mv-schedule")!==undefined)) {
+          const summary = descendants(node).find(el=>el.tagName==="section" && hasClass(el,"mv"));
+          if (summary) { const html=inertHtmlFragment(serialize(summary)); if(html)emit({type:"html",html}); }
+        }
+        continue;
+      }
+      if (kind === "image_url" && images.has(index)) {
+        const img=node && descendants(node).find(el=>el.tagName==="img");
+        const alt=img && attribute(img,"alt");
+        emit({type:"image",resource:images.get(index)!,...(alt?{alt}:{})});continue;
+      }
+      const extra=work.step(input.owner,index,chunk);
+      if (extra) {extra.forEach(emit);continue;}
+      if (kind === "text" && typeof chunk["text"] === "string") {
+        const ui = work.interfaces(input.owner,index,chunk["text"],images);
+        if (ui.length) {
+          const slots = node ? descendants(node).filter(x=>hasClass(x,"ou") && attribute(x,"data-mv-ui")!==undefined) : [];
+          if (slots.length === ui.length && slots.every((el,j)=>Number(attribute(el,"data-mv-ui"))===ui[j]!.slot)) {
+            for(const [j,el] of slots.entries()){
+              const parent=el.parentNode!;
+              defaultTreeAdapter.insertBefore(parent,defaultTreeAdapter.createTextNode(addBlock(ui[j]!.block)),el);
+              defaultTreeAdapter.detachNode(el);
+            }
+          } else {
+            let cursor=0;
+            for(const item of ui){
+              const before=chunk["text"].slice(cursor,item.start);if(before.trim())emit({type:"markdown",text:before});
+              emit(item.block);cursor=item.end;
+            }
+            const end=chunk["text"].slice(cursor);if(end.trim())emit({type:"markdown",text:end});
+            continue;
+          }
+        }
+      }
+      if (node) { rewrite(node); ordered.push(serialize(node)); }
+      else if (kind === "text" && sourceText(chunk["text"])) emit({type:"markdown",text:chunk["text"]!});
+    }
+    serialized=ordered.join("");
+  } else { rewrite(fragment); serialized=serialize(fragment); }
   const projected: JsonObject[] = [];
   for (const part of serialized.split(/(\uE000CLOUDIG_MISTRAL_BLOCK_[0-9]+\uE001)/u)) {
     const match = /^\uE000CLOUDIG_MISTRAL_BLOCK_([0-9]+)\uE001$/u.exec(part);
@@ -641,7 +782,7 @@ function projectFragment(input: Readonly<{
       continue;
     }
     const evidence = inertHtmlEvidence(part);
-    if (evidence.html) projected.push({ type: "html", html: evidence.html });
+    if (evidence.html && (!parts.size || evidence.html.replace(/<[^>]+>/gu,"").trim() || /<(?:img|hr|svg|table)\b/iu.test(evidence.html))) projected.push({ type: "html", html: evidence.html });
   }
   const unplaced = input.attachments.flatMap((attachment, index) => usedAttachments.has(index) ? [] : [input.resources.addAttachment(attachment, input.owner, input.limitations)]);
   for (const record of input.diagrams.remaining()) {
@@ -652,6 +793,10 @@ function projectFragment(input: Readonly<{
       const inert = inertStandaloneSvg(source);
       if (inert) rendered = `data:image/svg+xml;utf8,${encodeURIComponent(inert)}`;
     }
+    if (parts.size && source && (chunks.some(value=>{
+      const chunk=object(value);
+      return object(chunk?.["_context"])?.["type"]==="reasoning" && sourceText(chunk?.["text"])?.includes(source.trim());
+    }) || work?.hasCanvasSource(input.owner, source))) continue;
     if (source || rendered) projected.push({ type: "diagram", format, ...(source ? { source } : {}), ...(rendered ? { rendered: input.resources.addDiagram(rendered) } : {}) });
   }
   return [...unplaced, ...projected];
@@ -660,7 +805,8 @@ function projectFragment(input: Readonly<{
 async function parseMistral(context: AdapterParseContext, profile: Profile, payloadName: string): Promise<JsonObject> {
   const limitations: JsonObject[] = [];
   const resources = new MistralResourcePool(context.payload, context.reading);
-  const work = context.record && context.extensions?.mistralWork ? new MistralWork(context.extensions.mistralWork, new WorkResources(resources.values)) : undefined;
+  const files=new WorkResources(resources.values);
+  const work = context.record && context.extensions?.mistralWork ? new MistralWork(context.extensions.mistralWork, files, profile === "light") : undefined;
   await work?.prepare();
   const sources = new MistralSourcePool();
   const fragments = new Map<string, string[]>();
@@ -670,7 +816,11 @@ async function parseMistral(context: AdapterParseContext, profile: Profile, payl
     list.push(fragment.html);
     fragments.set(key, list);
   }
-  const input = orderedItems(context.payload, profile, limitations);
+  // A Code export has an ordered session, even when saved through the tree
+  // bookmark. Absence of parents alone never turns a Work forest into a list.
+  const linearSession = work?.isSession(object(context.manifest["source"])) ?? false;
+  const orderProfile = linearSession ? "full" : profile;
+  const input = orderedItems(context.payload, orderProfile, limitations);
   const localIds = new Map(input.map((message, index) => [messageIdentity(message), `m${index + 1}`]));
   const models: string[] = [];
   const messageTimes: string[] = [];
@@ -682,14 +832,20 @@ async function parseMistral(context: AdapterParseContext, profile: Profile, payl
       return attachment;
     });
     const diagrams = new MistralDiagramPool(message["diagram_sources"], context.reading?.mermaid ?? [], owner);
-    const body = (fragments.get(owner) ?? []).flatMap((html) => projectFragment({ html, owner, attachments, diagrams, resources, limitations, ...(work ? { work } : {}) }));
+    const sequence = { message, sources, consumed:false };
+    const body = (fragments.get(owner) ?? []).flatMap((html) => projectFragment({ html, owner, attachments, diagrams, resources, limitations, ...(work ? { work, sequence } : {}) }));
     if (work) body.push(...work.remaining(owner));
+    if (linearSession && index===input.length-1)body.push(...work!.sessionEnd());
+    for(const card of body)if(card["source"]==="chat.mistral.ai_subagent"){
+      const sub=object(object(card["data"])?.["session"]),id=sourceText(sub?.["id"]),name=sourceText(sub?.["agentName"]);
+      if(id)context.record?.block(card,{role:"assistant",sourceId:"agent-thread:"+id,...(name?{name}:{})});
+    }
     if (body.length === 0) {
       const markdown = sourceText(message["content_markdown"]);
       if (markdown) body.push({ type: "markdown", text: markdown });
     }
     const referenceIds = sources.addAll(message["references"]);
-    const content = [...processBlocks(message, sources, fragments.get(owner)), ...body, ...(referenceIds.length > 0 ? [{ type: "citations", sources: referenceIds }] : [])];
+    const content = [...(sequence.consumed ? [] : processBlocks(message, sources, files, fragments.get(owner))), ...body, ...(referenceIds.length > 0 ? [{ type: "citations", sources: referenceIds }] : [])];
     const model = sourceText(message["model"]);
     if (model && !models.includes(model)) models.push(model);
     const time = timestamp(message["created_at"]);
@@ -697,8 +853,8 @@ async function parseMistral(context: AdapterParseContext, profile: Profile, payl
     const role = message["role"] === "user" ? "user" : message["role"] === "assistant" ? "assistant" : message["role"] === "system" ? "system" : "other";
     const parentId = sourceText(message["parent_id"]);
     const parentKey = parentId ? sourceIdentity(parentId, versionText(message["parent_version"])) : undefined;
-    const parent = profile === "tree" && parentKey ? localIds.get(parentKey) : undefined;
-    const recordParent = profile === "tree" ? parentKey : index > 0 ? messageIdentity(input[index - 1]!) : undefined;
+    const parent = profile === "tree" ? (linearSession ? (index ? "m" + index : undefined) : parentKey ? localIds.get(parentKey) : undefined) : undefined;
+    const recordParent = orderProfile === "tree" ? parentKey : index > 0 ? messageIdentity(input[index - 1]!) : undefined;
     context.record?.message(index, { id: owner, ...(recordParent ? { parent: recordParent } : {}), role, ...(model ? { model } : {}) });
     await context.onProgress?.(index + 1, input.length);
     return {
@@ -743,7 +899,7 @@ async function parseMistral(context: AdapterParseContext, profile: Profile, payl
 }
 
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
-  return { id, version: "3.0.10", family: "mistral", routes: [{ format: "exporter-html", platform: "mistral", payload, profile }], target: "cloudig/conversation/1.0.2", update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9"].map(version => ({ adapter: id, version, action: "reparse_source" as const })) };
+  return { id, version: "3.0.18", family: "mistral", routes: [{ format: "exporter-html", platform: "mistral", payload, profile }], target: "cloudig/conversation/1.0.5", update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17"].map(version => ({ adapter: id, version, action: "reparse_source" as const })) };
 }
 
 export const MISTRAL_LIGHT_MANIFEST = manifest("mistral-light-dom-rsc-v2", "osis.mistral.chat-export/light-dom-rsc-v2", "light");

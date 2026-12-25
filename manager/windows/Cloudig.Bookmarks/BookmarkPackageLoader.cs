@@ -7,10 +7,6 @@ namespace Cloudig.Bookmarks;
 
 public static partial class BookmarkPackageLoader
 {
-    private const int ExpectedPlatformCount = 12;
-    private const int ExpectedVariantCount = 32;
-    private const int ExpectedEffectiveCount = 12;
-    private const int ExpectedFallbackCount = 4;
     private const int MaximumCharacters = 480 * 1024;
 
     public static async Task<BookmarkPackage> LoadAsync(
@@ -37,24 +33,25 @@ public static partial class BookmarkPackageLoader
         {
             throw new InvalidDataException("Cloudig bookmark package must declare light, full, all_branches with light as its default.");
         }
-        if (RequiredInt(root, "platform_count") != ExpectedPlatformCount
-            || RequiredInt(root, "variant_count") != ExpectedVariantCount
-            || RequiredInt(root, "effective_count_per_profile") != ExpectedEffectiveCount)
-        {
-            throw new InvalidDataException("Cloudig bookmark package count contract is not 12 platforms / 32 variants / 12 effective.");
-        }
+        // Declared counts must match the independent per-platform variant inventory.
+        var platformCount = RequiredInt(root, "platform_count");
+        var expectedVariants = RequiredInt(root, "variant_count");
+        var effectiveCount = RequiredInt(root, "effective_count_per_profile");
+        if (platformCount < 1 || effectiveCount != platformCount
+            || expectedVariants < platformCount * 2L || expectedVariants > platformCount * 3L)
+            throw new InvalidDataException("Inconsistent bookmark platform and variant counts.");
 
         if (!root.TryGetProperty("platforms", out var platformElements)
             || platformElements.ValueKind is not JsonValueKind.Array
-            || platformElements.GetArrayLength() != ExpectedPlatformCount)
+            || platformElements.GetArrayLength() != platformCount)
         {
-            throw new InvalidDataException($"Cloudig bookmark package must contain {ExpectedPlatformCount} platforms.");
+            throw new InvalidDataException($"Cloudig bookmark package must contain {platformCount} platforms.");
         }
 
         var platformIds = new HashSet<string>(StringComparer.Ordinal);
         var variantIds = new HashSet<string>(StringComparer.Ordinal);
         var artifactPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var platforms = new List<BookmarkPlatform>(ExpectedPlatformCount);
+        var platforms = new List<BookmarkPlatform>(platformCount);
         var variantCount = 0;
         var fallbackCount = 0;
         foreach (var platformElement in platformElements.EnumerateArray())
@@ -168,9 +165,9 @@ public static partial class BookmarkPackageLoader
             platforms.Add(new BookmarkPlatform(id, label, titleZh, titleEn, variants, fallbacks));
         }
 
-        if (variantCount != ExpectedVariantCount || fallbackCount != ExpectedFallbackCount)
+        if (variantCount != expectedVariants || fallbackCount != platformCount * 3L - expectedVariants)
         {
-            throw new InvalidDataException("Cloudig bookmark package does not contain exactly 32 variants and four all_branches fallbacks.");
+            throw new InvalidDataException("Cloudig bookmark package has inconsistent variants and all_branches fallbacks.");
         }
         var package = new BookmarkPackage(
             "cloudig/bookmark-package",
@@ -180,14 +177,14 @@ public static partial class BookmarkPackageLoader
             profiles,
             platforms,
             variantCount,
-            ExpectedEffectiveCount);
+            effectiveCount);
         foreach (var profile in profiles)
         {
             var effective = package.Resolve(profile);
-            if (effective.Bookmarks.Count != ExpectedEffectiveCount
-                || effective.Bookmarks.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != ExpectedEffectiveCount)
+            if (effective.Bookmarks.Count != effectiveCount
+                || effective.Bookmarks.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() != effectiveCount)
             {
-                throw new InvalidDataException($"Cloudig bookmark profile does not resolve to exactly 12 platforms: {profile}");
+                throw new InvalidDataException($"Cloudig bookmark profile does not resolve to exactly {effectiveCount} platforms: {profile}");
             }
         }
         return package;

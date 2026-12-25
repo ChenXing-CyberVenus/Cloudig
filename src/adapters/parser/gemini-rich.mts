@@ -18,6 +18,7 @@ function hasNativeSlideReader(html:string):boolean{
 export class GeminiRichContent {
   readonly #artifacts = new Map<string, JsonObject>();
   readonly #resources = new Map<string, JsonObject>();
+  readonly #diagrams: JsonObject[];
   readonly #media = new Map<string, JsonObject>();
   readonly #documents: JsonObject[];
   readonly #schedules: JsonObject[];
@@ -25,10 +26,15 @@ export class GeminiRichContent {
   readonly #reference: ((source: JsonObject) => string) | undefined;
   readonly #used = new Set<string>();
   readonly #resourceIds = new Map<string, string>();
+  readonly #deliveries = new Map<string, JsonObject>();
+  delivery(owner:string,field:string,key:string):JsonObject|undefined {
+    return this.#deliveries.get(JSON.stringify([owner,field,key]));
+  }
   readonly pool: WorkResources;
   readonly claimImage: (owner: string, dataUrl: string) => void;
   constructor(payload: JsonObject, pool: WorkResources, claimImage: (owner: string, dataUrl: string) => void, reference?: (source: JsonObject) => string) {
     this.pool = pool; this.claimImage = claimImage;
+    this.#diagrams = list(payload["diagrams"]);
     this.#documents = list(payload["cloud_documents"]);
     this.#schedules = list(payload["task_schedules"]);
     this.#citations = list(payload["document_citations"]); this.#reference = reference;
@@ -104,10 +110,12 @@ export class GeminiRichContent {
       data = { research: { entry: entry!, visuals, sources: raw["sources"] ?? [], process: raw["research_process"] ?? [] } };
     }
     const preview = text(raw["preview"]);
-    return { type: workContainer({role:kind === "quiz" ? "inline" : kind === "visualize" ? "component" : "workspace",source}), source: `gemini.google.com_${kind}`, format, ...(title ? { title } : {}),
+    const block:JsonObject = { type: workContainer({role:kind === "quiz" ? "inline" : kind === "visualize" ? "component" : "workspace",source}), source: `gemini.google.com_${kind}`, format, ...(title ? { title } : {}),
       ...(files.length ? { files } : {}), ...(entry ? { entry } : {}),
       ...((data || revisions.length) ? { data: { ...data, ...(revisions.length ? { revisions } : {}) } } : {}),
       ...(preview ? { preview: this.#resource(preview, owner) } : {}) };
+    this.#deliveries.set(JSON.stringify([owner,"artifact_key",raw["key"]]),block);
+    return block;
   }
   #mediaBlock(raw: JsonObject, owner: string, companion?: Readonly<{ caption?: string; lyrics?: string; poster?: string; title?: string }>): JsonObject[] {
     if (raw["message_id"] !== owner) throw new TypeError("Gemini media belongs to a different source message");
@@ -132,9 +140,38 @@ export class GeminiRichContent {
     files.unshift({ path: "player.html", resource: this.pool.text("player.html", `<${tag} controls preload="none"${url ? ` src="${escape(url)}"` : ""}${poster ? ' poster="cover"' : ""}>${track}</${tag}>${lyrics}`, "text/html") });
     return [{ type: "box", source: "gemini.google.com_media", format: "html", title: companion?.title ?? name, files, entry: "player.html" }, { type: "attachment", resource }];
   }
+  hasMedia(owner:string,item:JsonObject) {
+    const key=item["resource"];
+    return [...this.#media.values()].some(m=>m["message_id"]===owner &&
+      (typeof key==="string" && key && m["resource"]===key ||
+       !key&&!m["resource"]&&item["availability"]==="metadata_only"&&m["mime"]===item["type_label"]&&m["name"]===item["name"]));
+  }
   node(node: Element, owner: string): JsonObject[] | undefined {
     const attr = (name: string) => node.attrs.find(a => a.name === name)?.value;
     const classes = (attr("class") ?? "").split(/\s/u);
+    if(classes.includes("gemini-rich-media")){
+      const keys=new Set<string>(), captions:string[]=[];
+      function collect(n:Element){
+        for(const attr of n.attrs)if(attr.name==="data-gemini-media"||attr.name==="data-gemini-resource")keys.add(attr.value);
+        for(const c of n.childNodes){if("tagName" in c)collect(c);else if("value" in c&&c.value.trim())captions.push(c.value.trim());}
+      }
+      collect(node);
+      const own=[...this.#media].filter(([,m])=>m["message_id"]===owner);
+      const group=own.filter(([,m])=>[m["resource"],m["key"],m["poster_resource"]].some(k=>typeof k==="string"&&keys.has(k)));
+      if(!group.length&&!keys.size){
+        const match=own.filter(([,m])=>!m["resource"]&&text(m["name"])&&captions.some(s=>s===m["name"]||s.startsWith(m["name"]+" · ")));
+        if(match.length===1)group.push(match[0]!);
+      }
+      if(group.length)return group.flatMap(([id,m])=>{
+        if(this.#used.has(id))return [];
+        this.#used.add(id);return this.#mediaBlock(m,owner);
+      });
+    }
+    if(classes.includes("gem-diagram") && attr("data-diagram-index")!==undefined) {
+      const d=this.#diagrams.find(d=>d["message_id"]===owner&&String(d["index"])===attr("data-diagram-index"));
+      const source=text(d?.["source"]),key=text(d?.["resource"]);
+      if (source&&key&&this.#resources.has(key)) return [{type:"diagram",format:"mermaid",source,rendered:this.#resource(key,owner)}];
+    }
     if (classes.includes("gemini-document-citation")) {
       const path = attr("data-citation-path");
       const members = path === undefined ? [] : this.#citations.filter(c => c["message_id"] === owner && c["complete"] === true &&
@@ -226,7 +263,9 @@ export class GeminiRichContent {
     const key = text(raw["resource"]), mark = `document:${owner}:${raw["id"]}`;
     if (!key || this.#used.has(mark)) return [];
     const resource = this.#resource(key, owner); this.#used.add(mark);
-    return [{ type: "attachment", resource, ...(text(raw["title"]) ? { text: raw["title"]! } : {}) }];
+    const block:JsonObject={ type: "attachment", resource, ...(text(raw["title"]) ? { text: raw["title"]! } : {}) };
+    this.#deliveries.set(JSON.stringify([owner,"document_id",raw["id"]]),block);
+    return [block];
   }
   #schedule(raw: JsonObject, owner: string): JsonObject {
     this.#used.add(`schedule:${owner}:${raw["id"]}`);

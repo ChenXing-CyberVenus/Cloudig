@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, rename, rm } from "node:fs/promises";
@@ -56,7 +57,7 @@ test("verified storage chain uses inherited prefix only and keeps one stable sou
   const cold = await scanRecordSources(root), warm = await scanRecordSources(root);
   assert.equal(cold.length,1); assert.equal(cold[0].path,`Inbox/${path.basename(a)}`); assert.deepEqual(warm,cold);
   const record = await extract(a, Buffer.concat([parent, child]), [a,b]);
-  assert.equal(record.messages.items.length,2); assert.match(JSON.stringify(record.limitations),/decoded_end_exclusive/u);
+  assert.equal((messageDefinitions(record) as any[]).length,2); assert.match(JSON.stringify(record.limitations),/decoded_end_exclusive/u);
   record.source.sha256=cold[0].sha256;record.source.bytes=cold[0].bytes;
   const saved=await savePreparedRecord(root,{conversation:record,sourcePath:cold[0].path,sourceParts:cold[0].agentParts});
   const repeated=await savePreparedRecord(root,{conversation:record,sourcePath:cold[0].path,sourceParts:cold[0].agentParts});
@@ -82,7 +83,7 @@ test("new item events pair with their canonical item, not equal messages from an
   ];
   const bytes=encode(rows),file=path.join(root,"source.jsonl");await writeFile(file,bytes);
   const record=await extract(file,bytes);
-  assert.deepEqual(record.messages.items.map(m=>m.id),["a1","r1","a2","a3"]);
+  assert.deepEqual((messageDefinitions(record) as any[]).map(m=>m.id),["a1","r1","a2","a3"]);
   assert.deepEqual(record.models,["actual-model","second-model"]);
   assert.ok(!JSON.stringify(record).includes("unused-configuration"));
 }));
@@ -125,9 +126,109 @@ test("new Agent mail is an independent identity, plaintext retained, ciphertext 
     {type:"response_item",payload:{type:"agent_message",id:"mail2",author:"/root/helper",content:[{type:"encrypted_content",encrypted_content:"secret-ciphertext"}]}},
     message("main","主回答")
   ]),file=path.join(root,"source.jsonl");await writeFile(file,bytes);
-  const record=await extract(file,bytes),mail=record.messages.items[0];
+  const record=await extract(file,bytes),mail=(messageDefinitions(record) as any[])[0];
   assert.equal(mail.speaker,`agent-thread:${next}`);assert.match(JSON.stringify(mail.content),/真实报告/u);
-  assert.equal(record.messages.items.at(-1).speaker,"assistant:recipient-model");
+  assert.equal((messageDefinitions(record) as any[]).at(-1).speaker,"assistant:recipient-model");
   assert.ok(!record.models.includes("sender-model"),"a launch model is not historical author evidence");
   assert.ok(!JSON.stringify(record).includes("secret-ciphertext"));assert.match(JSON.stringify(record.limitations),/encrypted_agent_content/u);
+}));
+
+test("session_storage filenames join actual pages, never a foreign prefix",()=>sandbox(async root=>{
+ const {inspectCodexHeader}=await import("../../../src/adapters/parser/codex-storage-chain.mts");
+ const file=path.join(root,`rollout-2026-12-13-${first}_${next}.jsonl.zst`);
+ const entry={ordinal:2,type:"session_meta",payload:{id:first,session_id:first,history_base:{thread_id:first,end_ordinal_exclusive:2,end_byte_offset:200}}};
+ await writeFile(file,zstdCompressSync(encode([entry])));
+ assert.equal((await inspectCodexHeader(file)).storageId,next);
+ const wrong=path.join(root,`rollout-${next}_${first}.jsonl.zst`);
+ await rename(file,wrong);assert.equal((await inspectCodexHeader(wrong)).storageId,undefined);
+}));
+
+const visualPath = "C:/Codex/visualizations/a/sky.html";
+const directive = (path = visualPath) => "\uE200visualize\uE202" + JSON.stringify({ path, title: "Sky", mode: "wide" }) + "\uE201";
+const change = (op, key = visualPath, status = "completed") => ({ type:"event_msg", payload:{type:"item_completed",
+  item:{type:"FileChange", status, changes:{[key]:op}}}});
+const html = (record, id) => Buffer.from(record.resources.find(r=>r.id===id).data_base64.join(""),"base64").toString();
+test("Codex Visualize freezes per-reference versions, shares only bytes, and ignores inactive examples", () => sandbox(async root => {
+  const key=visualPath.replaceAll("/","\\"), mark=directive(), phrase="head\n"+mark+"\ntail";
+  const fenced="~~~html\n"+mark+"\n~~~\n    "+mark;
+  const bytes=encode([{type:"session_meta",payload:{}},
+    change({type:"add",content:"one\n二\nthree\n"},key),
+    change({type:"add",content:"unpublished"},"C:/other/sky.html"),
+    {type:"event_msg",payload:{type:"item_completed",item:{type:"AgentMessage",id:"a",phase:"final_answer",content:[{type:"Text",text:phrase}]}}},
+    message("a",phrase),
+    change({type:"update",unified_diff:"@@ -1,1 +1,2 @@\n one\n+insert\n@@ -3 +4 @@\n-three\n+four\n"}),
+    message("b",mark+"\n"+mark),
+    {...message("u",mark),payload:{...message("u",mark).payload,role:"user"}},
+    message("c",fenced),change({type:"delete"}),message("d",mark),
+    {type:"event_msg",payload:{type:"item_completed",item:{type:"AgentMessage",id:"progress",phase:"commentary",content:[{type:"Text",text:mark}]}}},
+    {type:"response_item",payload:{...message("progress",mark).payload,phase:"commentary"}}
+  ]);
+  const file=path.join(root,"example.jsonl");await writeFile(file,bytes);
+  const record=await extract(file,bytes), items=messageDefinitions(record);
+  assert.equal(record.resources.length,3);
+  assert.equal(items.length,6);
+  assert.equal(items[5].content[0].text,mark);
+  assert.deepEqual(items[0].content.map(b=>b.type),["markdown","box","markdown"]);
+  const old=items[0].content[1], updated=items[1].content[0];
+  assert.equal(old.title,"Sky");assert.equal(old.data.mode,"wide");assert.equal(old.source,"codex_visualize");
+  assert.equal(html(record,old.files[0].resource),"one\n二\nthree\n");
+  assert.equal(html(record,updated.files[0].resource),"one\ninsert\n二\nfour\n");
+  assert.deepEqual(items[1].content,[updated,updated]);
+  assert.equal(items[2].content[0].text,mark);assert.equal(items[3].content[0].text,fenced);
+  assert.equal(items[4].content[0].type,"attachment");
+  assert.equal(record.resources.find(r=>r.id===items[4].content[0].resource).availability,"missing");
+}));
+
+test("Codex Visualize never reads disk or falls back to a stale version when a delta disagrees",()=>sandbox(async root=>{
+  const file=path.join(root,"example.jsonl"),local=path.join(root,"sky.html");
+  await writeFile(local,"not part of the conversation");
+  const bytes=encode([{type:"session_meta",payload:{}},message("a",directive(local)),
+    change({type:"add",content:"stale\n"}),change({type:"update",unified_diff:"@@ -1 +1 @@\n-wrong\n+other\n"}),
+    change({type:"add",content:"failed"},visualPath,"failed"),message("b",directive())]);
+  await writeFile(file,bytes);const result=await extract(file,bytes);
+  assert.equal(result.resources.length,2);
+  for(const r of result.resources){assert.equal(r.availability,"missing");assert.equal(r.name,"sky.html");assert.equal(r.data_base64,undefined);}
+  for(const m of messageDefinitions(result)){assert.equal(m.content[0].type,"attachment");assert.equal(m.content[0].text,"Sky");}
+}));
+
+test("Codex Visualize uses the decoded inherited version and ignores the physical tail",()=>sandbox(async root=>{
+  const a=path.join(root,"rollout-"+first+".jsonl.zst"),b=path.join(root,"rollout-"+next+".jsonl");
+  const prefix=encode([{ordinal:0,type:"session_meta",payload:{id:first}},{ordinal:1,...change({type:"add",content:"旧\n圆\n"})}]);
+  const bytes=encode([{ordinal:2,type:"session_meta",payload:{session_id:first,history_base:{thread_id:first,end_ordinal_exclusive:2,end_byte_offset:prefix.length}}},
+    {ordinal:3,...change({type:"update",unified_diff:"@@ -1,2 +1,2 @@\n-旧\n+新\n 圆\n",move_path:"D:/elsewhere/other.html"})},
+    {ordinal:4,...message("a",directive("D:/elsewhere/other.html"))}]);
+  await writeFile(a,zstdCompressSync(Buffer.concat([prefix,encode([{ordinal:2,...change({type:"delete"})}])])));
+  await writeFile(b,bytes);const c=await extract(b,bytes,[a,b]);
+  assert.equal(c.resources.length,1);assert.equal(html(c,c.resources[0].id),"新\n圆\n");
+}));
+
+test("one, two, three Codex segments keep the archive identity, re-check trust and preserve closed ranges",()=>sandbox(async root=>{
+  const {setTrust,trustForReading}=await import("../../../src/adapters/library-data/file-trust.mts");
+  const {completeExtension}=await import("../../../src/adapters/library-data/record-parser-commit.mts");
+  const timestamp="2026-12-24T00:00:00Z";
+  await createRecordLibrary(root,{timestamp,anchor:{date:"2026-12-24",offset:"Z"}});
+  const ids=[first,next,"00000000-0000-7000-8000-000000000003"];
+  let previous,bytes=0;
+  for(const [i,id] of ids.entries()){
+    const part=encode([{ordinal:2*i,type:"session_meta",payload:{session_id:first,storage_id:id,...(i?{history_base:{thread_id:ids[i-1],end_ordinal_exclusive:2*i,end_byte_offset:bytes}}:{})}},{ordinal:2*i+1,...message("row-"+i,"line "+i)}]);
+    bytes=part.length;
+    await writeFile(path.join(root,"Inbox","rollout-"+id+".jsonl"),part);
+    const sources=await scanRecordSources(root);
+    assert.equal(sources.length,1);
+    const unit=sources[0];await setTrust(root,unit.agentParts??[unit],"trusted");
+    const plan=await prepareRecordParsePlan(root,{mode:"parser",selected:new Set([unitKey({source:unit})]),settings:{include_selected:true,include_unparsed:true,include_outdated:true,keep_previous:false}});
+    const result=await runRecordParseBatch(root,plan.jobs,{parserVersion:"1.1.86",timestamp,incremental:true,units:plan.units});
+    const saved=result.items[0];assert(saved?.path,JSON.stringify(result.items));
+    const stored=await readFile(path.join(root,saved.path)),record=JSON.parse(stored);
+    assert.equal(saved.status,i?"updated":"created");
+    if(previous)assert.equal(record.conversation_id,previous.conversation_id);
+    const target={path:saved.path,sha256:createHash("sha256").update(stored).digest("hex")};
+    assert.equal((await trustForReading(root,target)).level,"trusted");
+    if(i===2){
+      const bad=structuredClone(record),lim=bad.limitations.find(v=>v.code==="codex_inherited_ranges"),ranges=JSON.parse(lim.detail);
+      ranges[0].decoded_end_exclusive++;lim.detail=JSON.stringify(ranges);
+      assert.equal(completeExtension(previous,bad),false);
+    }
+    previous=record;
+  }
 }));

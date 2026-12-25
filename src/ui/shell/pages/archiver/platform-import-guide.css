@@ -3,13 +3,36 @@
   .archiver-guide-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 24px 30px 16px; }
   .archiver-guide-heading h1 { font-size: 25px; line-height: 1.35; margin: 0; color: var(--cloudig-seal-red); }
   .archiver-guide-heading .cloudig-button { flex: none; width: auto; height: auto; padding: 8px 16px; white-space: nowrap; font-size: 16px; --cloudig-button-fill: var(--cloudig-seal-red); }
-  .archiver-guide-platforms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 30px 16px; border-bottom: 1px solid #ae8b7f; }
-  .archiver-guide-platforms button { font: inherit; font-size: 16px; font-weight: 700; line-height: 1.4; padding: 6px 12px; border: 2px solid var(--cloudig-seal-red); border-radius: 8px; background: #d68c80; color: var(--cloudig-seal-red); cursor: pointer; }
+  .archiver-guide-groups, .archiver-guide-platforms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 30px 12px; }
+  .archiver-guide-groups { gap: 22px; }
+  .archiver-guide-groups button { padding: 0 0 4px; border: 0; border-bottom: 3px solid transparent; color: var(--import-muted); background: transparent; }
+  .archiver-guide-groups button[aria-pressed="true"] { color: var(--import-accent); border-color: currentColor; }
+  .archiver-guide-platforms { border-bottom: 1px solid var(--import-rule); }
+  .archiver-guide-platforms button, .archiver-guide-paths button { padding: 5px 10px; border: 1px solid var(--import-rule); border-radius: 7px; background: var(--import-paper); color: var(--import-text); }
+  .archiver-import-guide :is(nav, .archiver-guide-paths) button { font: inherit; font-size: 15px; font-weight: 700; line-height: 1.35; cursor: pointer; }
+  .archiver-import-guide :is(nav, .archiver-guide-paths) button:focus-visible { outline: 2px solid var(--import-accent); outline-offset: 2px; }
+  .archiver-guide-groups button:hover, .archiver-guide-paths button:hover { color: var(--import-accent); }
   .archiver-guide-platforms button[aria-pressed="true"] { background: var(--cloudig-seal-red); color: #fff; }
   .archiver-guide-platforms button:hover { filter: brightness(1.08); }
   .archiver-guide-platforms button:focus-visible, .archiver-guide-image:focus-visible { outline: 2px solid var(--cloudig-seal-red); outline-offset: 3px; }
   .archiver-guide-scroll { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 24px 32px 36px; font-size: 16px; line-height: 1.7; color: var(--cloudig-ink); }
   .archiver-guide-method { max-width: 100%; }
+  .archiver-guide-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 22px; padding: 16px 18px; border: 1px solid var(--import-rule); border-radius: 10px; background: var(--import-paper); }
+  .archiver-guide-file img { width: 32px; height: 32px; padding: 5px; border-radius: 9px; background: #fff; object-fit: contain; }
+  .archiver-guide-file strong { padding-right: 14px; margin-right: 6px; border-right: 1px solid var(--import-rule); }
+  .archiver-guide-file :is(svg, code) { color: var(--import-accent); }
+  .archiver-guide-file code { font: bold 17px/1.5 Consolas, monospace; user-select: text; }
+  .archiver-guide-shortcut, .archiver-guide-paths { background: var(--import-paper); border-radius: 8px; padding: 12px 18px; }
+  .archiver-guide-shortcut { margin: 0 0 18px; border-left: 4px solid var(--import-accent); }
+  .archiver-guide-paths { margin-top: 18px; }
+  .archiver-guide-paths h2 { display: inline; font-size: 17px; margin: 0 12px 0 0; }
+  .archiver-guide-paths p { display: inline; color: var(--import-muted); font-size: 14px; }
+  .archiver-guide-paths div { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-top: 8px; }
+  .archiver-guide-paths button { flex: none; background: var(--import-paper-hover); }
+  .archiver-guide-paths code { user-select: text; overflow-wrap: anywhere; font: 15px/1.4 Consolas, monospace; }
+  .archiver-guide-paths [role=status] { font-size: 14px; color: var(--import-accent); }
+  [data-import-guide]:has(.archiver-guide-paths) .archiver-guide-method + .archiver-guide-method { margin-top: 18px; padding-top: 14px; }
+  .archiver-guide-steps > li:not(:has(img)) + li { margin-top: 8px; }
   .archiver-guide-method + .archiver-guide-method { margin-top: 32px; padding-top: 24px; border-top: 1px solid #ae8b7f; }
   .archiver-guide-method h2 { font-size: 21px; margin: 0 0 12px; }
   .archiver-guide-website { margin: 0 0 24px; overflow-wrap: anywhere; }
@@ -32,12 +55,11 @@
   :root[data-theme="star-night"] :is(.archiver-guide-heading h1, .archiver-guide-steps strong) { color: var(--cloudig-orange); }
   :root[data-theme="star-night"] .archiver-guide-scroll { color: #e2e1e1; }
   :root[data-theme="star-night"] :is(.archiver-guide-platforms, .archiver-guide-method + .archiver-guide-method) { border-color: #606060; }
-  :root[data-theme="star-night"] .archiver-guide-platforms button { border-color: var(--cloudig-base-blue); background: var(--cloudig-base-blue); color: #000; }
   :root[data-theme="star-night"] .archiver-guide-platforms button[aria-pressed="true"] { background: var(--cloudig-purple); border-color: var(--cloudig-purple); color: var(--cloudig-orange); }
   :root[data-theme="star-night"] .archiver-guide-scroll a { color: var(--cloudig-base-blue); }
   :root[data-theme="star-night"] .archiver-guide-steps > li::marker { color: var(--cloudig-orange); }
   :root[data-theme="star-night"] :is(.archiver-guide-heading, .archiver-guide-lightbox) .cloudig-button { --cloudig-button-fill: var(--cloudig-purple); color: var(--cloudig-orange); }
   :root[data-theme="star-night"] .archiver-guide-lightbox { background: #2d2d2d; color: #e2e1e1; border-color: var(--cloudig-base-blue); }
   :root[data-theme="star-night"] :is(.archiver-guide-platforms button, .archiver-guide-image):focus-visible { outline-color: var(--cloudig-base-blue); }
-  @media (max-width: 1280px) { .archiver-guide-heading { padding: 18px 22px 14px; gap: 12px; } .archiver-guide-heading h1 { font-size: 21px; } .archiver-guide-platforms { padding-inline: 22px; } .archiver-guide-scroll { padding: 20px 24px 28px; } }
+  @media (max-width: 1280px) { .archiver-guide-heading { padding: 18px 22px 14px; gap: 12px; } .archiver-guide-heading h1 { font-size: 21px; } .archiver-guide-platforms, .archiver-guide-groups { padding-inline: 22px; } .archiver-guide-scroll { padding: 20px 24px 28px; } }
 }

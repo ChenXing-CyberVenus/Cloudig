@@ -15,6 +15,7 @@ import { embeddedBase64DataUrl, embeddedImageDataUrl } from "./embedded-data.mts
 import { inertHtmlEvidence, inertHtmlFragment, preserveNestedImage } from "./inert-html.mts";
 import { GeminiRichContent } from "./gemini-rich.mts";
 import { WorkResources } from "./work-resources.mts";
+import { GeminiAgent, type AgentSurface } from "./gemini-agent.mts";
 import { GeminiTasks } from "./gemini-task.mts";
 import { HTML_IMAGE_RESOURCE } from "../../core/records/html-resources.mts";
 import { htmlBlockSegments } from "./html-block-segments.mts";
@@ -116,6 +117,8 @@ class GeminiResourcePool {
         }
       };
       visit(parseFragment(sourceText(message["html"]) ?? ""));
+      // Agent images can be delivered on the host without an osis-image tag.
+      for (const image of this.#imageOrder) if (image["source_id"] === owner) keys.add(String(image["key"]));
       for (const rawAttachment of values(message["attachments"])) {
         const key = sourceText(object(rawAttachment)?.["image_key"]);
         if (key) keys.add(key);
@@ -255,9 +258,14 @@ class GeminiResourcePool {
       const key = sourceText(meta?.["key"]);
       if (key) this.#usedImageKeys.get(owner)?.add(key);
       const resource = this.#embedded("image", sourceText(meta?.["data_url"]) ?? entry.value.dataUrl, meta, undefined, entry.value, limitations);
-      result.push({ type: "image", resource, ...(entry.value.alt ? { alt: entry.value.alt } : {}) });
+      const block:JsonObject = { type: "image", resource, ...(entry.value.alt ? { alt: entry.value.alt } : {}) };
+      if (key) this.#imageBlocks.set(owner+"\u0000"+key,block);
+      result.push(block);
     }
     return result;
+  }
+  deliveredImage(owner:string,key:string):JsonObject|undefined {
+    return this.#imageBlocks.get(owner+"\u0000"+key);
   }
 
   claimRichImage(owner: string, dataUrl: string): void {
@@ -324,7 +332,7 @@ function projectBody(
   limitations: JsonObject[],
   imageAt: (key: string) => JsonObject,
   attachmentImageKeys: readonly (string | undefined)[],
-  rich?: Readonly<{ projector: GeminiRichContent; owner: string }>
+  rich?: Readonly<{ projector: GeminiRichContent; owner: string }>, agent?:AgentSurface
 ): Readonly<{ blocks: JsonObject[]; links: readonly string[] }> {
   if (!rawHtml) {
     return {
@@ -336,6 +344,7 @@ function projectBody(
   if (markers.some((marker) => rawHtml.includes(marker))) throw new TypeError("Gemini HTML collides with the internal attachment marker");
   const fragment = parseFragment(rawHtml);
   const placedImageKeys = new Set<string>();
+  const matchedFiles=new Set<number>();
   const placeImages = (parent: Parent): void => {
     for (const child of [...parent.childNodes]) if (isElement(child)) {
       const key = child.tagName === "osis-image" ? child.attrs.find(a => a.name === "data-key")?.value : undefined;
@@ -351,7 +360,11 @@ function projectBody(
   if (rich) {
     const replace = (parent: Parent): void => {
       for (const child of [...parent.childNodes]) if (isElement(child)) {
-        const blocks = rich.projector.node(child, rich.owner);
+        const blocks = agent?.project(child,(key)=>{
+          const i=agent.fileKeys.findIndex((k,i)=>!!k&&k===key&&!matchedFiles.has(i));
+          if(i<0)return;
+          matchedFiles.add(i);return attachments[i];
+        }) ?? rich.projector.node(child, rich.owner);
         if (blocks) {
           const markers = blocks.map(block => { const index = richBlocks.length; richBlocks.push(block); return `\uE000CLOUDIG_GEMINI_RICH_${index}\uE001`; }).join("");
           defaultTreeAdapter.insertBefore(parent, defaultTreeAdapter.createTextNode(markers), child); defaultTreeAdapter.detachNode(child);
@@ -375,6 +388,7 @@ function projectBody(
   }
   let unplacedAttachments = 0;
   for (let index = used.count; index < attachments.length; index += 1) {
+    if (matchedFiles.has(index))continue;
     const key = attachmentImageKeys[index];
     if (key && placedImageKeys.has(key)) continue;
     blocks.push(attachments[index]!); unplacedAttachments++;
@@ -427,13 +441,15 @@ async function parseGemini(context: AdapterParseContext, profile: Profile, paylo
   const limitations: JsonObject[] = [];
   const messages: JsonObject[] = [];
   const rawMessages = values(context.payload["messages"]);
+  const agent = context.record && rich && context.payload["entry_surface"]==="agent"
+    ? new GeminiAgent(context.payload,context.extensions!.geminiRichContent!) : undefined;
   for (const [index, raw] of rawMessages.entries()) {
     const message = object(raw);
     if (!message) throw new TypeError("Gemini message sequence contains a non-object entry");
     const owner = sourceText(message["source_id"]) ?? `gemini-message-${index}`;
     const content: JsonObject[] = [];
     const representedThoughts: string[] = [];
-    const taskProcess = tasks?.process(owner);
+    const taskProcess = tasks?.process(owner,agent ? new WorkResources(resources.values) : undefined);
     for (const rawThought of values(message["thoughts"])) {
       const thought = object(rawThought);
       if (!thought) throw new TypeError("Gemini public thought is not an object");
@@ -447,17 +463,21 @@ async function parseGemini(context: AdapterParseContext, profile: Profile, paylo
       });
     }
     if (taskProcess) content.push(taskProcess);
-    const attachmentBlocks = values(message["attachments"]).map((value) => {
+    const attachments=values(message["attachments"]).filter(v=>!rich?.hasMedia(owner,object(v)??{}));
+    const surface=agent?.surface(message,attachments);
+    const attachmentBlocks = attachments.map((value) => {
       const attachment = object(value);
       if (!attachment) throw new TypeError("Gemini attachment occurrence is not an object");
       return resources.addAttachment(attachment, owner, limitations);
     });
     const body = projectBody(withoutRepresentedThinking(sourceText(message["html"]), representedThoughts), sourceText(message["text"]), attachmentBlocks, limitations,
       key => resources.addAttachment({ kind: "image", image_key: key }, owner, limitations),
-      values(message["attachments"]).map(value => sourceText(object(value)?.["image_key"])), rich ? { projector: rich, owner } : undefined);
+      attachments.map(value => sourceText(object(value)?.["image_key"])), rich ? { projector: rich, owner } : undefined,surface);
     content.push(...body.blocks);
     if (rich) content.push(...rich.remaining(owner));
     content.push(...resources.addRemainingImages(owner, limitations));
+    agent?.linkOutputs(message,attachments,attachmentBlocks,(field,key)=>
+      field==="image_key"?resources.deliveredImage(owner,key):rich?.delivery(owner,field,key));
     const citations = sources.forLinks(body.links);
     if (citations.length > 0) content.push({ type: "citations", sources: citations });
     const role = message["role"] === "user" ? "user" : message["role"] === "assistant" ? "assistant" : "other";
@@ -466,7 +486,7 @@ async function parseGemini(context: AdapterParseContext, profile: Profile, paylo
     const model = role === "assistant" ? sourceText(message["model"]) : undefined;
     context.record?.message(index, { id: owner, ...(recordParent ? { parent: recordParent } : {}), role, ...(model ? { model } : {}) });
     messages.push({
-      role,
+      ...surface?.metadata,role,
       ...(role === "other" ? { name: sourceText(message["role"]) ?? "Gemini" } : {}),
       ...(model ? { model } : {}),
       ...(time ? { timestamp: time } : {}),
@@ -475,6 +495,7 @@ async function parseGemini(context: AdapterParseContext, profile: Profile, paylo
     await context.onProgress?.(index + 1, rawMessages.length);
   }
 
+  const placements = agent?.children(messages,context.record!);
   const capturedAt = timestamp(context.manifest["exported_at"] ?? context.manifest["captured_at"])
     ?? timestamp(context.payload["exported_at"])
     ?? context.source.fileSystemCapturedAt;
@@ -497,7 +518,7 @@ async function parseGemini(context: AdapterParseContext, profile: Profile, paylo
     },
     content_time: { basis: "unavailable" },
     provider: "google",
-    platform: "gemini",
+    platform: "gemini", ...(placements?{placements}:{}),
     ...(title ? { title } : {}),
     ...(messages.some(m => m["model"]) ? { models: [...new Set(messages.flatMap(m => typeof m["model"] === "string" ? [m["model"]] : []))] } : {}),
     messages,
@@ -510,20 +531,20 @@ async function parseGemini(context: AdapterParseContext, profile: Profile, paylo
 
 export const GEMINI_LIGHT_MANIFEST: AdapterManifest = {
   id: "gemini-light-dom-v2",
-  version: "3.0.12",
+  version: "3.0.16",
   family: "gemini",
   routes: [{ format: "exporter-html", platform: "gemini", payload: "osis.gemini.chat-export/light-dom-v2", profile: "light" }],
-  target: "cloudig/conversation/1.0.2",
-  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11"].map(version => ({ adapter: "gemini-light-dom-v2", version, action: "reparse_source" as const }))
+  target: "cloudig/conversation/1.0.5",
+  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15"].map(version => ({ adapter: "gemini-light-dom-v2", version, action: "reparse_source" as const }))
 };
 
 export const GEMINI_FULL_MANIFEST: AdapterManifest = {
   id: "gemini-full-v1",
-  version: "3.0.12",
+  version: "3.0.16",
   family: "gemini",
   routes: [{ format: "exporter-html", platform: "gemini", payload: "osis.gemini.chat-export/full-v1", profile: "full" }],
-  target: "cloudig/conversation/1.0.2",
-  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11"].map(version => ({ adapter: "gemini-full-v1", version, action: "reparse_source" as const }))
+  target: "cloudig/conversation/1.0.5",
+  update_from: ["1.1.0", "2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15"].map(version => ({ adapter: "gemini-full-v1", version, action: "reparse_source" as const }))
 };
 
 export const geminiLightAdapter: SourceAdapter = Object.freeze({

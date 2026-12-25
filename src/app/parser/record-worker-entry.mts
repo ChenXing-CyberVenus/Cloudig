@@ -27,7 +27,7 @@ port.on("message", async (input: { root: string; directory: string; index: numbe
       : job.claude
       ? await extractIndexedClaudeRecord(input.root, { schema: "cloudig/claude-index/1.0.0", source: job.claude.source, records: [job.claude.record] }, String(job.claude.record["selector"]))
       : job.agent
-      ? await extractAgentRecord({ filePath: await resolveRecordPath(input.root, job.sourcePath), ...(job.agent.shards ? { shards: await Promise.all(job.agent.shards.map(shard => resolveRecordPath(input.root, shard))) } : {}), source: { file: path.basename(job.sourcePath), ...job.agent.source }, format: job.agent.format, family: job.agent.family, onProgress: (phase, completed, total) => progress(phase, completed, total) })
+      ? await extractAgentRecord({ filePath: await resolveRecordPath(input.root, job.sourcePath), ...(job.agent.storageNames?{storageNames:job.agent.storageNames}:{}), ...(job.agent.shards ? { shards: await Promise.all(job.agent.shards.map(shard => resolveRecordPath(input.root, shard))) } : {}), source: { file: path.basename(job.sourcePath), ...job.agent.source }, format: job.agent.format, family: job.agent.family, onProgress: (phase, completed, total) => progress(phase, completed, total) })
       : await extractHtmlRecord({ filePath: await resolveRecordPath(input.root, job.sourcePath), temporaryRoot: input.directory, onProgress: progress });
     const prepared: PreparedRecord = { conversation: assembleConversationRecord({ ...extracted, parserVersion: input.parserVersion, timestamp: input.timestamp }), errors: extracted.parsed.systemLogErrors ?? [] };
     const bytes = serialize(prepared); await writeFile(path.join(input.directory, `${input.index}.bin`), bytes, { flag: "wx", mode: 0o600 });

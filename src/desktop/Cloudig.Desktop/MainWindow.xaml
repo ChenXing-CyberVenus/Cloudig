@@ -64,6 +64,24 @@
         </Setter.Value>
       </Setter>
     </Style>
+  <Style x:Key="StartupAction" TargetType="Button">
+   <Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="22,9"/>
+   <Setter Property="MinWidth" Value="100"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid>
+     <Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2">
+      <Border.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Opacity=".26"/></Border.Effect>
+     </Border>
+     <Border x:Name="Face" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2"/>
+     <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".8"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".65"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderThickness" Value="3"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   </Window.Resources>
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="38"
@@ -108,8 +126,19 @@
       <Border x:Name="StartupLoading" Grid.Row="1" Background="#000000">
         <Image x:Name="StartupSun" Width="96" Height="96" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
-      <Border x:Name="StartupFailure" Grid.Row="1" Visibility="Collapsed" Background="#000000" Padding="48">
-        <TextBlock x:Name="StartupFailureText" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620" TextAlignment="Center" TextWrapping="Wrap" FontFamily="Segoe UI Variable Text,Segoe UI,Microsoft YaHei UI" FontSize="16" Foreground="#E2E1E1" />
+      <Border x:Name="StartupFailure" Grid.Row="1" Visibility="Collapsed" Background="#000000" Padding="36">
+        <Border x:Name="StartupCard" MaxWidth="552" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                Background="#303038" BorderBrush="#65616E" BorderThickness="1" CornerRadius="16" Padding="32,29">
+          <StackPanel TextElement.FontFamily="Segoe UI Variable Text,Segoe UI,Microsoft YaHei UI" TextElement.FontSize="16">
+            <TextBlock x:Name="StartupHeading" FontWeight="SemiBold" FontSize="22" Foreground="#FFA92E" Text="采云 Cloudig"/>
+            <TextBlock x:Name="StartupFailureText" Margin="0,16,0,12" TextWrapping="Wrap" LineHeight="26" Foreground="#E2E1E1" />
+            <TextBlock x:Name="StartupCode" FontSize="14" Foreground="#D2CDDB" TextWrapping="Wrap" LineHeight="22"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+              <Button x:Name="StartupExit" Click="ExitStartup" Content="退出采云" Style="{StaticResource StartupAction}" Margin="0,0,14,0"/>
+              <Button x:Name="StartupRetry" Click="RetryStartup" Content="重试" Style="{StaticResource StartupAction}" Visibility="Collapsed"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
       </Border>
     </Grid>
   </Border>

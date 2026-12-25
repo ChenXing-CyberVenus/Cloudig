@@ -4,24 +4,7 @@
  AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
  FontFamily="Segoe UI Variable Text,Segoe UI,Microsoft YaHei UI" FontSize="16">
  <Window.Resources>
-  <Style x:Key="ExitButton" TargetType="Button">
-   <Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="22,9"/>
-   <Setter Property="MinWidth" Value="100"/><Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Grid>
-     <Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2">
-      <Border.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="2" Opacity=".26"/></Border.Effect>
-     </Border>
-     <Border x:Name="Face" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2"/>
-     <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-    </Grid>
-    <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".8"/></Trigger>
-     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".65"/></Trigger>
-     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderThickness" Value="3"/></Trigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate></Setter.Value></Setter>
-  </Style>
+  <ResourceDictionary Source="ConfirmationButtons.xaml"/>
  </Window.Resources>
  <Border x:Name="Card" Margin="8" Padding="28,24" CornerRadius="12" BorderThickness="1">
   <StackPanel>
@@ -29,8 +12,8 @@
    <Border x:Name="Divider" Height="2" Margin="0,14,0,18"/>
    <TextBlock x:Name="Question" TextWrapping="Wrap" Margin="0,0,0,26"/>
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-    <Button x:Name="CancelAction" Style="{StaticResource ExitButton}" IsCancel="True" IsDefault="True" Margin="0,0,14,0"/>
-    <Button x:Name="CloseAction" Style="{StaticResource ExitButton}" Click="Confirm"/>
+    <Button x:Name="CancelAction" Style="{StaticResource DialogAction}" IsCancel="True" IsDefault="True" Margin="0,0,14,0"/>
+    <Button x:Name="CloseAction" Style="{StaticResource DialogAction}" Click="Confirm"/>
    </StackPanel>
   </StackPanel>
  </Border>

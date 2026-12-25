@@ -1,12 +1,21 @@
 {
   "author": "晨星 ChenXing.CyberVenus",
   "scope": [
+    "chatgpt",
+    "claude",
+    "gemini",
     "deepseek",
+    "grok",
     "qwen",
     "mistral",
-    "grok",
-    "claude",
-    "chatgpt"
+    "muse",
+    "cline",
+    "sillytavern",
+    "kimi-code",
+    "claude-code",
+    "antigravity",
+    "dsh",
+    "codex"
   ],
   "manuscript_sha256": "1585c887065f030440fdd54f1841bf97e194bcb229f4b0314e0ccac60740a672",
   "entries": [
@@ -257,6 +266,83 @@
       "sha256": "6d8732594de9cf487aa7285783460b82674bf53fc21e7115326dd8a47ec78a37",
       "width": 1059,
       "height": 228
+    }
+  ],
+  "guides": [
+    {
+      "id": "chatgpt",
+      "website": "https://chatgpt.com/",
+      "figures": 8
+    },
+    {
+      "id": "claude",
+      "website": "https://claude.ai/",
+      "figures": 9
+    },
+    {
+      "id": "gemini",
+      "website": "https://takeout.google.com/",
+      "figures": 0
+    },
+    {
+      "id": "deepseek",
+      "website": "https://chat.deepseek.com/",
+      "figures": 4
+    },
+    {
+      "id": "grok",
+      "website": "https://grok.com/",
+      "figures": 5
+    },
+    {
+      "id": "qwen",
+      "website": "https://chat.qwen.ai/",
+      "figures": 2
+    },
+    {
+      "id": "mistral",
+      "website": "https://chat.mistral.ai/",
+      "figures": 3
+    },
+    {
+      "id": "muse",
+      "website": "https://muse.ai/",
+      "figures": 0
+    },
+    {
+      "id": "cline",
+      "website": null,
+      "figures": 0
+    },
+    {
+      "id": "sillytavern",
+      "website": null,
+      "figures": 0
+    },
+    {
+      "id": "kimi-code",
+      "website": null,
+      "figures": 0
+    },
+    {
+      "id": "claude-code",
+      "website": null,
+      "figures": 0
+    },
+    {
+      "id": "antigravity",
+      "website": null,
+      "figures": 0
+    },
+    {
+      "id": "dsh",
+      "website": null,
+      "figures": 0
+    },
+    {
+      "id": "codex",
+      "website": null,
+      "figures": 0
     }
   ]
 }

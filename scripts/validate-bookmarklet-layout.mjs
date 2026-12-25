@@ -6,6 +6,7 @@ import { archiveBookmarkletTargets } from "./archive-bookmarklet-targets.mjs";
 import { validateBookmarkletTestDirectory } from "./refresh-bookmarklet-test-set.mjs";
 import {
   bookmarkletPlatforms,
+  platformTrials,
   claudeLayoutVariants
 } from "./bookmarklet-layout.mjs";
 import { bookmarkletTargets } from "./bookmarklet-targets.mjs";
@@ -13,6 +14,7 @@ import { bookmarkletTargets } from "./bookmarklet-targets.mjs";
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bookmarkletRoot = join(projectRoot, "bookmarklets");
 const platformSet = new Set(bookmarkletPlatforms);
+export const reviewedLegacyCount = 3062; // + 9 verified pairs: DeepSeek and Grok trees, Gemini, Claude and Muse.
 
 function walkFiles(root, skippedRootDirectories = new Set(), depth = 0) {
   const files = [];
@@ -53,7 +55,7 @@ export function validateBookmarkletLayout() {
   const stableClaude = claudeLayoutVariants.filter((target) => target.state === "stable");
   const candidateClaudeLight = claudeLayoutVariants.filter((target) => target.state === "candidate");
   const expectedStable = expectedPaths([...bookmarkletTargets, ...stableClaude]);
-  const expectedCandidate = expectedPaths([...archiveBookmarkletTargets, ...candidateClaudeLight]);
+  const expectedCandidate = expectedPaths([...archiveBookmarkletTargets, ...candidateClaudeLight, ...platformTrials]);
   const actualStable = jsPaths(join(bookmarkletRoot, "stable"));
   const actualCandidate = jsPaths(join(bookmarkletRoot, "candidate"), new Set(["test"]));
 
@@ -67,7 +69,7 @@ export function validateBookmarkletLayout() {
   const legacyRootFiles = legacyEntries.filter((entry) => entry.isFile()).map((entry) => entry.name).sort();
   assert.deepEqual(legacyRootFiles, ["README.md"], "legacy root may contain only its README");
   const legacyDirectories = legacyEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  assert.deepEqual(legacyDirectories, [...bookmarkletPlatforms].sort(), "legacy must be partitioned by every supported platform");
+  assert.deepEqual(legacyDirectories, [...bookmarkletPlatforms].sort(), "legacy must be partitioned by every established platform");
 
   const actualLegacy = jsPaths(legacyRoot);
   // 2026-07-29 explicitly froze two consecutive 32-track sets as paired source/min artifacts: 579 + 64 + 64 = 707.
@@ -119,7 +121,7 @@ export function validateBookmarkletLayout() {
   // Preserve the cold-page candidate before native/event file ownership repair: 1382 + 6 = 1388.
   assert.equal(
     actualLegacy.length,
-    2286, // includes the three frozen Z.ai source/min pairs before cold math recovery
+    reviewedLegacyCount,
     "legacy JS inventory changed without an explicit layout update"
   );
   for (const path of actualLegacy) validateStatePath(path, "legacy");

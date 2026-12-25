@@ -9,7 +9,7 @@ import { readConversationRecord } from "../../../src/adapters/library-data/recor
 import { frontName } from "../../../src/core/records/front.mts";
 import { projectRecordForReading } from "../../../src/core/records/presentation.mts";
 import { uuidV7 } from "../../../src/core/records/ids.mts";
-import { encodeRecord } from "../../../src/core/records/index.mts";
+import { encodeRecord, validateRecord } from "../../../src/core/records/index.mts";
 import type { JsonObject } from "../../../src/core/contracts/types.mts";
 
 const base = path.resolve("tests/private/schema-rebuild"), timestamp = "2026-09-11T18:00:00Z", later = "2026-09-11T19:00:00Z", obj = (v: unknown) => v as JsonObject;
@@ -31,10 +31,40 @@ async function conversation(root: string) { const value = obj(JSON.parse(await r
 
 test("identity reads and unchanged saves do not rewrite originals or manufacture name choices", async () => temporary(async root => {
   const before = await readRecordIdentityState(root), library = await readFile(path.join(root, "CloudigLibrary.json")), recovery = await readdir(path.join(root, "appdata/recovery"));
-  assert.equal(before.fronts.size, 14); assert.equal(frontName(selected(before, "subject").value), undefined);
+  assert.equal(before.fronts.size, 15); assert.equal(frontName(selected(before, "subject").value), undefined);
   assert.equal((await commitRecordIdentity(root, { expected: before.revision, draft: draft(before), timestamp: later })).status, "unchanged");
   const after = await readRecordIdentityState(root); assert.equal(after.revision, before.revision); assert.deepEqual([...after.fronts.values()].map(f => f.sha256), [...before.fronts.values()].map(f => f.sha256));
   assert.deepEqual(await readFile(path.join(root, "CloudigLibrary.json")), library); assert.deepEqual(await readdir(path.join(root, "appdata/recovery")), recovery);
+}));
+
+test("old bindings stay byte-identical until editing a newly registered platform", async () => temporary(async root => {
+  const fresh = await readRecordIdentityState(root);
+  const settings = structuredClone(fresh.bindings.value), platforms = obj(settings["platforms"]);
+  const id = String(platforms["muse"]), muse = fresh.fronts.get(id)!;
+  const next = structuredClone(settings);
+  obj(next["platforms"])["future-ai"] = uuidV7();
+  assert.equal(validateRecord("identitySettings", next).ok, true);
+  obj(next["platforms"])["future-ai"] = "bad";
+  assert.equal(validateRecord("identitySettings", next).ok, false);
+  settings["schema"] = "cloudig/identity-settings/1.0.0";
+  assert.equal(validateRecord("identitySettings", settings).ok, false);
+  delete platforms["muse"];
+  await commitRecords(root, [
+    { action: "delete", path: muse.path, expected: muse.sha256 },
+    { action: "write", kind: "identitySettings", path: fresh.bindings.path, value: settings, expected: fresh.bindings.sha256 }
+  ]);
+  const before = await readRecordIdentityState(root), change = draft(before);
+  assert.ok(before.registered.has("muse"));
+  obj(change["platforms"])["muse"] = { name: null, avatar: { state: "keep" } };
+  assert.equal((await commitRecordIdentity(root, { expected: before.revision, draft: change, timestamp: later })).status, "unchanged");
+  assert.equal((await readRecordIdentityState(root)).bindings.sha256, before.bindings.sha256);
+  obj(obj(change["platforms"])["muse"])["name"] = "New name";
+  await commitRecordIdentity(root, { expected: before.revision, draft: change, timestamp: later });
+  const after = await readRecordIdentityState(root);
+  assert.equal(after.bindings.value["schema"], "cloudig/identity-settings/1.0.1");
+  assert.deepEqual(after.bindings.value["platforms"], fresh.bindings.value["platforms"]);
+  assert.equal(frontName(after.fronts.get(id)!.value), "New name");
+  for (const [key, record] of before.fronts) assert.equal(after.fronts.get(key)?.sha256, record.sha256);
 }));
 
 test("existing platform bindings remain readable and are not silently renumbered", async () => temporary(async root => {

@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -58,7 +59,7 @@ test("Doubao subtask text and resources stay inside the task with a distinct sou
   const facts:SourceMessageFacts[]=[],speakers=new Map<JsonObject,SourceMessageFacts>();
   const parse=(extension:JsonObject)=>doubaoFullAdapter.parse({manifest:{},payload:{messages:[{id:"parent",role:"assistant",attachments:[]}],message_order:["parent"]},source:{file:"subtask.html",bytes:1,sha256:"d".repeat(64)},extensions:{doubaoRichContent:extension},reading:{fragments:[{messageId:"parent",html}],images:[],files:[],mermaid:[]},record:{message(i,f){facts[i]=f;},current(){},conversationModel(){},block(b,f){speakers.set(b,f);}}});
   const draft=await parse(rich),record=assembleConversationRecord({parsed:{draft,adapter:doubaoFullAdapter.manifest,sourceFingerprint:{bytes:1,sha256:"d".repeat(64)},systemLogErrors:[]},facts:{messages:facts,blockSpeakers:speakers},parserVersion:"1.1.39",timestamp:"2026-10-21T00:00:00Z"});
-  const messages=(record["messages"] as JsonObject)["items"] as JsonObject[],content=messages[0]!["content"] as JsonObject[];
+  const messages=messageDefinitions(record),content=messages[0]!["content"] as JsonObject[];
   assert.equal(messages.length,1);assert.deepEqual(content.map(b=>b["type"]),["html","status","html"]);assert(!JSON.stringify([content[0],content[2]]).includes("Child only"));
   const child=(content[1]!["content"] as JsonObject[]).find(b=>b["type"]==="image")!;assert.equal(child["speaker"],"agent-thread:t:agent");assert((record["identity"] as JsonObject[]).some(f=>f["source_id"]===child["speaker"]&&f["role"]==="assistant"));
   const wrong=structuredClone(rich);((wrong["messages"] as JsonObject[])[0]!)["message_id"]="someone-else";await assert.rejects(async()=>parse(wrong),/does not belong/);
@@ -108,7 +109,7 @@ test("Gemini works retain source bytes, revisions, media ownership, in-place ord
   const draft = await parse(rich);
   const record = assembleConversationRecord({ parsed: { draft, adapter: geminiLightAdapter.manifest, sourceFingerprint: { bytes: 1, sha256: "a".repeat(64) }, systemLogErrors: [] },
     facts: { messages }, parserVersion: "1.1.39", timestamp: "2026-10-21T00:00:00.000Z" });
-  const content = ((record["messages"] as JsonObject)["items"] as JsonObject[])[1]!["content"] as JsonObject[];
+  const content = (messageDefinitions(record))[1]!["content"] as JsonObject[];
   assert.deepEqual(content.map(b => b["type"]), ["html", "box", "html", "window", "box", "attachment", "html"]);
   assert(!JSON.stringify(content).includes("old preview")); assert(!JSON.stringify(content).includes("gemini-response-model"));
   const resources = record["resources"] as JsonObject[];
@@ -146,7 +147,7 @@ test("Mistral Canvas files are scoped to message and revision, not title or file
   const pool = new WorkResources([]), payload: JsonObject = { canvases: [0, 1].map(version => ({ key: `canvas::${version}`, message_id: "m", message_version: version, type: "text/markdown", title: "Same title", source, resource_ids: [`f${version}`] })),
     resources: [0, 1].map(version => ({ id: `f${version}`, asset_key: `canvas::${version}`, name: "same.md", data_url: bytes, provenance: "native-canvas-source", status: "embedded" })) };
   const work = new MistralWork(payload, pool);
-  assert.equal(work.project("canvas::0", "m::0")?.[0]?.["type"], "window");
+  assert.equal(work.project("canvas::0", "m::0")?.[0]?.["type"], "box");
   assert.throws(() => work.project("canvas::1", "m::0"), /different message\/version/);
   assert.equal(work.project("canvas::1", "m::1")?.[0]?.["entry"], "same.md");
   assert.deepEqual(work.remaining("m::0"), []);
@@ -179,7 +180,7 @@ test("Doubao preserves utterance times in the standard field while keeping elaps
   reading:{fragments:messages.map((m,i)=>({messageId:String(m["id"]),html:`<div class="message-shell"><p>Body</p><div class="osis-doubao-elapsed" data-elapsed-seconds="34.852">共用时34.852秒</div><time class="osis-doubao-message-time" datetime="${expected[i]??'invalid'}">${expected[i]??'source date unavailable'}</time></div>`})),images:[],files:[],mermaid:[]},
   record:{message(i,f){facts[i]=f;},current(){},block(){},conversationModel(){}}});
  const record=assembleConversationRecord({parsed:{draft,adapter:doubaoFullAdapter.manifest,sourceFingerprint:{bytes:1,sha256:"b".repeat(64)},systemLogErrors:[]},facts:{messages:facts},parserVersion:"1.1.42",timestamp:edited});
- const items=(record["messages"] as JsonObject)["items"] as JsonObject[];
+ const items=messageDefinitions(record);
  assert.deepEqual(items.map(m=>m["timestamp"]),expected);
  for (const [i,m] of items.entries()) {
   const blocks=m["content"] as JsonObject[];
@@ -205,7 +206,7 @@ test("Doubao keeps native process images, captured dependencies and media bytes 
     record: { message(i, f) { facts[i] = f; }, current() {}, block() {}, conversationModel() {} } });
   const record = assembleConversationRecord({ parsed: { draft, adapter: doubaoFullAdapter.manifest, sourceFingerprint: { bytes: 1, sha256: "b".repeat(64) }, systemLogErrors: [] },
     facts: { messages: facts }, parserVersion: "1.1.39", timestamp: "2026-10-21T00:00:00.000Z" });
-  const content = ((record["messages"] as JsonObject)["items"] as JsonObject[])[0]!["content"] as JsonObject[];
+  const content = (messageDefinitions(record))[0]!["content"] as JsonObject[];
   assert.deepEqual(content.map(b => b["type"]), ["reasoning", "html", "box", "box", "attachment", "html"]);
   assert((content[3]!["files"] as JsonObject[]).some(f=>f["path"]==="cover"),"album cover stays owned by its media card rather than a repeated full-size image");
   assert.equal((content[0]!["content"] as JsonObject[])[0]!["type"], "image");

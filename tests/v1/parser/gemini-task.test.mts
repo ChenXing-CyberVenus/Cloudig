@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
@@ -21,7 +22,7 @@ async function convert(messages: JsonObject[], rich: JsonObject = {}, full = fal
     facts: { messages: facts, blockSpeakers: speakers }, parserVersion: "1.1.54", timestamp: "2026-11-12T00:00:00Z" });
   const valid = validateRecord("conversation", record); assert.equal(valid.ok, true, valid.ok ? "" : JSON.stringify(valid)); return record;
 }
-const items = (r: JsonObject) => (r["messages"] as JsonObject)["items"] as JsonObject[];
+const items = (r: JsonObject) => messageDefinitions(r);
 const walk = (blocks: JsonObject[]): JsonObject[] => blocks.flatMap(b => [b, ...walk((b["content"] ?? []) as JsonObject[])]);
 const message = (id: string, html: string, extra: JsonObject = {}): JsonObject => ({ source_id: id, role: "assistant", html, thoughts: [], attachments: [], ...extra });
 const event = (narrative: string, calls: JsonValue[] = [], children: JsonValue[] = []): JsonValue[] => {

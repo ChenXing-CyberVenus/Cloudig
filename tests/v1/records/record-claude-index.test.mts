@@ -1,5 +1,7 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
+import { copyClaudeJson } from "../official-sources.mts";
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readFile, writeFile, readdir, lstat, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, readdir, lstat, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createRecordLibrary } from "../../../src/adapters/library-data/record-library.mts";
@@ -44,7 +46,6 @@ test("a changed selected range is not silently extracted through an old index", 
   await assert.rejects(extractIndexedClaudeRecord(root, indexed.index, String(indexed.index.records[0]!["selector"])));
 }));
 
-const real = process.env["CLOUDIG_RECORD_CLAUDE"];
 
 test("Claude index marks empty source slots and rebuilds the old projection once without changing the source", async () => temporary(async root => {
   const relative = "Inbox/conversations.json", file = path.join(root, relative);
@@ -73,8 +74,8 @@ test("untitled official records can be reparsed without inventing an empty title
   assert.equal((second.conversation["lifecycle"] as Record<string, unknown>)["first_parsed_at"], timestamp);
   assert.deepEqual(await readFile(markFile), markBefore);
 }));
-test("real official container cold/warm index and selected new-format extraction", { skip: !real }, async () => temporary(async root => {
-  const file = path.join(root, "Inbox/conversations.json"); await copyFile(real!, file);
+test("real official container cold/warm index and selected new-format extraction", async () => temporary(async root => {
+  const file = await copyClaudeJson(root);
   const original = await fingerprintFile(file), started = performance.now(); const cold = await indexRecordClaudeContainer(root, "Inbox/conversations.json"); const coldMs = performance.now() - started;
   const warmStart = performance.now(); const warm = await indexRecordClaudeContainer(root, "Inbox/conversations.json"); const warmMs = performance.now() - warmStart;
   assert(warm.reused && !cold.reused); assert.equal(cold.index.records.length, warm.index.records.length); assert.deepEqual(warm.index.source, { path: "Inbox/conversations.json", ...original });
@@ -82,5 +83,5 @@ test("real official container cold/warm index and selected new-format extraction
   const extracted = await extractIndexedClaudeRecord(root, warm.index, String(row["selector"]));
   const saved = await saveExtractedRecord(root, { extracted, sourcePath: "Inbox/conversations.json", parserVersion: "1.1.0", timestamp }); assert(saved.conversation["conversation_id"]);
   assert.deepEqual(await fingerprintFile(file), original);
-  console.log(JSON.stringify({ claude_record_index: { sourceBytes: original.bytes, records: cold.index.records.length, coldMs, warmMs, extractedMessages: ((saved.conversation["messages"] as Record<string, unknown>)["items"] as unknown[]).length } }));
+  console.log(JSON.stringify({ claude_record_index: { sourceBytes: original.bytes, records: cold.index.records.length, coldMs, warmMs, extractedMessages: messageDefinitions(saved.conversation).length } }));
 }));

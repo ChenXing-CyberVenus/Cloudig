@@ -7,6 +7,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\ui\runtime-dependencies\manifest.json" LogicalName="Cloudig.WorkLibraries.json" />
     <InternalsVisibleTo Include="Cloudig.Desktop.Tests" />
     <EmbeddedResource Include="..\..\core\contracts\machine\cache-policy.json" LogicalName="Cloudig.CachePolicy.json" />
     <EmbeddedResource Include="..\..\ui\runtime-dependencies\optional-components.json" LogicalName="Cloudig.OptionalWorkComponents.json" />

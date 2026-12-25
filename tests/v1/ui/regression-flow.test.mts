@@ -63,6 +63,46 @@ async function environment(run: (document: Document, window: JSDOM["window"], ex
 }
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)); };
 
+test("the effective grant authorizes local code only, while Standard consent stays with one session and file",async()=>environment(async (document,window)=>{
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  window.HTMLDialogElement.prototype.close=function(value=""){this.returnValue=value;this.open=false;this.dispatchEvent(new window.Event("close"));};
+  const controls=await ui("work-trust.js");
+  const requests:string[]=[];
+  controls.configureWorkTrust({english:()=>true,request:async(name:string)=>{requests.push(name);}});
+  const signal=new window.AbortController().signal;
+  const ask=(level:string,extra={})=>controls.readingTrust({capability:"c1"},{key:"abc",level,...extra}).request("Example",signal);
+  assert.equal(await ask("trusted",{skip:false}),true);
+  assert.equal(await ask("untrusted",{skip:true}),false);
+  assert.equal(await ask("trusted",{isolated_by:"Conversations/Quarantine"}),false);
+  assert.equal(document.querySelector("dialog[data-trust-dialog=run]"),null);
+  const first=ask("standard",{skip:true});
+  document.querySelector<HTMLButtonElement>("dialog[data-trust-dialog=run] .trust-dismiss")!.click();
+  assert.equal(await first,false);
+  const second=ask("standard");
+  document.querySelector<HTMLInputElement>("dialog[data-trust-dialog=run] input")!.click();
+  document.querySelector<HTMLButtonElement>("dialog[data-trust-dialog=run] .trust-primary")!.click();
+  assert.equal(await second,true);
+  assert.equal(await ask("standard"),true);
+  assert.equal(await ask("untrusted"),false);
+  const changed=ask("standard",{key:"changed"});
+  document.querySelector<HTMLButtonElement>("dialog[data-trust-dialog=run] .trust-dismiss")!.click();
+  assert.equal(await changed,false);
+  assert.deepEqual(requests,[],"runtime consent must not write a device-wide preference");
+}));
+
+test("trust warnings reflect the selected level, including a new directory inheriting Trusted",async()=>environment(async (document,window)=>{
+  const controls=await ui("work-trust.js");
+  controls.configureWorkTrust({english:()=>false});
+  const picker=controls.directoryTrustPicker("trusted");
+  document.body.append(picker.field);
+  const warning=picker.field.querySelector(".trust-warning");
+  const select=picker.field.querySelector("select");
+  assert.equal(warning.hidden,false);
+  assert.match(warning.textContent,/自动运行代码/u);
+  select.value="standard";select.dispatchEvent(new window.Event("change"));assert.equal(warning.hidden,true);
+  picker.reset();assert.equal(warning.hidden,false);assert.equal(picker.get(),null);
+}));
+
 test("Claude empty-source notices do not replace parse status or the real message and branch counts", async () => environment(async document => {
   const module = await ui('pages/archiver/claude-container.js');
   for (const language of ['zh-CN', 'en']) {
@@ -179,6 +219,70 @@ test("Conversation Info keeps its default empty even when the source carries an 
   controller.cleanup();
 }));
 
+test("listing and refreshing an export never indexes it until the row is inspected", async () => environment(async (document,window) => {
+  const module=await ui("pages/archiver/archiver.js"), model=module.visualArchiverFixture();
+  model.sources.items=[model.sources.items.find((item:any)=>item.kind==="claude_json")];
+  model.sources.total=1;
+  let reads=0;
+  const page=module.mountArchiver({template:document.querySelector("#archiver-template"), model, state:{language:"zh-CN",theme:"dawn"},
+    querySources:async()=>structuredClone(model.sources),querySourceInfo:async()=>{reads++;return {records:41};}});
+  document.body.append(page.element);
+  await page.refreshSources();
+  assert.equal(reads,0);
+  page.element.querySelector("[data-source-capability]").dispatchEvent(new window.Event("pointerenter"));
+  await settle();assert.equal(reads,1);
+  await page.refreshSources();assert.equal(reads,1);
+  page.cleanup();
+}));
+
+test("hover and immediate open share one active container read while rebuild, retry and different files stay independent",async()=>{
+  const src=await readFile(path.join(shell,"shell.js"),"utf8");
+  const code=src.slice(src.indexOf("const pendingIndexes ="),src.indexOf("async function indexClaudeSource("));
+  const jobs:any[]=[];
+  const {beginContainerIndex,inspectContainer}=new Function("beginRequest",code+";return {beginContainerIndex,inspectContainer}")(
+    (command:string,payload:any,progress:Function)=>{
+      assert.equal(command,"archiver.claude.index");
+      let resolve!:(value:unknown)=>void;
+      const promise=new Promise(r=>{resolve=r;});
+      const job={payload,progress,resolve,promise};
+      jobs.push(job);
+      return {promise,cancel:async()=>resolve({state:"cancelled"})};
+    });
+  const row={capability:"first"}, events:number[]=[];
+  const read=inspectContainer(row,new AbortController().signal);
+  const open=beginContainerIndex(row,(v:number)=>events.push(v));
+  assert.equal(open.promise,jobs[0].promise);
+  jobs[0].progress(3);assert.deepEqual(events,[3]);
+  beginContainerIndex({capability:"second"});
+  beginContainerIndex(row,undefined,true);
+  assert.deepEqual(jobs.map(job=>job.payload),[{source:"first"},{source:"second"},{source:"first",rebuild:true}]);
+  jobs.forEach(job=>job.resolve({records:2}));
+  await read;
+  const cancel=new AbortController(), next=inspectContainer(row,cancel.signal);
+  cancel.abort();
+  assert.equal((await next).state,"cancelled");
+  assert.equal(jobs.length,4);
+});
+
+test("Reader keeps the same list on header and theme updates, reads changed filters only",async()=>environment(async (document,window,expose)=>{
+  expose("innerWidth",window.innerWidth);expose("innerHeight",window.innerHeight);
+  const module=await ui("pages/reader/reader-cover.js"), model=module.visualReaderFixture();
+  const state={theme:"dawn",language:"zh-CN",userName:"User",assistantName:"AI"};
+  let queries=0;
+  const page=module.mountReaderCover({template:document.querySelector("#reader-cover-template"),model,state,
+    queryArchives:async()=>{queries++;return structuredClone(model);}});
+  document.body.append(page.element);
+  const row=()=>page.element.querySelector(".reader-row-open");
+  const initial=row();assert.ok(initial);
+  page.updateState({...state,theme:"star-night"});
+  page.element.querySelector("[data-reader-directory='all']").click();
+  assert.equal(initial,row());
+  page.updateHeader({...state,language:"en"});
+  assert.notEqual(initial,row());
+  assert.equal(queries,0);await page.refreshArchives();assert.equal(queries,1);
+  page.cleanup();
+}));
+
 test("Archiver hover information carries actual filename, dates, exporter or Parser version and lazy Claude count", async () => environment(async (document, window) => {
   const module = await ui("pages/archiver/archiver.js");
   const model = module.visualArchiverFixture();
@@ -259,13 +363,14 @@ test("ordinary parsing confirms the complete metadata-only plan before any execu
   const start = source.indexOf("async function performArchiverParse(");
   const end = source.indexOf("\nfunction showClaudeExtractionConfirmation", start);
   const body = source.slice(start, end).replace("async function performArchiverParse", "async function run");
-  for (const consent of [null, { changed: false, directory: "root" }, { changed: true, directory: "d_folder" }]) {
+  for (const consent of [null, { changed: false, directory: "root" }, {changed:false,directory:"root",include:"01"}, { changed: true, directory: "d_folder" }]) {
     const calls: string[] = [];
-    const load = new Function("beginRequest", "showParseConfirmation", "currentPage", "showActionError", "queryArchives", "request", `let activeParseOperation=null; ${body}; return run;`);
+    const load = new Function("beginRequest", "showParseConfirmation", "currentPage", "showActionError", "queryArchives", "request", "informNewVersion", "state", `let activeParseOperation=null,sourceDeleteBusy=false; ${body}; return run;`);
     const run = load((command: string) => { calls.push(command); return { promise: Promise.resolve(command.endsWith("plan") ? {state:"ready",plan:"pp_test", items:[{filename:"sample"},{filename:"outside the loaded page"}]} : {state:"completed"}) }; },
-      async (items: any[]) => { assert.deepEqual(items.map(i => i.filename), ["sample", "outside the loaded page"]); calls.push("confirm"); return consent; }, { clearProgress() {}, refreshAll: async () => {} }, async (error: unknown) => { throw error; }, async () => ({ directories: [] }), async (command: string, payload: any) => { calls.push(command); assert.equal(payload.directory, consent?.directory); return { plans: ["pp_retargeted"] }; });
+      async (items: any[]) => { assert.deepEqual(items.map(i => i.filename), ["sample", "outside the loaded page"]); calls.push("confirm"); return consent; }, { clearProgress() {}, refreshAll: async () => {} }, async (error: unknown) => { throw error; }, async () => ({ directories: [] }), async (command: string, payload: any) => { calls.push(command); assert.equal(payload.directory, consent?.changed ? consent.directory : undefined); assert.equal(payload.include,consent?.include); return { plans: ["pp_retargeted"] }; },
+      (result: any) => { assert.equal(result.state, "completed"); calls.push("inform"); }, {parseOrdinary:{}});
     await run([{capability:"s_test",filename:"sample"}], {one_click:true});
-    assert.deepEqual(calls, consent ? ["archiver.parse.plan", "confirm", "archiver.parse.retarget", "archiver.parse.commit"] : ["archiver.parse.plan", "confirm"]);
+    assert.deepEqual(calls, consent ? ["archiver.parse.plan", "confirm", ...(consent.changed || consent.include ? ["archiver.parse.retarget"] : []), "archiver.parse.commit", "inform"] : ["archiver.parse.plan", "confirm"]);
   }
 });
 
@@ -284,7 +389,7 @@ test("an empty one-click plan opens the current settings instead of disabling th
   const controller=module.mountArchiver({template:document.querySelector("#archiver-template"),model,state:{language:"en",theme:"dawn",defaultOutputDirectory:"Conversations"}});document.body.append(controller.element);
   assert.equal(controller.element.querySelector("[data-archiver-parse-all]").disabled,false);
   const source=await readFile(path.join(shell,"shell.js"),"utf8"),start=source.indexOf("async function performArchiverParse("),end=source.indexOf("\nfunction showClaudeExtractionConfirmation",start),calls:string[]=[];
-  const run=new Function("beginRequest","currentPage","showActionError",`let activeParseOperation=null;${source.slice(start,end)};return performArchiverParse;`)((command:string)=>{calls.push(command);return{promise:Promise.resolve({state:"ready",plan:"pp_empty",total:0,items:[]})}},controller,(error:unknown)=>{throw error});
+  const run=new Function("beginRequest","currentPage","showActionError",`let activeParseOperation=null,sourceDeleteBusy=false;${source.slice(start,end)};return performArchiverParse;`)((command:string)=>{calls.push(command);return{promise:Promise.resolve({state:"ready",plan:"pp_empty",total:0,items:[]})}},controller,(error:unknown)=>{throw error});
   assert.equal(await run([],{one_click:true}),false);assert.deepEqual(calls,["archiver.parse.plan"]);
   const panel=controller.element.querySelector("[data-archiver-parse-settings-popover]");assert.equal(panel.hidden,false);assert.match(panel.textContent,/No files can be parsed/);assert.equal(panel.querySelector("[data-parse-target-directory]").value,"root");controller.cleanup();
 }));
@@ -381,7 +486,7 @@ test("Archiver selects the full snapshot without rendering every row, keeps off-
 test("source selection is uploaded in native-sized chunks and one-click resolves only once after the final chunk", async () => {
   const source = await readFile(path.join(shell, "shell.js"), "utf8"), start = source.indexOf("async function performArchiverParse("), end = source.indexOf("\nfunction showClaudeExtractionConfirmation", start);
   const body = source.slice(start, end), calls: any[] = [];
-  const run = new Function("beginRequest", "showParseConfirmation", "currentPage", "showActionError", "queryArchives", `let activeParseOperation=null; ${body}; return performArchiverParse;`)(
+  const run = new Function("beginRequest", "showParseConfirmation", "currentPage", "showActionError", "queryArchives", `let activeParseOperation=null,sourceDeleteBusy=false; ${body}; return performArchiverParse;`)(
     (command: string, payload: any) => { calls.push([command, payload]); return { promise: Promise.resolve(command.endsWith("select") ? { selection: "selection-test" } : { state: "ready", plan: "plan-test", items: [] }) }; },
     async () => null, { clearProgress() {} }, async (e: unknown) => { throw e; }, async () => ({ directories: [] }));
   await run(Array.from({ length: 1203 }, (_, i) => ({ capability: `s_${i}` })), { one_click: true });
@@ -392,7 +497,7 @@ test("source selection is uploaded in native-sized chunks and one-click resolves
 test("a parse or refresh failure closes progress before waiting for the error dialog", async () => {
   const source = await readFile(path.join(shell, "shell.js"), "utf8"), start = source.indexOf("async function performArchiverParse("), end = source.indexOf("\nfunction showClaudeExtractionConfirmation", start);
   let clear = false;
-  const run = new Function("beginRequest", "showParseConfirmation", "currentPage", "showActionError", `let activeParseOperation=null; ${source.slice(start, end)}; return performArchiverParse;`)(
+  const run = new Function("beginRequest", "showParseConfirmation", "currentPage", "showActionError", `let activeParseOperation=null,sourceDeleteBusy=false; ${source.slice(start, end)}; return performArchiverParse;`)(
     () => ({ promise: Promise.reject(new Error("test failure")) }), async () => true,
     { clearProgress() { clear = true; } }, async () => { assert.equal(clear, true); });
   assert.equal(await run([{ capability: "test" }]), false);
@@ -400,13 +505,22 @@ test("a parse or refresh failure closes progress before waiting for the error di
 
 test("a saved conversation beyond the first Reader page reopens by its ID without a loading transition", async () => {
   const source = await readFile(path.join(shell, "shell.js"), "utf8"), start = source.indexOf("async function refreshConversationInfoSource("), end = source.indexOf("\nasync function openIdentityEditor", start);
-  const calls: any[] = [], page = {}, row = { archive: "target-id", capability: "fresh-cap" };
-  const run = new Function("mountReader", "queryArchives", "openReaderConversation", "currentPage", `${source.slice(start, end)}; return refreshConversationInfoSource;`)(
-    async () => ({ total: 402, snapshot: "snapshot-test", items: Array.from({ length: 200 }, (_, i) => ({ archive: `a${i}` })) }),
-    async (p: any) => { calls.push(p); return { total: 402, snapshot: "snapshot-test", items: p.offset === 200 ? Array.from({ length: 200 }, (_, i) => ({ archive: `b${i}` })) : [row] }; },
+  const calls: any[] = [], row = { archive: "target-id", capability: "fresh-cap" };
+  const route="reader/conversation/old-cap", active={row:{...row,capability:"old-cap"}};
+  let filtered = false;
+  const page = {refreshArchives:async()=>filtered ? {total:0,catalog_total:402,items:[]}
+    : { total: 402, snapshot: "snapshot-test", items: Array.from({ length: 200 }, (_, i) => ({ archive: `a${i}` })) }};
+  const run = new Function("currentRoute", "activeConversation", "queryArchives", "openReaderConversation", "currentPage", `${source.slice(start, end)}; return refreshConversationInfoSource;`)(
+    route,active,async (p: any) => { calls.push(p); return { total: 402, snapshot: "snapshot-test", items: p.offset === 200 ? Array.from({ length: 200 }, (_, i) => ({ archive: `b${i}` })) : [row] }; },
     async (...args: any[]) => calls.push(args), page);
-  await run("reader/conversation/target-id", "target-id");
+  await run(route, "target-id");
   assert.deepEqual(calls, [{ offset: 200, limit: 200, snapshot: "snapshot-test" }, { offset: 400, limit: 200, snapshot: "snapshot-test" }, [row, false]]);
+  calls.length=0; filtered=true;
+  await run(route,"target-id");
+  assert.deepEqual(calls,[{offset:0,limit:200},[row,false]],"title no longer matches the visible filter, recover a fresh handle without remount");
+  calls.length=0;
+  await run(route,"other-archive");
+  assert.deepEqual(calls,[],"editing another row must not switch the open article");
 });
 
 test("Time Cover manual order stays a draft until confirmed, cancels cleanly and survives language changes", async () => environment(async (document, window) => {
@@ -517,6 +631,15 @@ test("Archiver shows capture time or localized unknown, keeps raw mtime separate
     const queries: any[] = [];
     const controller = module.mountArchiver({ template: document.querySelector("#archiver-template"), model, state: { language, theme }, querySources: async (p: any) => { queries.push(p); return model.sources; } });
     const root: HTMLElement = controller.element; document.body.append(root);
+    const timeButton = root.querySelector<HTMLButtonElement>("[data-source-time-field]")!;
+    assert.match(timeButton.textContent!,language === "en" ? /Added/ : /入库时间/);
+    assert.equal(root.dataset["selectedArchiveTimeField"], "last_parsed_at");
+    timeButton.click();
+    root.querySelector<HTMLInputElement>(".archiver-filter-popover input[value=source_captured_at]")!.click();
+    root.querySelector<HTMLButtonElement>(".archiver-filter-popover .cloudig-button-filled")!.click();
+    await settle();
+    assert.equal(queries.at(-1).sort, "captured_desc");
+    assert.match(timeButton.textContent!,language === "en" ? /Captured/ : /采集时间/);
     const dates = [...root.querySelectorAll<HTMLElement>("[data-source-list] span[title]")].filter(node => node.title.startsWith(language === "en" ? "Original file modified:" : "原文件修改时间："));
     assert.equal(dates.length, 2); assert.match(dates[0]!.textContent!, /2026-09-23/); assert.equal(dates[1]!.textContent, language === "en" ? "Unknown" : "未知");
     root.querySelector<HTMLButtonElement>("[data-source-sort]")!.click(); await settle(); assert.equal(queries.at(-1).sort, "captured_asc");
@@ -571,9 +694,104 @@ test("Archiver theme and background clicks never become time-field actions; only
   assert.ok(popup);
   assert.equal(popup.style.top, "234px");
   assert.equal(popup.style.left, "1120px");
-  assert.equal(popup.querySelectorAll("input[type='radio']").length, 8);
+  assert.equal(popup.querySelectorAll("input[type='radio']").length, 9);
+  assert.equal(popup.querySelector<HTMLInputElement>("input:checked")!.value, "last_parsed_at");
   popup.querySelector<HTMLButtonElement>("footer button")!.click();
   assert.equal(root.querySelector(".archiver-filter-popover"), null);
+  controller.cleanup();
+}));
+
+test("startup asks only for installed updates, cancellation never defers and only the final confirmation opts in",async()=>environment(async (document,window)=>{
+  const {runBookmarkUpgrade}=await ui("bookmark-upgrade.js");
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  window.HTMLDialogElement.prototype.close=function(value=""){this.returnValue=value;this.open=false;this.dispatchEvent(new window.Event("close"));};
+  const events:string[]=[], payloads:any[]=[];
+  const offer={review:"pending",platforms:["chatgpt","chatgpt","doubao"],automatic:false,requires_exit:false};
+  let wait=false;
+  const run=()=>runBookmarkUpgrade({host:document.body,language:()=>"en",
+    request:async(command:string,data:any)=>{
+      if(command==="shell.bookmarks.reviewUpgrade")return offer;
+      assert.equal(command,"shell.bookmarks.applyUpgrade");
+      events.push("write");payloads.push(data);
+      return wait?{deferred:true}:{updated:3};
+    },
+    notice:()=>{events.push("notice");return ()=>events.push("dismiss");},
+    defer:()=>events.push("defer"),beforeWrite:async()=>events.push("paint")
+  });
+  const click=(selector:string)=>document.querySelector<HTMLButtonElement>(".bookmark-upgrade "+selector)!.click();
+  const first=run();await settle();
+  assert.equal(document.querySelectorAll(".bookmark-upgrade li").length,2);
+  assert.match(document.querySelector(".bookmark-upgrade")!.textContent!,/3 installed bookmarks.*ChatGPT×2.*Doubao/s);
+  click("input");click("footer button:first-child");await first;
+  assert.equal(events.length,0);
+  const second=run();await settle();assert.equal(document.querySelector<HTMLInputElement>(".bookmark-upgrade input")!.checked,false);
+  wait=true;click("input");click("footer button:last-child");await settle();
+  assert.match(document.querySelector(".bookmark-upgrade-note")!.textContent!,/still running/);
+  wait=false;click("footer button:last-child");await second;
+  assert.deepEqual(payloads,[{review:"pending",remember:true},{review:"pending",remember:true}]);
+  assert(!events.includes("defer"));
+  events.length=0;offer.automatic=true;offer.requires_exit=true;
+  await run();assert.deepEqual(events,["defer"]);
+  events.length=0;offer.requires_exit=false;
+  await run();assert.deepEqual(events,["notice","paint","write","dismiss"]);
+  assert.equal(document.querySelector(".bookmark-upgrade"),null);
+  events.length=0;offer.platforms=[];await run();assert.deepEqual(events,[]);
+}));
+
+test("library refreshes leave Chrome alone and a delayed startup result cannot replace the selected profile", async () => environment(async document => {
+  const module = await ui("pages/archiver/archiver.js"), model = module.visualArchiverFixture();
+  const calls: string[] = [];
+  const controller = module.mountArchiver({
+    template: document.querySelector("#archiver-template"), model, state:{language:"zh-CN",theme:"dawn"},
+    querySources: async () => { calls.push("sources"); return structuredClone(model.sources); },
+    queryArchives: async () => { calls.push("archives"); return structuredClone(model.archives); },
+    queryBookmarks: async (profile:string) => { calls.push(profile); return structuredClone(model.bookmarks); }
+  });
+  const root: HTMLElement = controller.element; document.body.append(root);
+  const find = (selector:string) => { const el=root.querySelector<HTMLElement>(selector); assert.ok(el); return el; };
+  const source=find("[data-source-capability]"), book=find(".archiver-bookmark-row");
+  await controller.refreshArchives();
+  assert.equal(find("[data-source-capability]"),source);
+  const archive=find("[data-archive-capability]");
+  await controller.refreshSources();
+  assert.equal(find("[data-archive-capability]"),archive);
+  await controller.refreshAll();
+  assert.equal(find(".archiver-bookmark-row"),book);
+  assert.deepEqual(calls,["archives","sources","sources","archives"]);
+  find('[data-bookmark-profile="full"]').click(); await settle();
+  const chosen=find(".archiver-bookmark-row");
+  controller.replaceBookmarks(structuredClone(model.bookmarks));
+  assert.equal(find(".archiver-bookmark-row"),chosen);
+  await controller.refreshInstalledBookmarks();
+  assert.deepEqual(calls.slice(4),["full","full"]);
+  assert.notEqual(find(".archiver-bookmark-row"),chosen);
+  controller.cleanup();
+}));
+
+test("Muse refreshes stale bookmark choices without silently installing into a different profile", async () => environment(async document => {
+  const module = await ui("pages/archiver/archiver.js");
+  const fixture = module.visualArchiverFixture(), next = structuredClone(fixture.bookmarks);
+  const first = fixture.bookmarks.target.store;
+  next.target.store = next.stores[0].capability = "bs_" + "z".repeat(32);
+  const calls: string[] = [], errors: string[] = [];
+  const controller = module.mountArchiver({
+    template: document.querySelector("#archiver-template"), model: fixture, state: { language:"zh-CN", theme:"dawn" },
+    queryBookmarks: async () => next,
+    onBookmarkInstall: async (_profile:string, platforms:string[], store:string) => {
+      assert.deepEqual(platforms, ["muse"]);
+      calls.push(store);
+      if (store === first) throw Object.assign(new Error("stale"), {code:"CLOUDIG_BOOKMARK_STORE_STALE"});
+      return next;
+    },
+    onBookmarkError: async (error: {code:string}) => { errors.push(error.code); }
+  });
+  document.body.append(controller.element);
+  const install = () => controller.element.querySelector("[data-bookmark-platform=muse][data-bookmark-operation=install]").click();
+  install(); await settle();
+  assert.deepEqual(errors,["CLOUDIG_BOOKMARK_STORE_STALE"]);
+  assert.deepEqual(calls,[first]);
+  install(); await settle();
+  assert.deepEqual(calls,[first,next.target.store]);
   controller.cleanup();
 }));
 
@@ -591,7 +809,7 @@ test("Bookmark install, install-all and copy clicks reach their native callbacks
   await settle();
   assert.equal(calls.length, 1); assert.equal(calls[0][0], "light"); assert.equal(calls[0][1].length, 1);
   controller.element.querySelector("[data-bookmark-install-all]").click(); await settle();
-  assert.equal(calls.length, 2); assert.equal(calls[1][1].length, 12);
+  assert.equal(calls.length, 2); assert.equal(calls[1][1].length, 13);
   controller.element.querySelector("[data-bookmark-copy]").click(); await settle();
   assert.equal(failures, 1); assert.notEqual(controller.element.dataset.bookmarkBusy, "true");
   assert.equal(controller.element.querySelector("[data-bookmark-install-all]").disabled, false);
@@ -604,7 +822,7 @@ test("Bookmark rail keeps two caption lines and moves installed/latest versions 
   const controller = module.mountArchiver({ template: document.querySelector("#archiver-template"), model: fixture, state: { language: "zh-CN", theme: "dawn" } });
   const root: HTMLElement = controller.element; document.body.append(root);
   const captions = root.querySelectorAll(".archiver-bookmark-caption");
-  assert.equal(captions.length, 12);
+  assert.equal(captions.length, 13);
   for (const caption of captions) { assert.equal(caption.children.length, 2); assert.equal(caption.querySelectorAll("em").length, 0); }
   const installed = root.querySelector<HTMLButtonElement>(".archiver-bookmark-row[data-platform='chatgpt'] .archiver-bookmark-state")!;
   assert.equal(installed.querySelectorAll("svg circle, svg path").length, 2);
@@ -675,7 +893,31 @@ test("Reader searches beyond message 200, navigates beyond 500 and switches sibl
   root.querySelector("[data-reader-current-search]")!.dispatchEvent(new window.Event("submit", { cancelable: true })); await settle();
   assert.equal(root.querySelectorAll(".cloudig-message").length, 503);
   assert.equal(root.querySelector("[data-reader-search-count]")!.textContent, "1/1");
-  root.querySelector<HTMLButtonElement>("[data-reader-navigation-jump='last']")!.click(); await settle();
+  const pane=root.querySelector<HTMLElement>("[data-reader-navigation-list]")!;
+  const original=pane.firstElementChild;
+  Object.defineProperties(pane,{clientHeight:{value:320},scrollHeight:{get:()=>pane.childElementCount*30}});
+  pane.scrollTop=14620;pane.dispatchEvent(new window.Event("scroll"));await settle();
+  assert.equal(pane.childElementCount,503);
+  assert.equal(pane.firstElementChild,original);
+  assert.equal(pane.scrollTop,14620);
+  assert.equal((pane.children[500] as HTMLElement).dataset["boundary"],"false");
+  const viewport=root.querySelector<HTMLElement>("[data-reader-conversation-scroll]")!;
+  const destination=root.querySelector<HTMLElement>("#message-503")!;
+  let top=4200, reflow:(()=>void)|undefined;
+  destination.getBoundingClientRect=()=>({top:top-viewport.scrollTop} as DOMRect);
+  const previous=globalThis.ResizeObserver;
+  globalThis.ResizeObserver=class {
+    constructor(callback:()=>void){reflow=callback;}
+    observe(){} unobserve(){} disconnect(){reflow=undefined;}
+  } as unknown as typeof ResizeObserver;
+  try {
+    root.querySelector<HTMLButtonElement>("[data-reader-navigation-jump='last']")!.click(); await settle();
+    assert.equal(viewport.scrollTop,4200);
+    top+=7600;reflow?.();assert.equal(viewport.scrollTop,11800,"late artwork above a jumped-to message");
+    viewport.dispatchEvent(new window.Event("wheel",{bubbles:true}));
+    assert.equal(reflow,undefined,"the next reader gesture releases the jump");
+    assert.equal(viewport.scrollTop,11800);
+  } finally {globalThis.ResizeObserver=previous;}
   assert.equal(root.querySelectorAll(".reader-navigation-item").length, 503);
   assert.equal(root.querySelector(".reader-branch-picker"), null);
   const branch = root.querySelector<HTMLButtonElement>("#message-250 [data-branch-child='m251']")!;
@@ -720,6 +962,33 @@ test("Claude entire rows toggle themed pins and one-click uses the configured un
   controller.cleanup();
 }));
 
+test("official files ignore out-of-order filters and query both automatic scopes from one snapshot", async () => environment(async document => {
+  const module=await ui("pages/archiver/claude-container.js");
+  const root=document.querySelector<HTMLTemplateElement>("#archiver-template")!.content.firstElementChild!.cloneNode(true) as HTMLElement;
+  document.body.append(root);
+  const fixture=module.visualClaudeContainerFixture(), statuses=["update","parsed","ready"];
+  const rows=fixture.items.slice(0,3).map((row:any,i:number)=>({...row,status:statuses[i]}));
+  let release!:()=>void;
+  const delayed=new Promise<void>(resolve=>{release=resolve;});
+  const calls:string[][]=[], extracted:string[][]=[];
+  const controller=module.mountClaudeContainer({root,index:fixture,state:{language:"en",
+    parseClaude:{parse_unparsed:true,update_outdated:true,parse_selected:false,preserve_previous:false}},
+    query:async(q:any)=>{
+      calls.push(q.statuses??[]);
+      if (q.statuses?.length===1 && q.statuses[0]==="parsed") await delayed;
+      const items=rows.filter((r:any)=>!q.statuses||q.statuses.includes(r.status));
+      return {...fixture,visible:items.length,total:rows.length,items};
+    },extract:async(items:any[])=>{extracted.push(items.map(row=>row.status));},onError:(e:unknown)=>{throw e;}});
+  const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
+  await settle(); click("[data-claude-status=parsed]");click("[data-claude-status=ready]");await settle();
+  release();await settle();click("[data-claude-status=ready]");await settle();
+  assert.equal(root.querySelector("[data-claude-row]")?.getAttribute("data-status"),"ready");
+  click("[data-claude-select-all]"); await settle(); click("[data-claude-one-click]");await settle();
+  assert.deepEqual(calls,[[],["parsed"],["ready"],["ready","update"]]);
+  assert.deepEqual(extracted,[["ready","update"]]);
+  controller.cleanup();
+}));
+
 test("platform JSON status counts and filters keep Parser updates separate from complete and pending records", async () => environment(async document => {
   const module = await ui('pages/archiver/claude-container.js');
   for (const language of ['zh-CN', 'en']) for (const platform of ['claude', 'deepseek']) {
@@ -748,6 +1017,32 @@ test("platform JSON status counts and filters keep Parser updates separate from 
   }
 }));
 
+test("a late select-all page cannot add entries from a previous official-file filter",async()=>environment(async document=>{
+  const module=await ui("pages/archiver/claude-container.js");
+  const root=document.querySelector<HTMLTemplateElement>("#archiver-template")!.content.firstElementChild!.cloneNode(true) as HTMLElement;
+  document.body.append(root);
+  const fixture=module.visualClaudeContainerFixture(), offsets:number[]=[];
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>{release=resolve;});
+  const page=module.mountClaudeContainer({root,index:fixture,state:{language:"zh-CN"},
+    query:async(q:any)=>{
+      offsets.push(q.offset);
+      if(q.snapshot)await pending;
+      const selected=q.statuses?.[0];
+      return {...fixture,visible:selected?1:3,total:3,snapshot:"test",
+        items:[{...fixture.items[0],selector:selected??"old"+q.offset,status:selected??"ready"}]};
+    },onError:(e:unknown)=>{throw e;}});
+  await settle();
+  const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
+  click("[data-claude-select-all]");click("[data-claude-select-all]");
+  click("[data-claude-status=parsed]");await settle();
+  release();await settle();
+  assert.deepEqual(offsets,[0,1,0]);
+  assert.equal(root.querySelector("[data-claude-selection]")!.textContent,"已选 0");
+  assert.equal(root.querySelector("[data-claude-row]")?.getAttribute("data-status"),"parsed");
+  page.cleanup();
+}));
+
 test("Claude whole-list selection retains its container on snapshot pages and later scrolling still paints selected rows", async () => environment(async (document, window) => {
   const module = await ui("pages/archiver/claude-container.js"), root = (document.querySelector("#archiver-template") as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
   document.body.append(root); const fixture = module.visualClaudeContainerFixture(), requests: any[] = [];
@@ -758,6 +1053,7 @@ test("Claude whole-list selection retains its container on snapshot pages and la
     return { ...fixture, snapshot: "claude-snapshot", total: rows.length, visible: rows.length, items: rows.slice(p.offset, p.offset + p.limit) };
   }, onError: (e: unknown) => { throw e; } });
   await settle(); root.querySelector<HTMLButtonElement>("[data-claude-select-all]")!.click(); await settle();
+  assert.deepEqual(requests.map(p=>p.offset),[0,200,400],"reuse the displayed snapshot instead of reading the first page twice");
   assert.equal(root.querySelector("[data-claude-selection]")!.textContent, "已选 405");
   const before = root.querySelectorAll("[data-claude-row]").length;
   root.querySelector<HTMLElement>("[data-claude-records]")!.dispatchEvent(new window.Event("scroll")); await settle();
@@ -1365,4 +1661,209 @@ test("independent-copy confirmation shows actual names and counts and cancelling
   root.querySelector<HTMLInputElement>("[name='strategy'][value='future_only']")!.click(); root.querySelector<HTMLButtonElement>("[data-time-impact-confirm]")!.click(); await settle();
   const modal = root.querySelector<HTMLElement>("[data-time-editor-impact]")!; assert.equal(modal.hidden, false); assert.match(modal.textContent!, /新建 3 个独立节点/); assert.match(modal.textContent!, /甲轴/); assert.match(modal.textContent!, /乙轴/);
   root.querySelector<HTMLButtonElement>("[data-time-impact-cancel]")!.click(); await settle(); assert.equal(queries, 1); assert.equal(commits, 0); controller.cleanup();
+}));
+
+test("Inbox tree keeps branch, direct files and root separate and clears stale selections on Apply", async () => environment(async (document) => {
+  const module = await ui("pages/archiver/archiver.js"), model = module.visualArchiverFixture();
+  const folders=["Inbox","Inbox/A","Inbox/A/B","Inbox/A/B/C","Inbox/AB"].map(path=>({path,trust:"standard",count:path.endsWith("/B")?0:1}));
+  const unit=model.sources.items.find((r:any)=>r.kind==="bookmark_html");
+  const rows=["top","own","nested","outside"].map(id=>({...unit,filename:id,capability:id,status:"pending",selected:false}));
+  const response=(items:any[])=>({...model.sources,folders,items,total:items.length,statuses:{pending:items.length}});
+  model.sources=response(rows);
+  let parsed:any, deleted:any, last:any;
+  const controller=module.mountArchiver({template:document.querySelector("#archiver-template"),model,state:{language:"zh-CN",theme:"dawn"},
+    querySources:async (query:any)=>{last=query;return response(query.inbox_scope?[rows[1]]:rows);},
+    onParse:(r:any,s:any)=>{parsed={r,s};},onDeleteSources:(r:any)=>{deleted=r;}
+  });
+  const root:HTMLElement=controller.element; document.body.append(root);
+  const get=(selector:string)=>root.querySelector<HTMLInputElement>(selector)!;
+  const open=()=>get("[data-source-directory]").click();
+  const box=(path:string,kind="tree")=>get('.inbox-choice [data-scope="'+kind+'"][value="'+path+'"]');
+  const apply=async()=>{get(".archiver-inbox-filter .cloudig-button-filled").click();await settle();};
+  get("[data-source-select-all]").click();await settle();
+  assert.equal(get("[data-source-delete]").disabled,false);
+  open();
+  const all=()=>get(".inbox-all input");
+  assert(all().checked);
+  box("Inbox/A").click();
+  assert(!all().checked && box("Inbox/A","direct").checked && box("Inbox/A/B/C").checked && !box("Inbox/AB").checked);
+  box("Inbox/A/B").click();
+  assert(box("Inbox/A").indeterminate);
+  get(".inbox-choice button").click();
+  assert(box("Inbox/A","direct").checked && box("Inbox/A").indeterminate);
+  await apply();
+  assert.deepEqual(last.inbox_scope,{trees:[],direct:["Inbox/A"]});
+  assert(get("[data-source-delete]").disabled && get("[data-trust-batch=source]").disabled);
+  get("[data-archiver-parse-all]").click();
+  assert.equal(parsed.r.length,0);assert.deepEqual(parsed.s.inbox_scope,last.inbox_scope);
+  get("[data-source-select-all]").click();await settle();
+  get("[data-source-delete]").click();await settle();assert.deepEqual(deleted.map((r:any)=>r.filename),["own"]);
+  open();box("Inbox","direct").click();box("Inbox/AB").click();get(".archiver-inbox-filter .cloudig-button-outline").click();
+  open();assert(!box("Inbox","direct").checked && !box("Inbox/AB").checked);
+  box("Inbox/A","direct").click();assert(all().checked);
+  box("Inbox","direct").click();box("Inbox/AB").click();
+  await apply();assert.deepEqual(last.inbox_scope,{trees:["Inbox/AB"],direct:["Inbox"]});
+  open();all().click();await apply();
+  assert.equal(last.inbox_scope,undefined);
+  controller.cleanup();
+}));
+
+test("Source status strip counts updates and keeps the current status accessible in either menu", async () => environment(async (document) => {
+  const module=await ui("pages/archiver/archiver.js"), model=module.visualArchiverFixture();
+  const statuses={pending:25,complete:20,update_action:7,failed:3,missing:1,unsupported:2};
+  model.sources={...model.sources,items:[],total:58,statuses};
+  let received:any;
+  const controller=module.mountArchiver({template:document.querySelector("#archiver-template"),model,state:{language:"zh-CN",theme:"dawn"},
+    querySources:async(query:any)=>{received=query;return model.sources;}});
+  const root:HTMLElement=controller.element;
+  document.body.append(root);
+  const get=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!;
+  const more=get("[data-status-menu=more]"), compact=get("[data-status-menu=all]");
+  assert.equal(get("[data-source-status=all]").textContent,"全部 58");
+  assert.equal(more.textContent,"其他 13");
+  assert.equal(more.dataset["attention"],"true");
+  more.click();
+  assert.deepEqual(Array.from(root.querySelectorAll<HTMLElement>("[data-status-option]"),b=>b.dataset["statusOption"]),["update_action","failed","missing","unsupported"]);
+  get("[data-status-option=update_action]").click();await settle();
+  assert.deepEqual(received.statuses,["update_action"]);
+  assert.equal(more.textContent,"解析器更新 7");
+  assert.equal(compact.textContent,"解析器更新 7");
+  assert.equal(more.getAttribute("aria-expanded"),"false");
+  compact.click();
+  assert.equal(root.querySelectorAll("[data-status-option]").length,7);
+  assert.equal(get("[role=menuitemradio][aria-checked=true]").dataset["statusOption"],"update_action");
+  get("[data-status-option=missing]").click();await settle();
+  assert.deepEqual(received.statuses,["missing"]);
+  assert.equal(compact.textContent,"文件缺失 1");
+  get("[data-source-status=pending]").click();await settle();
+  assert.deepEqual(received.statuses,["pending"]);
+  assert.equal(more.textContent,"其他 13");
+  get("[data-source-status=all]").click();await settle();
+  assert.equal(received.statuses,undefined);
+  assert.equal(compact.textContent,"全部 58");
+  controller.cleanup();
+}));
+
+test("search preview uses effective archive trust, including isolation and absent receipts",()=>environment(async (doc,win,expose)=>{
+  const source=await readFile(path.join(shell,"shell.js"),"utf8");
+  const body=source.slice(source.indexOf("async function previewSearchMessage"),source.indexOf("function showContentSearch"));
+  const controls=await ui("work-trust.js");
+  let actual:any;
+  expose("CloudigConversationRenderer",{createConversationRenderer:(opts:any)=>{actual=opts.workTrust;return {render(){},destroy(){}}}});
+  const host=doc.createElement("div");
+  for(const [receipt,expected] of [[{level:"standard"},"standard"],[{level:"trusted"},"trusted"],[{level:"untrusted"},"untrusted"],[{level:"trusted",isolated_by:"F"},"untrusted"],[undefined,"untrusted"]]){
+    const preview=new Function("readingTrust","requestWithSignal","request","const defaultReaderSession={},state={},conversationRequest=()=>({messages:{}}),runtimeJson=async()=>({}),readerRendererLabels=()=>({}),translate=()=>{};"+body+";return previewSearchMessage;")(controls.readingTrust,async()=>({trust:receipt}),async()=>{});
+    const release=await preview({archive:"cap",categories:[]},host,new win.AbortController().signal);
+    assert.equal(actual.level,expected);
+    if(expected==="untrusted")assert.equal(await actual.request("test",new win.AbortController().signal),false);
+    release();
+  }
+}));
+
+test("renaming the active folder retires only an affected Reader handle after success",async()=>{
+  const source=await readFile(path.join(shell,"shell.js"),"utf8");
+  const body=source.slice(source.indexOf("function manageArchiverDirectories("),source.indexOf("async function chooseConversationMarkdown"));
+  for(const [folder,archived,ok,closed] of [["F",false,true,true],["F/child",false,true,true],["Foo",false,true,false],["F",true,true,false],["F",false,false,false]]){
+    let retired=false,callbacks:any,refreshed=false;
+    new Function("activeConversation","showDirectoryManager","request","returnReaderCover","currentPage","showActionError",body+";manageArchiverDirectories([])")(
+      {row:{directory:folder,archived}},(_:unknown,c:any)=>{callbacks=c},async()=>{if(!ok)throw Error("busy")},async()=>{retired=true},{refreshArchives(){refreshed=true}},async()=>{});
+    assert.equal(await callbacks.rename({name:"F",capability:"d"},"N"),ok);
+    assert.equal(retired,closed);assert.equal(refreshed,ok);
+  }
+});
+
+test("newly imported sources behind page one are visible without being checked; clear on refresh",async()=>environment(async(document)=>{
+  const module=await ui("pages/archiver/archiver.js"),model=module.visualArchiverFixture();
+  const all=Array.from({length:203},(_,i)=>({...model.sources.items[0],filename:"past-"+i,source_file:"past-"+i+".html",capability:"id"+i,status:"pending",selected:false}));
+  const query=async({offset}:{offset:number})=>({...model.sources,snapshot:"p",total:all.length,items:all.slice(offset,offset+200)});
+  model.sources=await query({offset:0});
+  let located="";
+  const page=module.mountArchiver({template:document.querySelector("#archiver-template"),model,state:{language:"zh-CN",theme:"dawn"},querySources:query,
+    onRevealInbox:async(file:string)=>{located=file}});
+  document.body.append(page.element);
+  const first=()=>page.element.querySelector("[data-source-list] [data-source-capability]");
+  await page.showImported(["Inbox/past-202.html","Inbox/past-3.html"],true,new Map([["Inbox/past-3.html","Human-readable agent title"]]));
+  assert.equal(first().querySelector("[data-overflow-text]").textContent,"Human-readable agent title");
+  assert.equal(first().querySelector(".archiver-source-file").title,"Inbox/past-3.html");
+  assert.equal(page.element.querySelectorAll("[data-just-imported]").length,2);
+  assert.equal(first().dataset.selected,"false");
+  assert.equal(first().dataset.sourceCapability,"id3");
+  page.element.querySelectorAll(".archiver-import-locate")[1].click();
+  assert.equal(located,"Inbox/past-202.html");
+  assert.equal(page.element.querySelectorAll("[data-source-capability][data-selected=true]").length,0);
+  await page.refreshSources(true);
+  assert.equal(new Set([...page.element.querySelectorAll("[data-source-capability]")].map(e=>e.dataset.sourceCapability)).size,203);
+  await page.refreshSources();
+  assert.equal(first().dataset.sourceCapability,"id0");
+  assert(!page.element.querySelector("[data-just-imported]"));
+  page.cleanup();
+}));
+
+test("switching the source time field back during a slow scan keeps the latest order", async()=>environment(async(document)=>{
+  const module=await ui("pages/archiver/archiver.js"),model=module.visualArchiverFixture();
+  const queries:string[]=[],writes:string[]=[];
+  let finish!: (value:unknown)=>void;
+  const slow = new Promise(resolve=>{finish=resolve;});
+  const controller=module.mountArchiver({template:document.querySelector("#archiver-template"),model,state:{language:"en",theme:"star-night"},
+    onParserWorkflow:async(w:any)=>{writes.push(w.time_field);},
+    querySources:async(p:any)=>{queries.push(p.sort);return p.sort==="captured_desc"?slow:model.sources;}});
+  const root:HTMLElement=controller.element;document.body.append(root);
+  for(const field of ["source_captured_at","imported_at"]){
+    root.querySelector<HTMLButtonElement>("[data-source-time-field]")!.click();
+    root.querySelector<HTMLInputElement>(".archiver-filter-popover input[value="+field+"]")!.click();
+    root.querySelector<HTMLButtonElement>(".archiver-filter-popover .cloudig-button-filled")!.click();
+    await settle();
+  }
+  finish({...model.sources,items:[],total:0});await settle();
+  assert.deepEqual(queries,["captured_desc","imported_desc"]);
+  assert.deepEqual(writes,["source_captured_at","imported_at"]);
+  assert.match(root.querySelector("[data-source-time-field]")!.textContent!,/Added/);
+  assert.ok(root.querySelector(".archiver-source-row"));
+  controller.cleanup();root.remove();
+}));
+
+test("Inbox icon and filename heading change the same ordering and restore the selected time basis", async()=>environment(async(document)=>{
+  const module=await ui("pages/archiver/archiver.js"),model=module.visualArchiverFixture();
+  const queries:string[]=[],writes:string[]=[];
+  const page=module.mountArchiver({template:document.querySelector("#archiver-template"),model,state:{language:"zh-CN",theme:"dawn"},
+    onParserWorkflow:async(w:any)=>{writes.push(w.sort);},
+    querySources:async(p:any)=>{queries.push(p.sort);return model.sources;}});
+  const root:HTMLElement=page.element;document.body.append(root);
+  const button=root.querySelector<HTMLButtonElement>("[data-source-name-sort]")!;
+  const icon=root.querySelector<HTMLImageElement>("[data-source-sort] img")!;
+  const header=root.querySelector<HTMLButtonElement>("[data-source-time-field]")!;
+  for (const target of [icon,icon,icon,button,button]) {
+    target.click(); await settle();
+    const name=queries.at(-1)==="title",oldest=queries.at(-1)==="imported_asc";
+    assert.equal(button.getAttribute("aria-pressed"),String(name));
+    assert.equal(icon.src.split("/").at(-1),name?"Button-Name-Flower.svg":oldest?"Button-Time-Clock.svg":"Button-Time-Tea.svg");
+    assert.match(header.textContent!,name?/▾/:oldest?/↑/:/↓/);
+  }
+  assert.deepEqual(queries,["imported_asc","title","imported_desc","title","imported_desc"]);
+  assert.deepEqual(writes,["time_asc","title","time_desc","title","time_desc"]);
+  page.cleanup();root.remove();
+}));
+
+for (const [language,label] of [["zh-CN","修改文件名"],["en","Rename file"]] as const)
+test(`Inbox renames in place, keeps the compression suffix, and Escape does not change the source (${language})`,async()=>environment(async(document,window)=>{
+  const module=await ui("pages/archiver/archiver.js"),model=module.visualArchiverFixture();
+  model.sources.items=[{...model.sources.items[0],source_file:"Garden/part.jsonl.zst",filename:"Garden/part.jsonl.zst",capability:"s_before",status:"pending"}];
+  model.sources.total=1;
+  const calls:string[]=[];
+  const page=module.mountArchiver({template:document.querySelector("#archiver-template"),model,state:{language,theme:"dawn"},
+    querySources:async()=>({...model.sources,items:[{...model.sources.items[0],source_file:"Garden/Book.jsonl.zst",filename:"Garden/Book.jsonl.zst",capability:"s_after"}]}),
+    onRenameSource:async(source:string,stem:string)=>{assert.equal(source,"s_before");calls.push(stem);return {status:"renamed",path:"Inbox/Garden/Book.jsonl.zst"};}});
+  const root:HTMLElement=page.element;document.body.append(root);
+  const pencil=root.querySelector<HTMLButtonElement>("[data-source-rename]")!;
+  assert.equal(pencil.title,label);
+  assert.equal(pencil.getAttribute("aria-label"),label);
+  pencil.click();
+  const original=root.querySelector<HTMLInputElement>("[data-source-rename-form] input")!;
+  assert.equal(original.value,"part");assert.match(original.parentElement!.textContent!,/\.jsonl\.zst/);
+  original.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));assert.deepEqual(calls,[]);
+  root.querySelector(".archiver-source-row")!.dispatchEvent(new window.KeyboardEvent("keydown",{key:"F2",bubbles:true}));
+  const input=root.querySelector<HTMLInputElement>("[data-source-rename-form] input")!;
+  input.value="Book";input.form!.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));await settle();
+  assert.deepEqual(calls,["Book"]);assert.equal(root.querySelector(".archiver-source-file")!.getAttribute("title"),"Garden/Book.jsonl.zst");
+  page.cleanup();root.remove();
 }));

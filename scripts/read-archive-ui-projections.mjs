@@ -3,6 +3,24 @@
 export function restoreUiProjections(body,data,mode='gpt') {
   if (data.cloudig_ui_storage===undefined) return data;
   if (data.cloudig_ui_storage!==1) throw Error('Unsupported UI storage version');
+  if (data.cloudig_css_storage!==undefined) {
+    if(mode!=='gpt'||data.cloudig_css_storage!==1)throw Error('Unsupported CSS storage version');
+    const pool=[...body.matchAll(/<style id="cloudig-css-v1">([^<]+)<\/style>/g)];
+    if(pool.length!==1)throw Error('Missing or ambiguous CSS dictionary');
+    const css=pool[0][1].split('\n').map((rule,i)=>{
+      const m=rule.match(/^\[data-cg-s="(\d+)"\]\{([^{}<>]+)\}$/);
+      if(!m||m[1]!==String(i))throw Error('Invalid CSS dictionary');
+      return m[2].replaceAll('"','&quot;');
+    });
+    const restore=s=>s.replace(/ data-cg-s="(\d+)"/g,(_,n)=>{
+      if(!Object.hasOwn(css,n))throw Error('Missing CSS definition '+n);
+      return ' style="'+css[n]+'"';
+    });
+    body=restore(body);
+    for(const group of [data.rendered_nodes,data.rendered_turns])if(group)
+      for(const k of Object.keys(group))if(typeof group[k]==='string')group[k]=restore(group[k]);
+    delete data.cloudig_css_storage;
+  }
   const seen=new Set();
   function expand(source,items) {
     const ranges=new Map(); let open;

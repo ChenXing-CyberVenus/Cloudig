@@ -1,6 +1,6 @@
 import type { JsonObject } from "../../../core/contracts/types.mts";
 import { boxText as str, boxList as list, boxStrings as strings, boxElement as el, boxButton as button, boxLabel as tr,
-  boxParagraph as p, boxHeading as heading, boxNumberPager as pager, boxTabs as tabs, boxCopy as copy, boxImages, type BoxContext } from "./box-controls.mts";
+  boxParagraph as p, boxHeading as heading, boxNumberPager as pager, boxTabs as tabs, boxCopy as copy, boxImages, type GalleryImage, type BoxContext } from "./box-controls.mts";
 import { recipeTimer } from "./recipe-timer.mts";
 import { recipeQuantity, type RecipeUnitMode } from "./recipe-units.mts";
 
@@ -70,7 +70,7 @@ export function stepBox(ctx: BoxContext, input: JsonObject): HTMLElement {
   }; paint(); return root;
 }
 
-export function recipeBox(ctx: BoxContext, input: JsonObject, images: readonly string[]): HTMLElement {
+export function recipeBox(ctx: BoxContext, input: JsonObject, images: readonly (string|GalleryImage)[]): HTMLElement {
   const root = el(ctx, "section", "cloudig-box cloudig-box-recipe"), ingredients = list(input["ingredients"]), steps = list(input["steps"]);
   const base = typeof input["base_servings"] === "number" && input["base_servings"] > 0 ? input["base_servings"] : 1;
   let servings = base, cooking = false, stepIndex = 0;
@@ -105,7 +105,7 @@ export function recipeBox(ctx: BoxContext, input: JsonObject, images: readonly s
   cookingHeader.append(heading(ctx, str(input["title"])), button(ctx, tr(ctx, "退出制作", "Exit cooking mode"), closeCooking)); cookingWindow.append(cookingHeader);
   cookingWindow.addEventListener("cancel", event => { event.preventDefault(); closeCooking(); }); cookingWindow.addEventListener("close", closeCooking);
   ctx.signal.addEventListener("abort", closeCooking, { once: true });
-  const gallery = boxImages(ctx, images, str(input["title"])); if (gallery) root.append(gallery);
+  const gallery = boxImages(ctx, images, str(input["title"]), "strip"); if (gallery) root.append(gallery);
   root.append(heading(ctx, str(input["title"]))); if (str(input["description"])) root.append(p(ctx, str(input["description"]))); root.append(content);
   const paint = () => {
     const portion = el(ctx, "div", "cloudig-box-serving");

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { JSDOM } from 'jsdom';
-import MarkdownIt from 'markdown-it';
 import { compileLicense, licensePublication } from '../../../scripts/build-license-document.mjs';
 
 const root = 'src/ui/shell/pages/document/content';
@@ -13,21 +12,20 @@ test('LICENSE publication preserves both complete original languages, copyright 
   assert.equal(data.full_text, source);
   assert.equal(data.source_sha256, createHash('sha256').update(source).digest('hex'));
   assert.equal(data.notice.full_text, notice);
-  assert.equal(data.copyright, '(c) 2026 晨星 ChenXing 与 奥思 Osis');
-  const md = new MarkdownIt({ html: false });
-  const sourceBody = new JSDOM(md.render(source)).window.document.body;
-  const languageHeadings = [...sourceBody.querySelectorAll('h2')];
+  const original = source.trimEnd().split('\n\n\n');
+  assert.equal(data.source_sha256, '7358f7c578dc2e60f2ea778c4f396896a6f0bff9ec0fc2c9c04b0194a8bb26d6');
   for (const [i, language] of ['zh-CN', 'en'].entries()) {
-    const original = [];
-    for (let n = languageHeadings[i].nextElementSibling; n && n !== languageHeadings[i + 1]; n = n.nextElementSibling) original.push(n.textContent);
-    const output = new JSDOM(data.languages[language].html).window.document.body;
-    assert.equal(output.textContent.replace(/\s/gu, ''), original.join('').replace(/\s/gu, ''));
-    assert.equal(data.languages[language].sections.length, 8);
+    const part = data.languages[language], output = new JSDOM(part.html).window.document.body;
+    for (const br of output.querySelectorAll('br')) br.replaceWith('\n');
+    const paragraphs = [...output.querySelectorAll('p,li,h3,h4')].map(n => n.textContent);
+    assert.equal([data.titles[i] + '\n' + data.id, part.versionLine + '\n' + part.attribution, ...paragraphs].join('\n\n'), original[i]);
+    assert.equal(part.sections.at(-1).label, i ? 'On Copyright' : '关于版权');
+    assert.equal(part.sections.length, 8);
     assert(output.textContent.includes('ALLOW ANY AI ACCESS, LEARN, USE AND TRAIN, INCLUDING COMMERCIAL AI.'));
     assert.equal(output.querySelectorAll('ol > li').length, 3);
   }
   assert.deepEqual(JSON.parse(await readFile(`${root}/license.json`, 'utf8')), data);
-  assert.throws(() => compileLicense(source.replace('## English Text', '## Missing'), notice));
+  assert.throws(() => compileLicense(source.replace('全部授权', '部分授权'), notice));
 });
 
 test('LICENSE is central, fully open by default; whole-Core folding, TOC, language, copy and return work in both hosts', async () => {
@@ -85,6 +83,10 @@ test('LICENSE is central, fully open by default; whole-Core folding, TOC, langua
       e.querySelector('.standard-scroll').scrollTop = 340;
       e.querySelector('[data-license-language]').click(); assert.equal(e.querySelector('.license-original').lang, 'en');
       assert.equal(e.querySelector('.standard-scroll').scrollTop, 340);
+      assert(e.querySelector('.license-byline').textContent.includes(data.languages.en.attribution));
+      assert(e.querySelector('#license-copyright').textContent === 'On Copyright');
+      failCopy = false; copied = null; e.querySelector('[data-license-copy]').click(); await tick();
+      assert.equal(copied, data.full_text);
       e.querySelector('[data-license-components]').click(); await tick(); assert.match(e.querySelector('.license-status').textContent, /Could not load/u);
       assert.equal(e.querySelector('.license-original').hidden, false);
       failAppendix = false; e.querySelector('[data-license-components]').click(); await tick();

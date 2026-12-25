@@ -37,7 +37,7 @@ test("System Log keeps one quiet dialog and scroll owner with explicit approved 
   assert.doesNotMatch(shell, /systemLog\.search|systemLog\.repair/u);
   assert.equal(template.content.querySelectorAll("[data-system-log-clear]").length, 1);
   assert.equal(template.content.querySelectorAll("[data-system-log-refresh]").length, 1);
-  assert.match(JSON.parse(zh).systemLog.clearConfirm, /不会删除任何源文件或会话档案/u);
+  assert.match(JSON.parse(zh).systemLog.clearConfirm, /不会删除任何源文件或对话档案/u);
   assert.equal(JSON.parse(zh).systemLog.empty, "当前没有系统日志");
   assert.equal(JSON.parse(en).systemLog.title, "System Log");
   await transform(module, { format: "esm", loader: "js", target: "chrome120" });
@@ -68,7 +68,7 @@ test("System Log delete, clear confirmation and late pagination cannot restore c
     assert.equal(controller.element.querySelectorAll(".system-log-file-card").length, 2);
     assert.equal(controller.element.textContent.includes("Inbox/one.html"), false);
     find("[data-system-log-clear]").click();
-    assert.match(find(".system-log-confirmation").textContent ?? "", /不会删除任何源文件或会话档案/u);
+    assert.match(find(".system-log-confirmation").textContent ?? "", /不会删除任何源文件或对话档案/u);
     find("[data-system-log-action='cancel-clear']").click();
     assert.equal(records.length, 2);
     find("[data-system-log-clear]").click();

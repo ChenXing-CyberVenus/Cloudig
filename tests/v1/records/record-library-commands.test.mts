@@ -25,8 +25,10 @@ test("fresh Engine Library commands create only new independent records and star
   assert.equal((await call("library.create"))["status"], "created");
   const current = await call("library.preferences.query"), original = await readFile(path.join(root, "CloudigLibrary.json"));
   assert.match(String(current["revision"]), /^[a-f0-9]{64}$/); assert.equal(current["theme"], "dawn"); assert.equal(current["theme_switched"], false);
-  assert.deepEqual(current["workflow_archiver"], { sort: "time_desc", time_field: "file_modified_at" }); assert.deepEqual(current["workflow_reader"], current["workflow_archiver"]);
-  assert.deepEqual(current["parse_claude"], { parse_unparsed: true, parse_selected: true, update_outdated: false, preserve_previous: false });
+  assert.deepEqual(current["workflow_parser"], { sort: "time_desc", time_field: "imported_at" });
+  assert.deepEqual(current["workflow_archiver"], { sort: "time_desc", time_field: "last_parsed_at" });
+  assert.deepEqual(current["workflow_reader"], { sort: "time_desc", time_field: "file_modified_at" });
+  assert.deepEqual(current["parse_claude"], { parse_unparsed: true, parse_selected: true, update_outdated: false, preserve_previous: false, incremental_update:false });
   assert.equal(current["default_output_directory"], "Conversations"); assert.equal((await readdir(path.join(root, "ContentTimes"))).length, 18);
   assert.deepEqual(await call("library.startup.recover"), { status: "valid", revision: current["revision"] }); assert.deepEqual(await readFile(path.join(root, "CloudigLibrary.json")), original);
   await assert.rejects(call("library.create"), /Existing Library/);
@@ -37,6 +39,10 @@ test("fresh Engine Library commands create only new independent records and star
 test("the known Library without only the total declaration opens without rewriting and the next real save adds it", async () => temporary(async root => {
   const call = client(root); await call("library.create"); const file = path.join(root, "CloudigLibrary.json");
   const old = JSON.parse(await readFile(file, "utf8")); delete old.cloudig_standard;
+  delete old.schemas.style; old.settings.theme=old.settings.style.theme; delete old.settings.style;
+  delete old.settings.time_type.parser; old.settings.time_type.archiver="file_modified_at";
+  old.schema="cloudig/library/1.0.0"; old.schemas.library="1.0.0";old.schemas.conversation="1.0.0";
+  delete old.settings.one_click_parse.parser.incremental_update;delete old.settings.one_click_parse.claude_json.incremental_update;
   const bytes = JSON.stringify(old, null, 2) + "\n"; await writeFile(file, bytes);
   assert.equal((await call("library.startup.recover"))["status"], "valid");
   const preferences = await call("library.preferences.query");
@@ -61,7 +67,7 @@ test("settings persist full defaults, independent page selections and completed 
   const returned = await call("library.preferences.commit", { expected_revision: changed["revision"]!, theme: "dawn" }); assert.equal(returned["theme_switched"], true);
   const reopened = await client(root)("library.preferences.query"); assert.equal(reopened["default_output_directory"], "Conversations/My archives"); assert.deepEqual(reopened["workflow_reader"], { sort: "time_asc", time_field: "content_time_end" });
   const settings = (await readStoredRecord(root, "library", "CloudigLibrary.json")).value["settings"] as JsonObject;
-  assert.deepEqual(Object.keys(settings).sort(), ["default_output_directory", "language", "one_click_parse", "sort", "theme", "theme_guide_completed", "time_type"]);
+  assert.deepEqual(Object.keys(settings).sort(), ["default_output_directory", "language", "one_click_parse", "sort", "style", "theme_guide_completed", "time_type"]);
   assert.equal((settings["time_type"] as JsonObject)["claude_json"], "conversation_created_at");
   for (const [i, name] of timeNames.entries()) assert.deepEqual(await readFile(path.join(root, "ContentTimes", name)), times[i]);
   for (const [i, name] of frontNames.entries()) assert.deepEqual(await readFile(path.join(root, "Identities", name)), fronts[i]);
@@ -141,4 +147,51 @@ test("startup reports interruption without writing and explicit Engine recovery 
   assert.equal((await call("library.recovery.commit", { operation: operations[0]!, action: "rollback" }))["status"], "valid");
   assert.deepEqual(await readFile(path.join(root, "CloudigLibrary.json")), original);
   await assert.rejects(call("library.recovery.commit", { operation: operations[0]!, action: "complete" }), /no longer pending/);
+}));
+
+test("legacy 1.0.3 libraries opt out of incremental parsing until explicitly set, without changing Conversation or Mark",async()=>temporary(async root=>{
+ const call=client(root);await call("library.create");
+ const file=path.join(root,"CloudigLibrary.json"),before=JSON.parse(await readFile(file,"utf8"));
+ delete before.schemas.style; before.settings.theme="StarNight"; delete before.settings.style;
+ delete before.settings.time_type.parser; before.settings.time_type.archiver="file_modified_at";
+ before.schema="cloudig/library/1.0.3";before.schemas.library="1.0.3";before.schemas.conversation="1.0.3";
+ delete before.settings.one_click_parse.parser.incremental_update;delete before.settings.one_click_parse.claude_json.incremental_update;
+ const bytes=JSON.stringify(before);await writeFile(file,bytes);
+ const settings=await call("library.preferences.query");assert.equal((settings["parse_ordinary"] as JsonObject)["incremental_update"],false);
+ assert.equal(await readFile(file,"utf8"),bytes);
+ const patch={...settings["parse_ordinary"] as JsonObject,incremental_update:true};
+ const changed=await call("library.preferences.commit",{expected_revision:settings["revision"]!,parse_ordinary:patch});
+ assert.deepEqual(changed["parse_ordinary"],patch);
+ const current=JSON.parse(await readFile(file,"utf8"));
+ assert.equal(current.schema,"cloudig/library/1.0.8");
+ assert.equal(current.settings.style.theme,"StarNight"); assert(!Object.hasOwn(current.settings,"theme"));
+ assert.deepEqual(current.schemas,{...before.schemas,library:"1.0.8",conversation:"1.0.5",style:"1.0.0"});
+ assert.equal(current.settings.one_click_parse.claude_json.incremental_update,false);
+ const reopened=await client(root)("library.preferences.query");
+ assert.deepEqual(reopened["parse_ordinary"],patch);
+}));
+
+test("1.0.7 sort choices migrate in memory first and the three new selectors persist independently",async()=>temporary(async root=>{
+  const call=client(root); await call("library.create");
+  const file=path.join(root,"CloudigLibrary.json"), old=JSON.parse(await readFile(file,"utf8"));
+  old.schema="cloudig/library/1.0.7"; old.schemas.library="1.0.7"; delete old.settings.time_type.parser;
+  old.settings.time_type.archiver="file_modified_at"; old.settings.time_type.reader="message_start";
+  const bytes=JSON.stringify(old);await writeFile(file,bytes);
+  const initial=await call("library.preferences.query");
+  assert.deepEqual(initial["workflow_parser"],{sort:"time_desc",time_field:"imported_at"});
+  assert.deepEqual(initial["workflow_archiver"],{sort:"time_desc",time_field:"last_parsed_at"});
+  assert.deepEqual(initial["workflow_reader"],{sort:"time_desc",time_field:"message_start"});
+  assert.equal(await readFile(file,"utf8"),bytes);
+  old.settings.sort.parser="time_asc";old.settings.time_type.archiver="content_time_end";
+  await writeFile(file,JSON.stringify(old));
+  const previous=await call("library.preferences.query");
+  assert.deepEqual(previous["workflow_parser"],{sort:"time_asc",time_field:"source_captured_at"});
+  assert.deepEqual(previous["workflow_archiver"],{sort:"time_desc",time_field:"content_time_end"});
+  const selected={workflow_parser:{sort:"time_desc",time_field:"source_captured_at"},
+    workflow_reader:{sort:"time_asc",time_field:"last_parsed_at"},workflow_archiver:{sort:"time_desc",time_field:"file_modified_at"}};
+  await call("library.preferences.commit",{expected_revision:previous["revision"]!,...selected});
+  const reopened=await client(root)("library.preferences.query");
+  for(const [k,v] of Object.entries(selected))assert.deepEqual(reopened[k],v);
+  assert.equal(JSON.parse(await readFile(file,"utf8")).schema,"cloudig/library/1.0.8");
+  await assert.rejects(call("library.preferences.commit",{expected_revision:reopened["revision"]!,workflow_parser:{sort:"time_desc",time_field:"last_parsed_at"}}));
 }));

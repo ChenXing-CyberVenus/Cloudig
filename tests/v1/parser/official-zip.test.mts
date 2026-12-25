@@ -1,3 +1,6 @@
+import { officialFile } from '../official-sources.mts';
+import { readingOccurrences } from "../../../src/core/records/reading-sequence.mts";
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir, mkdtemp, readFile, writeFile, readdir, realpath, lstat, rm, copyFile, utimes } from 'node:fs/promises';
@@ -7,6 +10,7 @@ import { fixtureZip } from './zip-fixture.mts';
 import { OfficialZip, inspectOfficialZip, zipRecordSelector, splitZipRecordSelector } from '../../../src/adapters/parser/official-zip.mts';
 import { indexRecordOfficialContainer, extractIndexedOfficialRecord } from '../../../src/adapters/parser/record-official-index.mts';
 import { assembleConversationRecord } from '../../../src/app/parser/conversation-record.mts';
+import { prepareRecordConversationView } from '../../../src/app/reader/view-model.mts';
 import { createRecordLibrary } from '../../../src/adapters/library-data/record-library.mts';
 import { scanRecordSources } from '../../../src/adapters/library-data/record-parse-status.mts';
 import { RecordArchiverEngineCommands } from '../../../src/engine/record-archiver-commands.mts';
@@ -14,6 +18,57 @@ import type { JsonObject } from '../../../src/core/contracts/types.mts';
 import { uuidV7 } from '../../../src/core/records/ids.mts';
 const base = path.resolve('tests/private/schema-rebuild'), timestamp = '2026-09-28T14:00:00Z';
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+test('Muse EYI retains ordered turns, ambiguous reactions, citations and a separate file workspace',()=>temporary(async root=>{
+  const relative='Inbox/renamed.zip', file=path.join(root,relative);
+  const transcript='Conversation with Muse AI_2026.txt', upload='workspace/user/files/photo.png', doc='workspace/reports/conversations.json';
+  const data=Buffer.from([137,80,78,71,13,10,26,10,0]);
+  const turns=[
+    {turn_id:'1',role:'user',content:'😂',created_at:timestamp,channels:['main'],resources:[
+      {kind:'file',label:'original.png',bundled_file_path:upload,metadata_json:JSON.stringify({sha256:sha(data)})}]},
+    {turn_id:'2',role:'assistant',content:'**Result**\n[[hatch_widget:widget-1]]',created_at:timestamp,channels:['main'],resources:[
+      {kind:'citation',uri:'https://example.org/',label:'Evidence'},
+      {kind:'video',mime_type:'video/mp4',label:'clip',bundled_file_path:'files/clip'}]},
+    {turn_id:'3',role:'user',content:'😂',created_at:timestamp,channels:['main'],resources:[]},
+    {turn_id:'4',role:'user',content:'',created_at:timestamp,channels:['main'],resources:[]}
+  ];
+  const manifest={turns,exported_at:timestamp,workspace_files:[upload,doc].map(p=>({workspace_path:p,bundled_file_path:p}))};
+  await writeFile(file,fixtureZip([{name:'export/manifest.json',data:JSON.stringify(manifest)},
+    {name:'export/'+transcript,data:'Duplicate transcript'}, {name:'export/'+upload,data}, {name:'export/'+doc,data:'[]'}, {name:'export/files/clip',data:'video'}]));
+  const [source]=await scanRecordSources(root);
+  assert.equal(source?.adapterId,'muse-official-zip');assert.equal(source?.captured?.from,'source_json:exported_at');
+  const {index}=await indexRecordOfficialContainer(root,relative);
+  assert.equal(index.records.length,1);assert.equal(index.records[0]!['messages'],4);
+  const extracted=await extractIndexedOfficialRecord(root,index,String(index.records[0]!['selector']));
+  const conversation=assembleConversationRecord({...extracted,parserVersion:'1.1.72',timestamp});
+  const items=messageDefinitions(conversation);
+  assert.deepEqual(items.map(i=>[i['id'],i['parent']]),['1','2','3','4'].map(id=>[id,undefined]));
+  assert.equal((items[2]!['content'] as JsonObject[])[0]!['text'],'😂');
+  assert.equal((items[0]!['content'] as JsonObject[])[1]!['type'],'image');
+  assert.deepEqual((items[1]!['content'] as JsonObject[]).map(b=>b['type']),['markdown','unknown','attachment','citations']);
+  assert.deepEqual((conversation['resources'] as JsonObject[]).map(r=>r['kind']),['image','video','file']);
+  const page={offset:0,limit:10};
+  const view=prepareRecordConversationView({conversation,resolved:{conversationName:'Example',platform:'muse',models:[],
+    userName:'A',assistantName:'B',userAvatar:'a',assistantAvatar:'b',contentTime:{state:'unavailable'},effectiveEditedAt:timestamp}})
+    .page({page,navigationPage:page,branchPage:page});
+  assert.deepEqual((view['workspace_files'] as JsonObject[]).map(r=>r['name']),['original.png','conversations.json']);
+  assert.deepEqual(view['conversation_images'],[]);assert.ok(!JSON.stringify(view).includes('data_base64'));
+}));
+test('Muse never binds a missing file to another file with the same leaf name',()=>temporary(async root=>{
+  const relative='Inbox/Muse.zip', file=path.join(root,relative);
+  const write=async (manifest:unknown)=>writeFile(file,fixtureZip([{name:'Conversation with Muse AI.txt',data:''},
+    {name:'manifest.json',data:JSON.stringify(manifest)},{name:'workspace/b/report.md',data:'other'}]));
+  await write({});await assert.rejects(inspectOfficialZip(file),/Muse/u);
+  const turn={turn_id:'a',role:'user',content:'x',resources:[{kind:'file',bundled_file_path:'workspace/a/report.md'}]};
+  await write({turns:[turn,turn],workspace_files:[]});await assert.rejects(indexRecordOfficialContainer(root,relative),/Duplicate Muse/u);
+  await write({turns:[turn],workspace_files:[]});
+  const {index}=await indexRecordOfficialContainer(root,relative);
+  const result=await extractIndexedOfficialRecord(root,index,String(index.records[0]!['selector']));
+  assert.equal((result.parsed.draft['resources'] as JsonObject[])[0]!['availability'],'metadata_only');
+  turn.resources[0]!.bundled_file_path='workspace/b/report.md';
+  await write({turns:[turn],workspace_files:[{workspace_path:'workspace/../b/report.md'}]});
+  const updated=(await indexRecordOfficialContainer(root,relative)).index;
+  await assert.rejects(extractIndexedOfficialRecord(root,updated,String(updated.records[0]!['selector'])),/ZIP member path/u);
+}));
 test('DeepSeek v3 reads the declared sessions and binds attachments to their exact message and session',()=>temporary(async root=>{
   const data=Buffer.from([137,80,78,71,13,10,26,10,0]);
   const file=(name:string, value:unknown)=>({name,data:JSON.stringify(value)});
@@ -33,9 +88,9 @@ test('DeepSeek v3 reads the declared sessions and binds attachments to their exa
   assert.equal(index.records.length,2);assert.equal(index.records[1]!['title'],'Original title');assert.equal(index.records[1]!['fork_points'],1);
   const projected=await extractIndexedOfficialRecord(root,index,String(index.records[1]!['selector']));
   const c=assembleConversationRecord({...projected,parserVersion:'1.1.58',timestamp});
-  const messages=c['messages'] as JsonObject,items=messages['items'] as JsonObject[],resources=c['resources'] as JsonObject[];
+  const messages=c['messages'] as JsonObject[],items=readingOccurrences(messages),resources=c['resources'] as JsonObject[];
   assert.deepEqual(items.map(m=>[m['id'],m['parent']]),[['10',undefined],['3','10'],['2','10']]);
-  assert.equal(messages['current'],'2');assert.equal(resources[0]!['sha256'],sha(data));
+  assert.equal(messages[1]!['selected'],'2');assert.equal(resources[0]!['sha256'],sha(data));
   assert.deepEqual(resources.map(r=>r['availability']),['embedded','metadata_only','metadata_only']);
   assert.equal((items[1]!['content'] as JsonObject[])[0]!['duration'],2.25);
   const notice=(items[2]!['content'] as JsonObject[])[1]!;
@@ -126,10 +181,11 @@ test('concurrent Engine hover and opening stage each ZIP member once',()=>tempor
   try{const values=await Promise.all([call('archiver.claude.index',{source:source['capability']!}),call('archiver.claude.index',{source:source['capability']!})]);assert.equal(stages,1);assert.equal(values[0]!['container'],values[1]!['container']);assert.equal(values[0]!['records'],1);}
   finally{OfficialZip.prototype.stage=original;await engine.close();}
 }));
-test('both private official ZIPs index every conversation and preserve the complete source bytes', {skip:!process.env['CLOUDIG_GROK_ZIP']||!process.env['CLOUDIG_MISTRAL_ZIP']},async()=>{
-  for(const [platform,file] of [['grok',process.env['CLOUDIG_GROK_ZIP']],['mistral',process.env['CLOUDIG_MISTRAL_ZIP']]] as const)await temporary(async root=>{
+test('both private official ZIPs index every conversation and preserve the complete source bytes', async()=>{
+  for(const [platform,file] of [['grok',await officialFile('grok')],['mistral',await officialFile('mistral')]] as const)await temporary(async root=>{
     await copyFile(file!,path.join(root,'Inbox/source.zip'));const raw=await readFile(file!),{index}=await indexRecordOfficialContainer(root,'Inbox/source.zip');assert.equal(index.schema,'cloudig/official-zip-index/1.0.0');
-    let embedded=0,nodes=0;for(const row of index.records){const x=await extractIndexedOfficialRecord(root,index,String(row['selector']));const record=assembleConversationRecord({...x,parserVersion:'1.1.20',timestamp});nodes+=(record['messages'] as JsonObject)['items'] instanceof Array?((record['messages'] as JsonObject)['items'] as unknown[]).length:0;embedded+=(record['resources'] as JsonObject[]??[]).filter(r=>r['availability']==='embedded').length;}
+    assert.equal(index.platform,platform);assert(index.records.length>0);
+    let embedded=0,nodes=0;for(const row of index.records){const x=await extractIndexedOfficialRecord(root,index,String(row['selector']));const record=assembleConversationRecord({...x,parserVersion:'1.1.20',timestamp});const items=messageDefinitions(record);assert.equal(items.length,row['messages']);nodes+=items.length;embedded+=(record['resources'] as JsonObject[]??[]).filter(r=>r['availability']==='embedded').length;}
     assert.equal(sha(await readFile(file!)),sha(raw));console.log(JSON.stringify({platform,records:index.records.length,nodes,embedded,zipBytes:raw.length}));
   });
 });

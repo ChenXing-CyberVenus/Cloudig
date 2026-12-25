@@ -3,6 +3,7 @@ import { followReaderTheme } from "./reader-theme.mts";
 import { boxElement as el, boxButton as button, boxLabel as tr, type BoxContext } from "./box-controls.mts";
 
 export function openSavedMap(ctx: BoxContext, title: string, places: readonly SavedMapPoint[], anchor: HTMLElement, frameUrl = "https://cloudig-map.local/runtime/map-frame.html"): () => void {
+  if (ctx.workTrust?.level === "untrusted" || ctx.signal.aborted) return () => {};
   const document = ctx.document, host = document.defaultView!;
   const dialog = el(ctx, "dialog", "cloudig-conversation-renderer cloudig-interactive-window cloudig-map-window");
   let theme: "dawn"|"star-night" = anchor.closest<HTMLElement>("[data-theme]")?.dataset["theme"] === "star-night" ? "star-night" : "dawn";

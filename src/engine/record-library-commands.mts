@@ -1,3 +1,4 @@
+import { libraryTheme, upgradeLibraryMetadata } from "../adapters/library-data/record-preferences.mts";
 import type { JsonObject } from "../core/contracts/types.mts";
 import { isJsonObject } from "../core/contracts/types.mts";
 import { createRecordLibrary } from "../adapters/library-data/record-library.mts";
@@ -15,11 +16,11 @@ export function localRecordAnchor(now = new Date()): Readonly<{ date: string; of
 }
 
 function state(value: Awaited<ReturnType<typeof readRecordPreferences>>): JsonObject {
-  const settings = value.library["settings"] as JsonObject, times = settings["time_type"] as JsonObject, sorts = settings["sort"] as JsonObject, parses = settings["one_click_parse"] as JsonObject;
-  const parse = (v: JsonObject): JsonObject => ({ parse_unparsed: v["include_unparsed"]!, parse_selected: v["include_selected"]!, update_outdated: v["include_outdated"]!, preserve_previous: v["keep_previous"]! });
-  return { revision: value.revision, theme: settings["theme"] === "Dawn" ? "dawn" : "star-night", language: settings["language"]!, theme_switched: settings["theme_guide_completed"]!, user_name: value.userName, assistant_name: value.assistantName,
+  const settings = upgradeLibraryMetadata(value.library)["settings"] as JsonObject, times = settings["time_type"] as JsonObject, sorts = settings["sort"] as JsonObject, parses = settings["one_click_parse"] as JsonObject;
+  const parse = (v: JsonObject): JsonObject => ({ parse_unparsed: v["include_unparsed"]!, parse_selected: v["include_selected"]!, update_outdated: v["include_outdated"]!, preserve_previous: v["keep_previous"]!, incremental_update: v["incremental_update"] === true });
+  return { revision: value.revision, theme: libraryTheme(settings) === "Dawn" ? "dawn" : "star-night", language: settings["language"]!, theme_switched: settings["theme_guide_completed"]!, user_name: value.userName, assistant_name: value.assistantName,
     default_output_directory: settings["default_output_directory"]!, parse_ordinary: parse(parses["parser"] as JsonObject), parse_claude: parse(parses["claude_json"] as JsonObject),
-    workflow_parser: { sort: sorts["parser"]! }, workflow_archiver: { sort: sorts["archiver"]!, time_field: times["archiver"]! }, workflow_reader: { sort: sorts["reader"]!, time_field: times["reader"]! },
+    workflow_parser: { sort: sorts["parser"]!, time_field: times["parser"]! }, workflow_archiver: { sort: sorts["archiver"]!, time_field: times["archiver"]! }, workflow_reader: { sort: sorts["reader"]!, time_field: times["reader"]! },
     workflow_claude: { sort: sorts["claude_json"]!, time_field: times["claude_json"] === "conversation_created_at" ? "created_at" : "updated_at" } };
 }
 
@@ -33,13 +34,13 @@ function preferencePatch(payload: JsonObject): JsonObject {
     if (key === "theme") { if (value !== "dawn" && value !== "star-night") throw new TypeError("Invalid preference theme"); patch[key] = value === "dawn" ? "Dawn" : "StarNight"; }
     else if (key === "language" || key === "default_output_directory") patch[key] = value;
     else if (key.startsWith("parse_")) {
-      if (!isJsonObject(value) || Object.keys(value).sort().join("|") !== "parse_selected|parse_unparsed|preserve_previous|update_outdated" || Object.values(value).some(v => typeof v !== "boolean")) throw new TypeError("Invalid parse settings");
-      parses[key === "parse_ordinary" ? "parser" : "claude_json"] = { include_unparsed: value["parse_unparsed"]!, include_selected: value["parse_selected"]!, include_outdated: value["update_outdated"]!, keep_previous: value["preserve_previous"]! };
+      if (!isJsonObject(value) || !["parse_selected|parse_unparsed|preserve_previous|update_outdated", "incremental_update|parse_selected|parse_unparsed|preserve_previous|update_outdated"].includes(Object.keys(value).sort().join("|")) || Object.values(value).some(v => typeof v !== "boolean")) throw new TypeError("Invalid parse settings");
+      parses[key === "parse_ordinary" ? "parser" : "claude_json"] = { include_unparsed: value["parse_unparsed"]!, include_selected: value["parse_selected"]!, include_outdated: value["update_outdated"]!, keep_previous: value["preserve_previous"]!, ...(Object.hasOwn(value,"incremental_update") ? { incremental_update: value["incremental_update"]! } : {}) };
     } else {
-      const page = key.slice("workflow_".length), fields = page === "parser" ? "sort" : "sort|time_field";
+      const page = key.slice("workflow_".length), fields = page === "parser" && isJsonObject(value) && !Object.hasOwn(value, "time_field") ? "sort" : "sort|time_field";
       if (!isJsonObject(value) || Object.keys(value).sort().join("|") !== fields) throw new TypeError("Invalid page sorting settings");
       sorts[page === "claude" ? "claude_json" : page] = value["sort"]!;
-      if (page !== "parser") {
+      if (fields !== "sort") {
         if (page === "claude") { if (value["time_field"] !== "created_at" && value["time_field"] !== "updated_at") throw new TypeError("Invalid Claude time field"); times["claude_json"] = `conversation_${value["time_field"]}`; }
         else times[page] = value["time_field"]!;
       }

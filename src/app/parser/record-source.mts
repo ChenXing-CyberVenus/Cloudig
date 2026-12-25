@@ -1,3 +1,5 @@
+import { attachAgentProfiles } from "../../adapters/parser/agent-profile.mts";
+import { claudeParent } from "../../adapters/parser/claude-parent.mts";
 import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { readExporterEnvelope } from "../../adapters/parser/html-envelope.mts";
@@ -61,6 +63,27 @@ export async function extractHtmlRecord(input: Readonly<{
     async onProgress(completed, total) { input.onProgress?.("normalize", completed, total); await setImmediate(); input.signal?.throwIfAborted(); } });
   // Capture inference belongs to this shared boundary, not twelve different fallback expressions.
   // Remove only the old draft's capture field; preserve raw message dates and all source content.
+  const surface = envelope.payload["entry_surface"] ?? object(envelope.payload["source"])["entry_surface"];
+  const duet = surface === "duet" || surface === "dots"
+    || (envelope.manifest["platform"] === "gemini" && surface === "agent")
+    || object(envelope.payload["bot"])["format"] === "osis.grok.bot-timeline/v1";
+  const p=envelope.payload;
+  attachAgentProfiles(envelope.manifest["platform"],p,draft,sourceMessages);
+  if(duet||draft["platform"]==="muse"){
+    const channel=object(object(p["channel"])["appearance"]), theme=object(object(p["bot"])["theme"]);
+    const appearance=object(p["appearance"]??object(p["timeline"])["appearance"]??theme);
+    const colors:JsonObject={};
+    for(const role of ["user","assistant"]){
+      const party=object(appearance[role]??(role==="assistant"?appearance["agent"]:undefined));
+      const facts:JsonObject={};
+      for(const [field,raw] of Object.entries({observed:party["bg"]??party["background"]??channel[role+"_observed_light"],light:channel[role+"_light"],dark:channel[role+"_dark"]})){
+        if(typeof raw==="string"&&raw.length&&raw.length<=128)facts[field]=raw;
+      }
+      if(Object.keys(facts).length)colors[role]=facts;
+    }
+    draft["style"]={message_alignment:"duet",bubble_roles:["user","assistant"],...(Object.keys(colors).length?{bubble_colors:colors}:{}),
+      ...(typeof draft["channel_icon"]==="string"?{channel_icon:draft["channel_icon"]}:{})};
+  }
   const draftSource = object(draft["source"]);
   Object.assign(draftSource, conversationTimes(envelope.manifest["platform"], envelope.payload));
   delete draftSource["captured_at"];
@@ -92,9 +115,10 @@ export function extractClaudeRecord(input: Readonly<{
     facts: { ...(captured ? { captured } : {}),
       ...(blockSpeakers.size ? { blockSpeakers } : {}),
       ...(sourceCurrent && known.has(sourceCurrent) ? { current: sourceCurrent } : {}),
+      parentGraph: ordered.some(raw => Object.hasOwn(raw,"parent_message_uuid")),
       messages: ordered.map(raw => {
         const role = raw["sender"] === "human" ? "user" : label(raw["sender"]) ?? "assistant";
-        const id = label(raw["uuid"]), parent = label(raw["parent_message_uuid"]), model = label(raw["model"] ?? raw["model_name"] ?? raw["model_slug"]);
+        const id = label(raw["uuid"]), parent = claudeParent(raw["parent_message_uuid"]), model = label(raw["model"] ?? raw["model_name"] ?? raw["model_slug"]);
         const sourceId = label(raw["sender_id"]), name = label(raw["sender_name"]);
         return { ...(id ? { id } : {}), ...(parent ? { parent } : {}), role,
           ...(model ? { model } : {}), ...(sourceId ? { sourceId } : {}), ...(name ? { name } : {}) };

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Unified builder for the 32 bookmarklets currently presented for acceptance.
+ * Unified builder for the bookmarklets currently presented for acceptance.
  *
  * Write mode builds every source into the project temporary directory first, then
  * replaces only changed artifacts as one transaction. Check mode performs the
@@ -29,6 +29,7 @@ import {
 } from "./archive-bookmarklet-targets.mjs";
 import {
   bookmarkletPlatforms,
+  platformTrials,
   claudeLayoutVariants
 } from "./bookmarklet-layout.mjs";
 import {
@@ -45,7 +46,7 @@ export const currentBookmarkletBuildUsage = [
   "  node scripts/build-current-bookmarklets.mjs",
   "  node scripts/build-current-bookmarklets.mjs --check",
   "",
-  "Builds the current 12 Light, 12 Full, and 8 AllBranches artifacts.",
+  "Builds the current 13 Light, 13 Full, and 8 AllBranches artifacts.",
   "--check rebuilds into the project temporary directory and never writes artifacts.",
   "This command does not refresh bookmarklets/candidate/test."
 ].join("\n");
@@ -70,6 +71,7 @@ function findClaudeCandidateLight() {
 const claudeCandidateLight = findClaudeCandidateLight();
 
 export const currentBookmarkletBuildTargets = Object.freeze([
+  ...platformTrials.map(freezeTarget),
   ...bookmarkletTargets.map((target) => freezeTarget({
     id: `${target.id}:light`,
     platform: target.id,
@@ -135,24 +137,27 @@ export function validateCurrentBookmarkletBuildTargets({
     readSourceText
   });
 
-  if (currentBookmarkletBuildTargets.length !== 32) {
-    throw new Error(`Current build matrix must contain 32 targets, got ${currentBookmarkletBuildTargets.length}`);
+  for (const t of platformTrials) {
+    if (readVersion(readSourceText(t), t) !== t.version) throw new Error(t.id + " source VERSION does not match the trial registry");
+  }
+  if (currentBookmarkletBuildTargets.length !== 34) {
+    throw new Error(`Current build matrix must contain 34 targets, got ${currentBookmarkletBuildTargets.length}`);
   }
   const counts = {
     light: currentBookmarkletBuildTargets.filter((target) => target.profile === "light").length,
     full: currentBookmarkletBuildTargets.filter((target) => target.profile === "full").length,
     allBranches: currentBookmarkletBuildTargets.filter((target) => target.profile === "all-branches").length
   };
-  if (counts.light !== 12 || counts.full !== 12 || counts.allBranches !== 8) {
-    throw new Error(`Current build matrix must be 12 Light, 12 Full, and 8 AllBranches; got ${counts.light}, ${counts.full}, and ${counts.allBranches}`);
+  if (counts.light !== 13 || counts.full !== 13 || counts.allBranches !== 8) {
+    throw new Error(`Current build matrix must be 13 Light, 13 Full, and 8 AllBranches; got ${counts.light}, ${counts.full}, and ${counts.allBranches}`);
   }
-  if (new Set(currentBookmarkletBuildTargets.map((target) => target.id)).size !== 32) {
+  if (new Set(currentBookmarkletBuildTargets.map((target) => target.id)).size !== currentBookmarkletBuildTargets.length) {
     throw new Error("Current build matrix contains duplicate ids");
   }
-  if (new Set(currentBookmarkletBuildTargets.map((target) => target.source)).size !== 32) {
+  if (new Set(currentBookmarkletBuildTargets.map((target) => target.source)).size !== currentBookmarkletBuildTargets.length) {
     throw new Error("Current build matrix contains duplicate source paths");
   }
-  if (new Set(currentBookmarkletBuildTargets.map((target) => target.min)).size !== 32) {
+  if (new Set(currentBookmarkletBuildTargets.map((target) => target.min)).size !== currentBookmarkletBuildTargets.length) {
     throw new Error("Current build matrix contains duplicate artifact paths");
   }
   if (new Set(currentBookmarkletBuildTargets.map((target) => target.platform)).size !== bookmarkletPlatforms.length) {
@@ -268,6 +273,8 @@ function parseCliArgs(args) {
 
 export function buildCurrentBookmarklets({ checkOnly = false } = {}) {
   validateCurrentBookmarkletBuildTargets();
+  const guard=spawnSync(process.execPath,[join(projectRoot,'scripts/bookmarklet-shared.mjs')],{encoding:'utf8'});
+  if(guard.status!==0)throw Error(guard.stderr||'Cannot verify shared bookmarklet sections');
   const projectTmpRoot = resolve(projectRoot, "tmp");
   mkdirSync(projectTmpRoot, { recursive: true });
   const stagingRoot = mkdtempSync(join(projectTmpRoot, "osis-current-bookmarklet-set-"));

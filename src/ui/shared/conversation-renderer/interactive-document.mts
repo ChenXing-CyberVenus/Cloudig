@@ -1,7 +1,10 @@
+import { installWorkVisibility } from "./work-visibility.mts";
 import { interactiveClient } from "./interactive-client.mts";
 import { interactiveReactDocument, interactiveProjectDocument } from "./interactive-react-document.mts";
 import { visualizeStyle } from "./visualize-style.mts";
-import { savedWorkDocument } from "./saved-work-documents.mts";
+import { installVisualizeHost, usesVisualizeHost } from "./visualize-host.mts";
+import { visualizeSurface } from "./visualize-surface.mts";
+import { visualModuleBytes } from "./visualize-module.mts";
 import { prepareDesignPreview } from "./design-preview.mts";
 import { INTERACTIVE_LIMITS, type InteractivePackage } from "./interactive-protocol.mts";
 import { interactiveScrollFallback } from "./interactive-scroll.mts";
@@ -23,13 +26,14 @@ export function unwrapWorkDocument(source: string): string {
 }
 
 /** Compile a running COPY. The original source/resources are never modified. */
-export function prepareInteractiveHtml(input: InteractivePackage, document: Document, createUrl: (bytes: ArrayBuffer | string, mime: string) => string): string {
+export async function prepareInteractiveHtml(input: InteractivePackage, document: Document, createUrl: (bytes: ArrayBuffer | string, mime: string) => string): Promise<string> {
   const entry = input.files.find(file => file.path === input.entry); if (!entry) throw new TypeError("The saved work has no entry file");
   const urls = new Map<string, string>(), base = "https://cloudig-file.invalid/";
+  const visualization = usesVisualizeHost(input.source) && input.format === "html";
   for (const file of input.files) {
     if (urls.has(new URL(file.path, base).href)) throw new TypeError(`Duplicate work path: ${file.path}`);
     const mime = input.preview && file.path === input.entry ? previewImageMime(file) ?? file.mime : file.mime;
-    const url = createUrl(file.bytes, mime); urls.set(new URL(file.path, base).href, url);
+    const url = createUrl(visualization ? visualModuleBytes(file) : file.bytes, mime); urls.set(new URL(file.path, base).href, url);
     for (const alias of file.aliases ?? []) urls.set(alias, url);
   }
   const lookup = (value: string, filename: string): string | undefined => urls.get(value) ?? urls.get(new URL(value, new URL(filename, base)).href);
@@ -49,16 +53,58 @@ export function prepareInteractiveHtml(input: InteractivePackage, document: Docu
   const preview = previewTarget(input);
   const original = isBinaryPreview(preview) || isMediaPreview(preview) || previewImageMime(preview) || preview?.mime.startsWith("image/") ? "" : new TextDecoder("utf-8", { fatal: true }).decode(entry.bytes);
   const project = input.format === "react" && !!input.data?.["project"];
-  const parser = new document.defaultView!.DOMParser(), parsed = parser.parseFromString(input.format === "react" ? project ? interactiveProjectDocument(input.files.filter(f => !f.path.startsWith("__cloudig_")).map(f => ({ path:f.path, url:lookup(f.path,"index.html")!, ...(/\.[cm]?[jt]sx?$|\.json$/iu.test(f.path) ? {source:new TextDecoder("utf-8",{fatal:true}).decode(f.bytes)} : {}) })), entry.path, input.language === "en") : interactiveReactDocument(original, entry.path) : savedWorkDocument(input, document, input.format === "html" || input.format === "svg" ? unwrapWorkDocument(original) : original), "text/html");
+  // Keep the Markdown, math, highlighting and slide engines out of ordinary
+  // HTML/React frames. The lazy module is still bundled and fully offline.
+  const needsDocument = preview || input.format === "document" || input.format === "slides" || input.format === "design-system"
+    || /^(?:gemini\.google\.com_research|www\.doubao\.com_(?:slides|spreadsheet)|chat\.mistral\.ai_(?:slides|presentation|spreadsheet))$/u.test(input.source ?? "");
+  const raw = input.format === "html" || input.format === "svg" ? unwrapWorkDocument(original) : original;
+  const markup = input.format === "react" ? project ? interactiveProjectDocument(input.files.filter(f => !f.path.startsWith("__cloudig_")).map(f => ({ path:f.path, url:lookup(f.path,"index.html")!, ...(/\.[cm]?[jt]sx?$|\.json$/iu.test(f.path) ? {source:new TextDecoder("utf-8",{fatal:true}).decode(f.bytes)} : {}) })), entry.path, input.language === "en") : interactiveReactDocument(original, entry.path) :
+    needsDocument ? (await import("./saved-work-documents.mts")).savedWorkDocument(input, document, raw) : raw;
+  const parser = new document.defaultView!.DOMParser(), parsed = parser.parseFromString(markup, "text/html");
+  // Only the pinned browser distributions requested by JSX enter this work.
+  if(input.format==="react") {
+    const runtime=parsed.querySelector('script[src="cloudig-runtime:react"]');
+    for(const file of input.files) {
+      if(!file.path.startsWith("__cloudig_dependencies__/"))continue;
+      const alias=file.aliases?.find(a=>a.startsWith("cloudig-runtime:module/"));
+      if(alias && runtime){
+        const [,name,global]=alias.split("/");
+        const script=parsed.createElement("script");
+        script.setAttribute("src",alias);
+        script.dataset["workPackage"]=name!;
+        script.dataset["workGlobal"]=global!;
+        runtime.before(script);
+      }
+      if(file.aliases?.includes("cloudig-runtime:react-math-css")){
+        const style=parsed.createElement("style");
+        style.textContent=new TextDecoder().decode(file.bytes);parsed.head.append(style);
+      }
+    }
+  }
   // Independent HTML has the browser's light canvas unless its author opts
   // into a theme. Forcing dark on a transparent fragment with fixed #333 ink
   // destroys its contrast. Platform theme contracts and generated read views
   // can follow Cloudig; authored CSS always outranks this fallback layer.
-  const themeAware = input.source === "claude.ai_visualize" || input.source === "kimi.com_widget" || input.format === "svg" ||
+  const themeAware = visualization || input.source === "claude.ai_visualize" || input.source === "kimi.com_widget" || input.source === "muse.ai_html" || input.format === "svg" ||
     [...parsed.querySelectorAll("style")].some(style => /color-scheme\s*:|prefers-color-scheme|\[data-theme\s*=/iu.test(style.textContent ?? ""));
   const scheme=parsed.createElement("style");scheme.dataset["cloudigCanvasScheme"]="";
   scheme.textContent=`@layer cloudig-work-defaults { :root { color-scheme: light; } ${themeAware?':root[data-cloudig-theme="star-night"]{color-scheme:dark}':""} }`;
   parsed.head.prepend(scheme);
+  if (visualization) {
+    const style = parsed.createElement("style");
+    style.textContent = visualizeSurface;
+    scheme.after(style);
+    // Web exports may already supply their own icon loader and tooltip kit.
+    // Bare Codex fragments rely on the host. Bind only locally bundled aliases.
+    const icons = urls.get("cloudig-runtime:lucide");
+    if (icons && !parsed.getElementById("codex-visualization-lucide")) {
+      const script = parsed.createElement("script");
+      script.src = "cloudig-runtime:lucide";
+      parsed.head.prepend(script);
+    }
+    const tooltip = parsed.querySelector("script#codex-visualization-tooltip");
+    if (tooltip) tooltip.textContent = (tooltip.textContent ?? "").replace(/https:\/\/unpkg\.com\/@floating-ui\/(?:dom|core)@[^"'\s]+\.js/gu, url => urls.get(url) ?? url);
+  }
   if(isMediaPreview(preview)){
     const mediaCss=input.files.find(file=>file.aliases?.includes("cloudig-runtime:media-controls-css"));
     if(mediaCss){const style=parsed.createElement("style");style.dataset["cloudigMediaControls"]="";style.textContent=new TextDecoder().decode(mediaCss.bytes);parsed.head.append(style);}
@@ -108,6 +154,18 @@ export function prepareInteractiveHtml(input: InteractivePackage, document: Docu
     }
   }
   }
+  if (input.source === "muse.ai_html") {
+    const defaults = parsed.createElement("style");
+    defaults.textContent = `@layer cloudig-work-defaults {
+      :root { --hatch-widget-text:#39281f; --hatch-widget-bg:transparent; --hatch-widget-surface:#f8e8d6;
+        --hatch-widget-border:#b7927a; --hatch-widget-accent:#9b2925; --hatch-widget-on-accent:#fff; --hatch-widget-muted:#785b4b; }
+      :root[data-cloudig-theme="star-night"] { --hatch-widget-text:#f0eaf6; --hatch-widget-surface:#343044;
+        --hatch-widget-border:#857496; --hatch-widget-accent:#b9a0ec; --hatch-widget-on-accent:#21172d; --hatch-widget-muted:#c9bdd6; }
+      body { margin:0; background:var(--hatch-widget-bg); color:var(--hatch-widget-text); font:16px/1.55 system-ui; }
+      button { cursor:pointer; font:inherit; }
+    }`;
+    parsed.head.prepend(defaults);
+  }
   if (input.source === "kimi.com_widget") {
     for (const theme of ["dawn", "star-night"] as const) {
     const defaults = parsed.createElement("style"), captured = input.data?.["host_style"];
@@ -145,8 +203,21 @@ export function prepareInteractiveHtml(input: InteractivePackage, document: Docu
   if (input.scrollCss) { const style = parsed.createElement("style"); style.dataset["cloudigScrollFallback"] = ""; style.textContent = interactiveScrollFallback(input.scrollCss); parsed.head.prepend(style); }
   if (!parsed.documentElement.hasAttribute("data-theme") && /\[data-theme\s*=\s*["']dark["']\]/u.test(parsed.documentElement.outerHTML)) { parsed.documentElement.dataset["cloudigManagedTheme"] = ""; parsed.documentElement.dataset["theme"] = input.theme === "star-night" ? "dark" : "light"; }
   const prelude = parsed.createElement("script");
-  const config = JSON.stringify({ token: input.token, state: input.state, stateLimit: INTERACTIVE_LIMITS.statePerWorkBytes, errorLimit: INTERACTIVE_LIMITS.errorMessageCharacters, theme: input.theme, scrollRegions: Boolean(input.scrollCss), ...(input.documents?{documents:input.documents}:{}), ...(input.bindings ? { bindings: input.bindings } : {}) }).replaceAll("<", "\\u003c");
+  const widget = input.source === "muse.ai_html";
+  const captured = widget ? input.data?.["state"] : undefined;
+  const seeded = captured && typeof captured === "object" && Object.keys(captured).length > 0;
+  // When the host has a newer session snapshot, the exporter must not seed the
+  // frame again. Keep its original hydration on files with no explicit state.
+  if (widget && (seeded || input.state["cloudig.muse.widget-state"])) {
+    for (const tag of parsed.querySelectorAll('script[data-hatch-widget-state-hydration="1"]')) tag.remove();
+  }
+  const config = JSON.stringify({ token: input.token, state: input.state, ...(widget ? {widgetState:seeded ? captured : null} : {}), stateLimit: INTERACTIVE_LIMITS.statePerWorkBytes, errorLimit: INTERACTIVE_LIMITS.errorMessageCharacters, theme: input.theme, scrollRegions: Boolean(input.scrollCss), ...(input.documents?{documents:input.documents}:{}), ...(input.bindings ? { bindings: input.bindings } : {}) }).replaceAll("<", "\\u003c");
   prelude.textContent = `(${interactiveClient.toString()})(${config});`;
+  if(input.observeVisibility)prelude.textContent+=`\n(${installWorkVisibility.toString()})(${JSON.stringify(input.protocol)},${JSON.stringify(input.token)});`;
+  if (visualization) {
+    const initial = JSON.stringify(input.data?.["widgetState"] ?? null).replaceAll("<", "\\u003c");
+    prelude.textContent += `\n(${installVisualizeHost.toString()})(${initial},${JSON.stringify(input.language ?? "zh")});`;
+  }
   parsed.head.prepend(prelude);
   const local = parsed.createElement("script");
   const mapping = JSON.stringify([...urls]).replaceAll("<", "\\u003c");

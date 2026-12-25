@@ -73,7 +73,7 @@ export function nativeSlides(input: InteractivePackage, raw: string, document: D
       if(value["type"]==="image"){
         const image=obj(value["image"]), bytes=pages[index]?.[imageIndex++];
         if(!bytes||bytes.length!==num(image["size"]))throw new TypeError("Saved slide image cannot be bound to its original file");
-        const mime=typeof image["mimeType"]==="string"&&/^image\/(?:png|jpeg|webp|gif)$/u.test(image["mimeType"])?image["mimeType"]:"image/png";
+        const mime=typeof image["mimeType"]==="string"&&/^image\/(?:png|jpeg|webp|avif|bmp|gif)$/u.test(image["mimeType"])?image["mimeType"]:"image/png";
         return `<div style="${common}overflow:hidden"><img alt="${esc(image["name"])}" src="data:${mime};base64,${base64(bytes)}" style="width:100%;height:100%;object-fit:cover;transform:${matrix(obj(obj(image["crop"])["transform"]))};transform-origin:0 0"></div>`;
       }
       if(value["type"]==="line")return `<div style="${common}height:0;border-top:${num(border["width"],1)}px solid ${color(obj(border["color"])["rgb_color"],"#000000")};opacity:${num(border["alpha"],1)}"></div>`;

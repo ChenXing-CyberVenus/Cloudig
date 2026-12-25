@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {kimiLightAdapter,kimiFullAdapter,kimiTreeAdapter} from "../../../src/adapters/parser/kimi.mts";
@@ -14,7 +15,7 @@ test("Kimi Light/Full/Tree keep per-message time without turning the final selec
   const draft=await adapter.parse({manifest:{source:{model:"Selector A"}},source:{file:"title Model B.html",sha256:"a".repeat(64),bytes:1},payload:{chat:{model:"Selector A",lastRequest:{options:{model:"Selector A"}}},messages:raw,message_order:["u","a"],tree:{nodes:raw},active_path_message_ids:["u","a"]},reading:{fragments:[{messageId:"u",html:"<p>Question</p>"},{messageId:"a",html:"<p>Answer</p>"}],images:[],files:[],mermaid:[]},record:{message(i,f){messages[i]=f},current(){},block(){},conversationModel(v){models.push(v)}}});
   assert.deepEqual(models,[]);
   const record=assembleConversationRecord({parsed:{draft,adapter:adapter.manifest,sourceFingerprint:{sha256:"a".repeat(64),bytes:1},systemLogErrors:[]},facts:{messages,current:"a"},parserVersion:"1.1.49",timestamp:"2026-10-25T00:00:00.000Z"});
-  const items=(record["messages"] as JsonObject)["items"] as JsonObject[],fronts=record["identity"] as JsonObject[];
+  const items=messageDefinitions(record),fronts=record["identity"] as JsonObject[];
   assert.deepEqual(items.map(m=>m["timestamp"]),["2026-07-16T01:01:45.818Z","2026-07-16T01:01:47.123Z"]);
   assert.equal(frontName(fronts.find(f=>f["source_id"]===items[1]!["speaker"])),"Kimi");
   assert.deepEqual(record["models"]??[],[]);

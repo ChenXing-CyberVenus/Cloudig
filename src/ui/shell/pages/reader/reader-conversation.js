@@ -1,27 +1,11 @@
+import { highlightSearchPreview } from "../../search-highlight.js";
+import { sourcesById as platformDefinitions } from "../../platforms.js";
 import { formatTimeRange } from "/shared/time/endpoint-editor.js";
 import { observeTitleLayout } from "./title-layout.js";
 import { localizePlatformLabel } from "../../platform-labels.js";
 import { followNavigationItem, visibleNavigationIndex } from "./navigation-position.js";
 
-const platformDefinitions = Object.freeze({
-  chatgpt: ["ChatGPT", "/assets/platforms/platform-chatgpt.svg"],
-  claude: ["Claude", "/assets/platforms/platform-claude.svg"],
-  gemini: ["Gemini", "/assets/platforms/platform-gemini.svg"],
-  grok: ["Grok", "/assets/platforms/platform-grok.svg"],
-  deepseek: ["DeepSeek", "/assets/platforms/platform-deepseek.svg"],
-  doubao: ["豆包", "/assets/platforms/platform-doubao.png"],
-  qwen: ["Qwen", "/assets/platforms/platform-qwen.svg"],
-  chatglm: ["ChatGLM", "/assets/platforms/platform-chatglm.svg"],
-  yuanbao: ["元宝", "/assets/platforms/platform-yuanbao.svg"],
-  zai: ["Z.ai", "/assets/platforms/platform-zai.svg"],
-  kimi: ["Kimi", "/assets/platforms/platform-kimi.svg"],
-  mistral: ["Mistral", "/assets/platforms/platform-mistral.svg"],
-  cline: ["Cline", "/assets/platforms/platform-cline.svg"],
-  sillytavern: ["SillyTavern", "/assets/platforms/platform-sillytavern.svg"],
-  "kimi-code": ["Kimi Code", "/assets/platforms/platform-kimi-code.svg"],
-  "claude-code": ["Claude Code", "/assets/platforms/platform-claude-code.svg"],
-  codex: ["Codex", "/assets/platforms/platform-codex.svg"]
-});
+
 
 export const readerConversationPreload = Object.freeze([
   "/assets/reader/Conversation-Title-Back-Dawn.svg",
@@ -74,7 +58,7 @@ function dateTimeLabel(value, language) {
 }
 
 function capturedTime(value) {
-  const timestamp = value && typeof value === "object" ? value.value : undefined;
+  const timestamp = typeof value === "string" ? value : value?.value;
   return typeof timestamp === "string" ? timestamp.replace("T", " ").replace(/\.\d+(?=Z$|[+-]\d\d:\d\d$)/u, "").replace(/Z$/u, " (UTC+00:00)").replace(/(?<!UTC)([+-]\d\d:\d\d)$/u, " (UTC$1)") : undefined;
 }
 
@@ -103,7 +87,7 @@ export function labels(translate) {
     schedule: {
       enabled: value("scheduleEnabled", "采集时已启用"), disabled: value("scheduleDisabled", "采集时已停用"),
       timezone: value("scheduleTimezone", "时区"), lastRun: value("scheduleLastRun", "上次执行"), nextRun: value("scheduleNextRun", "下次执行"),
-      settings: value("scheduleSettings", "原始设置"), allTasks: value("scheduleAllTasks", "查看所有任务"), conversation: value("scheduleConversation", "原会话"),
+      settings: value("scheduleSettings", "原始设置"), allTasks: value("scheduleAllTasks", "查看所有任务"), conversation: value("scheduleConversation", "原对话"),
       prompt: value("schedulePrompt", "任务指令"), notifications: value("scheduleNotifications", "通知"), on: value("scheduleOn", "开启"), off: value("scheduleOff", "关闭")
     }
   };
@@ -115,7 +99,7 @@ function platform(value, language) {
   return [localizePlatformLabel(value, name, language), asset];
 }
 
-function renderHeader(root, view, row, state, translate) {
+function renderHeader(root, view, row, state, translate, policy) {
   const header = view.header ?? {};
   const platformId = String(header.platform ?? row.platform ?? "");
   const [platformName, platformAsset] = platform(platformId, state.language);
@@ -128,6 +112,8 @@ function renderHeader(root, view, row, state, translate) {
   logo.title = `${platformName} · ${platformId}`;
   const platformTag = root.querySelector("[data-reader-conversation-platform]");
   platformTag.textContent = platformName;
+  platformTag.parentElement.querySelector(".work-trust-badge")?.remove();
+  if(row.trust&&!row.example&&policy)platformTag.after(policy.badge());
   platformTag.title = `${state.language === "en" ? "Source platform: " : "来源平台："}${platformName}`;
   root.querySelector("[data-reader-conversation-title]").textContent = String(header.title ?? row.title ?? row.filename ?? "");
   const models = root.querySelector("[data-reader-conversation-models]");
@@ -205,13 +191,15 @@ export function mountReaderConversation(options) {
   let refreshOrdinal = 0;
   let navigationItems = [];
   let navigationAnchors = [], navigationFrame = 0;
-  let currentNavigation = 0;
+  let currentNavigation = 0, manualNavigation = false, followedTop = 0, primaryKind;
+  const navigationLookup = new Map();
   let currentMessageId;
   let positionFrame = 0;
   let restoreToken = 0;
   let restoreCleanup;
   let suppressPosition = false;
-  let searchMatches = [];
+  let searchMatches = [], clearHits = () => {};
+  controller.signal.addEventListener("abort",()=>clearHits(),{once:true});
   let currentSearch = 0;
   let disposed = false;
   const pendingPages = new Map();
@@ -290,22 +278,32 @@ export function mountReaderConversation(options) {
     resolveAvatar,
     resolveResource,
     workRuntime: options.workRuntime,
+    workTrust: options.workTrust?.(),
     onOpenExternal: options.onOpenExternal,
     onOpenResource: options.onOpenResource,
     onEditIdentity: options.onEditIdentity,
+    onFollowMessage: options.onFollowMessage,
     formatDuration: (seconds) => state.language === "en" ? `${seconds}s` : `${seconds}秒`,
     formatTimestamp: (timestamp) => timestamp.replace("T", " ").replace(/:\d{2}\.\d{3}Z$/u, "")
   });
 
-  const setCurrentNavigation = (index) => {
+  const setCurrentNavigation = (index, explicit = false) => {
+    if (explicit) manualNavigation = false;
     if (navigationItems.length === 0) return;
     const next = Math.max(0, Math.min(index, navigationItems.length - 1));
     const active = navigationList.children[next];
-    followNavigationItem(navigationList, active);
-    if (currentNavigation === next && active?.dataset.current === "true") return;
+    if (!manualNavigation) {
+      followNavigationItem(navigationList, active);
+      followedTop = navigationList.scrollTop;
+    }
+    if (currentNavigation === next && active?.querySelector(".reader-navigation-butterfly-host")) return;
+    const prior = navigationList.children[currentNavigation];
+    if (prior) {
+      prior.dataset.current = "false";
+      prior.querySelector(".reader-navigation-butterfly-host")?.remove();
+    }
     currentNavigation = next;
-    for (const [ordinal, node] of [...navigationList.children].entries()) node.dataset.current = String(ordinal === currentNavigation);
-    navigationList.querySelector(".reader-navigation-butterfly-host")?.remove();
+    if (active) active.dataset.current = "true";
     const butterfly = document.createElement("span");
     butterfly.className = "reader-navigation-butterfly-host";
     butterfly.innerHTML = '<img class="reader-navigation-butterfly reader-theme-dawn" src="/assets/reader/SmallButterfly-Dawn.svg" alt=""><img class="reader-navigation-butterfly reader-theme-star-night" src="/assets/reader/SmallButterfly-StarNight.svg" alt="">';
@@ -314,7 +312,8 @@ export function mountReaderConversation(options) {
 
   const scrollToNavigation = async (index) => {
     if (navigationItems.length === 0) return;
-    setCurrentNavigation(index);
+    restoreCleanup?.();
+    setCurrentNavigation(index, true);
     const anchor = String(navigationItems[currentNavigation].anchor);
     const find = () => rendererRoot.querySelector(`#${CSS.escape(anchor)}`)
       ?? rendererRoot.querySelector(`#${CSS.escape(anchor.replace(/-process-[0-9]+$/u, ""))}`);
@@ -337,15 +336,24 @@ export function mountReaderConversation(options) {
     // short of the chosen message. Jump directly over offscreen content;
     // retain the gentle movement for nearby navigation.
     const distance = Math.abs(target.getBoundingClientRect().top - scroll.getBoundingClientRect().top);
-    target.scrollIntoView({ block: "start", behavior: distance > scroll.clientHeight || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (distance > scroll.clientHeight || rendererRoot.querySelector(".cloudig-dil-loading")) {
+      // Newly resolved content above this message can add several screens
+      // after a jump. Track the chosen node until the next reader gesture.
+      restoreScrollAnchor({ element: target, elementOffset: 0, navigation: true }, true);
+    } else {
+      target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
   };
 
   const watchVisible = () => {
     observer?.disconnect();
-    navigationAnchors = navigationItems.flatMap((item, index) => {
-      const node = rendererRoot.querySelector(`#${CSS.escape(String(item.anchor))}`);
-      return node ? [{ index, node }] : [];
-    });
+    // The rendered message window is usually much smaller than the navigation list.
+    navigationAnchors = [];
+    for (const node of rendererRoot.querySelectorAll("[id]")) {
+      const index = navigationLookup.get(node.id);
+      if (index !== undefined) navigationAnchors.push({ node, index });
+    }
+    navigationAnchors.sort((a,b) => a.index - b.index);
     if (!navigationAnchors.length) { if (view.navigation?.has_next) scheduleNavigation(); return; }
     observer = new IntersectionObserver(scheduleNavigation, { root: scroll, rootMargin: "0px 0px -72% 0px", threshold: 0 });
     navigationAnchors.forEach(({ node }) => observer.observe(node));
@@ -418,7 +426,7 @@ export function mountReaderConversation(options) {
       offset: node ? node.getBoundingClientRect().top - viewportTop : undefined
     };
   };
-  const restoreScrollAnchor = (snapshot, liveTheme = false) => {
+  const restoreScrollAnchor = (snapshot, followReflow = false) => {
     if (!snapshot) return;
     restoreCleanup?.();
     const token = ++restoreToken;
@@ -431,10 +439,12 @@ export function mountReaderConversation(options) {
     const unlisten = () => {
       for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.removeEventListener(type, finish, true);
     };
-    suppressPosition = true;
+    // A deliberate jump updates the reading position. A theme refresh must not.
+    if (!snapshot.navigation) suppressPosition = true;
     scroll.style.overflowAnchor = "none";
     const restore = () => {
       if (disposed || token !== restoreToken) return;
+      if (snapshot.navigation && !snapshot.element.isConnected) { restoreCleanup?.(); return; }
       const viewportTop = scroll.getBoundingClientRect().top;
       const message = snapshot.id && view.messages?.find(item => item.id === snapshot.id);
       const node = message?.anchor ? rendererRoot.querySelector(`#${CSS.escape(String(message.anchor))}`) : null;
@@ -452,7 +462,7 @@ export function mountReaderConversation(options) {
     restore();
     const finish = () => {
       if (token !== restoreToken) return;
-      restore();
+      if (!snapshot.navigation) restore();
       if (frame) cancelAnimationFrame(frame);
       if (timer) clearTimeout(timer);
       observer?.disconnect();
@@ -468,7 +478,7 @@ export function mountReaderConversation(options) {
       const height = scroll.scrollHeight;
       stableFrames = height === lastHeight ? stableFrames + 1 : 0;
       lastHeight = height;
-      if (stableFrames >= 2) { if (!liveTheme) finish(); }
+      if (stableFrames >= 2) { if (!followReflow) finish(); }
       else frame = requestAnimationFrame(settle);
     };
     observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
@@ -479,7 +489,7 @@ export function mountReaderConversation(options) {
     observer?.observe(rendererRoot);
     observer?.observe(main);
     frame = requestAnimationFrame(() => { frame = requestAnimationFrame(settle); });
-    if (liveTheme) {
+    if (followReflow) {
       // A later frame/font/image may resize after any fixed timeout. Keep the
       // same live anchor until the reader takes control, without rerendering.
       for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.addEventListener(type, finish, { passive:true, capture:true });
@@ -497,13 +507,51 @@ export function mountReaderConversation(options) {
     };
   };
 
-  const renderNavigation = () => {
-    navigationItems = Array.isArray(view.navigation?.items) ? view.navigation.items : [];
-    navigationList.replaceChildren();
-    let primaryKind;
-    for (const [index, item] of navigationItems.entries()) {
+  navigationList.addEventListener("click", event => {
+    const row = event.target.closest(".reader-navigation-item");
+    if (row) void scrollToNavigation(Number(row.dataset.index)).catch(reportError);
+  }, { signal: controller.signal });
+  navigationList.addEventListener("pointerover", event => {
+    const entry = event.target.closest(".reader-navigation-item");
+    if (!entry || entry.contains(event.relatedTarget)) return;
+    const rect = entry.getBoundingClientRect();
+    preview.textContent = entry.querySelector(".reader-navigation-copy").textContent;
+    preview.dataset.visible = "true";
+    requestAnimationFrame(() => {
+      if (disposed || !entry.isConnected) return;
+      const width = preview.getBoundingClientRect().width;
+      preview.style.left = Math.max(8, rect.left - width - 12) + "px";
+      preview.style.top = Math.max(52, Math.min(innerHeight - preview.offsetHeight - 8, rect.top - 8)) + "px";
+    });
+  }, { signal: controller.signal });
+  navigationList.addEventListener("pointerout", event => {
+    const row = event.target.closest(".reader-navigation-item");
+    if (row && !row.contains(event.relatedTarget)) preview.dataset.visible = "false";
+  }, { signal: controller.signal });
+  const renderNavigation = (append = false) => {
+    const items = Array.isArray(view.navigation?.items) ? view.navigation.items : [];
+    if (items === navigationItems) { watchVisible(); return; }
+    const start = append ? navigationItems.length : 0;
+    if (!append) {
+      navigationList.replaceChildren();
+      navigationLookup.clear();
+      primaryKind = undefined;
+      preview.dataset.visible = "false";
+      manualNavigation = false;
+    }
+    navigationItems = items;
+    navigationList.style.setProperty("--navigation-digits", String(Math.max(3,String(view.navigation?.total ?? items.length).length)));
+    navigationList.dataset.more = String(Boolean(view.navigation?.has_next));
+    const batch = document.createDocumentFragment();
+    for (let index = start; index < items.length; index++) {
+      const item = items[index];
+      navigationLookup.set(String(item.anchor), index);
       const entry = document.createElement("li");
       entry.className = "reader-navigation-item";
+      entry.dataset.index = String(index);
+      entry.setAttribute("aria-posinset", String(index+1));
+      entry.setAttribute("aria-setsize",String(view.navigation?.total ?? items.length));
+      entry.dataset.anchor = String(item.anchor);
       const kind = String(item.kind ?? "process");
       const boundary = kind !== "process" && kind !== primaryKind;
       if (kind !== "process") primaryKind = kind;
@@ -519,23 +567,11 @@ export function mountReaderConversation(options) {
       copy.textContent = String(item.text ?? "");
       copy.title = copy.textContent;
       button.append(number, copy);
-      button.addEventListener("click", () => { void scrollToNavigation(index).catch(reportError); }, { signal: controller.signal });
-      entry.addEventListener("pointerenter", () => {
-        const rect = entry.getBoundingClientRect();
-        preview.textContent = copy.textContent;
-        preview.dataset.visible = "true";
-        requestAnimationFrame(() => {
-          if (disposed) return;
-          const width = preview.getBoundingClientRect().width;
-          preview.style.left = `${Math.max(8, rect.left - width - 12)}px`;
-          preview.style.top = `${Math.max(52, Math.min(innerHeight - preview.offsetHeight - 8, rect.top - 8))}px`;
-        });
-      }, { signal: controller.signal });
-      entry.addEventListener("pointerleave", () => { preview.dataset.visible = "false"; }, { signal: controller.signal });
       entry.append(button);
-      navigationList.append(entry);
+      batch.append(entry);
     }
-    if (navigationItems.length > 0) setCurrentNavigation(Math.min(currentNavigation, navigationItems.length - 1));
+    navigationList.append(batch);
+    if (!append && navigationItems.length > 0) setCurrentNavigation(Math.min(currentNavigation, navigationItems.length - 1));
     watchVisible();
   };
 
@@ -558,7 +594,16 @@ export function mountReaderConversation(options) {
     count.hidden = query.length === 0;
     count.textContent = query.length === 0 ? "" : `${searchMatches.length === 0 ? 0 : currentSearch + 1}/${searchMatches.length}`;
     main.querySelector("[data-reader-current-search-clear]").hidden = query.length === 0;
-    if (move && searchMatches.length > 0) searchMatches[currentSearch].scrollIntoView({ block: "center" });
+    clearHits();
+    const target=searchMatches[currentSearch];
+    if (target && query) {
+      clearHits = highlightSearchPreview(target, input.value.trim());
+      if (move) {
+        for (let fold=target.closest("details");fold;fold=fold.parentElement?.closest("details")) fold.open=true;
+        for (const fold of target.querySelectorAll("details")) if (normalize(fold.textContent).includes(query)) fold.open=true;
+        target.scrollIntoView({block:"center"});
+      }
+    }
   };
 
   const rebuildRenderer = () => {
@@ -627,7 +672,7 @@ export function mountReaderConversation(options) {
         renderer.append(next); renderBranches(); watchVisible(); applySearch();
       } else if (kind === "navigation") {
         view = { ...view, navigation: { ...page, items: [...view.navigation.items, ...page.items] } };
-        renderNavigation(); watchVisible();
+        renderNavigation(true);
       } else {
         view = { ...view, branch: { ...view.branch, leaves: { ...page, items: [...view.branch.leaves.items, ...page.items] } } };
         renderBranches();
@@ -668,7 +713,8 @@ export function mountReaderConversation(options) {
   for (const [owner, kind] of [[scroll, "messages"], [navigationList, "navigation"]]) {
     owner.addEventListener("scroll", () => {
       if (owner.scrollHeight - owner.scrollTop - owner.clientHeight < 250) void loadMore(kind).catch(reportError);
-      if (kind === "messages") { schedulePosition(); scheduleNavigation(); }
+      if (kind === "messages") { manualNavigation = false; schedulePosition(); scheduleNavigation(); }
+      else if (Math.abs(owner.scrollTop - followedTop) > 0.5) manualNavigation = true;
     }, { passive: true, signal: controller.signal });
   }
   let branchBusy = false;
@@ -783,7 +829,12 @@ export function mountReaderConversation(options) {
     const ordinal = refreshOrdinal;
     const query = main.querySelector("[data-reader-current-search-input]").value;
     void (async () => {
-      while (view.pagination?.has_next && !disposed && ordinal === refreshOrdinal && query === main.querySelector("[data-reader-current-search-input]").value) await loadMore("messages");
+      if (query.trim() && loadedStart > 0) {
+        const start=await options.requestPage(cloneSession(session),{messages:0});
+        if(disposed || ordinal!==refreshOrdinal || query!==main.querySelector("[data-reader-current-search-input]").value)return;
+        view={...start,navigation:view.navigation}; loadedStart=start.pagination.offset; rebuildRenderer();
+      }
+      while (query.trim() && view.pagination?.has_next && !disposed && ordinal === refreshOrdinal && query === main.querySelector("[data-reader-current-search-input]").value) await loadMore("messages");
       if (!disposed && ordinal === refreshOrdinal) applySearch(true);
     })().catch(reportError);
   }, { signal: controller.signal });
@@ -809,7 +860,7 @@ export function mountReaderConversation(options) {
     void options.onEditConversation?.(options.row);
   }, { signal: controller.signal });
   try {
-    renderHeader(options.page, view, options.row, state, options.translate);
+    renderHeader(options.page, view, options.row, state, options.translate, options.workTrust?.());
     titleLayout.schedule();
     rebuildRenderer();
     showLoading(loadingPhase);
@@ -830,7 +881,7 @@ export function mountReaderConversation(options) {
           const [action, key] = input.dataset.readerSession.split("-"); input.checked = Boolean((action === "expand" ? session.expanded : session.hidden)[key]);
         }
       }
-      renderHeader(options.page, view, options.row, state, options.translate);
+      renderHeader(options.page, view, options.row, state, options.translate, options.workTrust?.());
       rebuildRenderer();
       showLoading(null);
       titleLayout.schedule();
@@ -859,7 +910,7 @@ export function mountReaderConversation(options) {
       const languageChanged = nextState.language !== state.language;
       const themeChanged = nextState.theme !== state.theme;
       state = nextState;
-      renderHeader(options.page, view, options.row, state, options.translate);
+      renderHeader(options.page, view, options.row, state, options.translate, options.workTrust?.());
       titleLayout.schedule();
       if (languageChanged) rebuildRenderer();
       else if (themeChanged) { renderer.setTheme(state.theme); renderBranches(); watchVisible(); applySearch(); fillShortPage(); }
@@ -882,8 +933,8 @@ export function visualConversationFixture(state, requestedSession = defaultReade
     ["元宝", "#B5BA80", "yuanbao"], ["Z.ai", "#99B5A4", "zai"], ["Kimi", "#E5B477", "kimi"], ["Mistral", "#ED9569", "mistral"]
   ];
   const introHtml = state.language === "en"
-    ? "<div class=\"cloudig-visual-fixture-intro\">Cloudig currently supports ChatGPT, DeepSeek, Claude, Gemini, Grok, Doubao, Kimi, Qwen, ChatGLM, Z.ai, Yuanbao and Mistral.<br>These twelve platforms will be maintained over time. Cloudig can also import Claude.ai conversations.json exports for local reading and search.<br>Future versions may support JSON from Codex, Cline, Silly Tavern and Claude Code.<br>Tell us if there is another platform you want Cloudig to support.</div>"
-    : "<div class=\"cloudig-visual-fixture-intro\">采云当前支持：ChatGPT、DeepSeek、Claude、Gemini、Grok、豆包、Kimi、Qwen、智谱清言、Z.ai、腾讯元宝、Mistral。<br>这12个平台采云会长期维护。采云也支持一次导入Claude.ai平台导出的conversations.json数据，以便阅读和查询。<br>未来采云还会支持Codex、Cline、Silly Tavern、Claude Code等一系列harness的json文件。<br>如果你有其他平台希望采云支持，联系我们吧！</div>";
+    ? "<div class=\"cloudig-visual-fixture-intro\">Save a web conversation with a Cloudig bookmarklet.<br>Import saved HTML or a supported platform export in Archiver.<br>Open a conversation in Reader.</div>"
+    : "<div class=\"cloudig-visual-fixture-intro\">使用采云书签保存网页对话。<br>在档案馆导入书签 HTML 或支持的平台导出文件。<br>在阅览室打开对话。</div>";
   const platformRow = (offset) => ({
     category: "content",
     value: {

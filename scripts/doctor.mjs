@@ -1459,8 +1459,8 @@ function validateLicense(root, spec) {
       `LICENSE must preserve exact line ${JSON.stringify(requiredLine)}`
     );
   }
-  assertContains(license, "开放正义许可协议 1.1", "LICENSE");
-  assertContains(license, "Justice For Open Good License 1.1（JOG-1.1）", "LICENSE");
+  const policy = JSON.parse(readText(root, "release/v1-preflight-spec.json"));
+  assertCondition(createHash("sha256").update(license).digest("hex") === policy.license_sha256, "LICENSE must match the complete ChenXing Edition");
   return { protected_lines: spec.policy.license_required_lines.length };
 }
 

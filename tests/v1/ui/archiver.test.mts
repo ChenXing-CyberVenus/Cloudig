@@ -26,8 +26,13 @@ test("official JSON and ZIP source rows keep their own platform icon, pin and ac
   const source=await readFile(path.join(shellRoot,"pages/archiver/archiver.js"),"utf8");
   const dom=new JSDOM('<main lang="en"><div data-source-list></div></main>');
   try {
-    const definitions=source.slice(source.indexOf('const platformDefinitions ='),source.indexOf('function contentDate(')).replace(/^export (?=function )/gmu,'');
-    const render=new Function('document','localizePlatformLabel','archiveDateLabel',definitions+';return renderSourceRows;')(dom.window.document,(_id:string,name:string)=>name,()=> '2026-09-28');
+    const catalog=(await readFile(path.join(shellRoot,"platforms.js"),"utf8")).replace(/^export /gmu,'');
+    const definitions=catalog+';const platformDefinitions=webPlatforms;'+source.slice(source.indexOf('const agentPlatformDefinitions ='),source.indexOf('function contentDate(')).replace(/^export (?=function )/gmu,'');
+    const render=new Function('document','localizePlatformLabel','archiveDateLabel','archiveInstantLabel',definitions+';return renderSourceRows;')(dom.window.document,(_id:string,name:string)=>name,()=> '2026-09-28',()=> '2026-09-28 12:00');
+    const cline = {platform:"cline",kind:"agent_json",capability:"c",filename:"ui_messages.json",status:"pending",mtime_ns:"1790600000000000000"};
+    let parsed=false;
+    render(dom.window.document.querySelector('main'),{items:[cline]},new Set(),{onParse:()=>{parsed=true;}});
+    dom.window.document.querySelector<HTMLButtonElement>("[data-source-parse]")!.click();assert(parsed);
     const platforms=['claude','deepseek','qwen','grok','mistral',undefined];
     const items=platforms.map((platform,index)=>({platform,kind:'claude_json',capability:'s'+index,filename:'export.'+(index>2?'zip':'json'),status:'pending',mtime_ns:'1790600000000000000'}));
     render(dom.window.document.querySelector('main'),{items},new Set(['s3']),{});
@@ -65,6 +70,8 @@ test("English Archiver instructions retain word boundaries across inline transla
 
 test("Claude English count headings retain desktop-sized columns in compact layouts", async () => {
   const css = await readFile(path.join(shellRoot, "pages/archiver/claude-container.css"), "utf8");
+  assert.match(css, /:root\[lang="en"\] \[data-page="archiver"\] \{[^}]*--claude-pin-column: 52px;/u);
+  assert.equal(css.match(/grid-template-columns: var\(--claude-pin-column, 28px\)/gu)?.length, 3);
   assert.ok(/:root\[lang="en"\] \[data-page="archiver"\] \{[^}]*--claude-count-column: 72px;/u.test(css), "English count headings need 72px columns");
   assert.ok(/:root\[lang="en"\] \[data-page="archiver"\] \{[^}]*--claude-selection-column: max-content;/u.test(css), "English selection text must not collide with the gear");
   for (const fallback of [72, 58, 52]) {
@@ -203,9 +210,19 @@ test("the two imports stay together and source deletion sits immediately before 
   assert.equal(group.children[0]!.getAttribute("data-archiver-shell-action"), "import-html");
   assert.equal(group.children[1]!.getAttribute("data-archiver-shell-action"), "import-claude");
   const actions=page.querySelector(".archiver-parse-actions")!;
-  assert(actions.children[0]!.hasAttribute("data-source-delete"));
+  const files=actions.children[0]!;
+  assert(files.classList.contains("archiver-file-actions"));
+  assert.equal(files.children.length,2);
+  assert.equal(files.children[0]!.getAttribute("data-trust-batch"),"source");
+  assert(files.children[1]!.hasAttribute("data-source-delete"));
   assert(actions.children[1]!.hasAttribute("data-archiver-parse-settings"));
   assert(actions.children[2]!.hasAttribute("data-archiver-parse-all"));
+  assert(page.querySelector('[data-archive-action="archive"] + [data-archive-action="delete"]'));
+  assert(page.querySelector('[data-archiver-shell-action="open-inbox"] + [data-source-directory-manage]'));
+  assert(page.querySelector('[data-archiver-shell-action="open-conversations"] + [data-archive-directory-manage]'));
+  assert(page.querySelector('[data-trust-batch="archive"] + [data-archive-action="export"]'));
+  assert.equal(page.querySelector('[data-archive-directory-new]'),null);
+  assert.equal(page.querySelectorAll('[data-trust-batch]:disabled:not([hidden])').length,2);
   assert.equal(group.nextElementSibling,actions);
   assert.match(css, /:is\(\.archiver-import-actions,\.archiver-parse-actions\)\s*\{[^}]*align-items: center;[^}]*display: flex;[^}]*flex: none;[^}]*gap: inherit;/u);
   assert.doesNotMatch(css, /margin-left: 31px|grid-template-columns: 26px 118px/u);
@@ -320,7 +337,8 @@ test("Archiver template preserves the approved four-region scene and two indepen
   assert.equal(page.querySelectorAll("[data-archiver-parse-settings] svg").length, 1);
   assert.equal(page.querySelectorAll("[data-bookmark-profile-indicator]").length, 1);
   assert.equal(page.querySelectorAll(".archiver-contact strong").length, 1);
-  assert.equal(page.querySelectorAll("[data-parse-setting]").length, 4);
+  assert.equal(page.querySelectorAll("[data-parse-setting]").length, 5);
+  assert(page.querySelector('[data-parse-setting="incremental_update"]'));
   assert.equal(page.querySelectorAll("[data-parse-target-directory]").length, 1);
   assert.equal(page.querySelectorAll("[data-archiver-splitter][role='separator']").length, 1);
   assert.equal(page.querySelectorAll(".archiver-info-copy[data-scroll-region]").length, 2);
@@ -377,7 +395,8 @@ test("Archiver page code is page-scoped, module-valid and connected to real sour
   assert.match(css, /\.archiver-bookmark-row > img\s*\{[^}]*background:\s*#ffffff;[^}]*border-radius:\s*0;/u);
   assert.doesNotMatch(css, /\.archiver-bookmark-row em\s*\{/u);
   assert.match(css, /\.archiver-bookmark-hint::before\s*\{[^}]*clip-path:\s*polygon/u);
-  assert.match(css, /grid-template-columns:\s*repeat\(3, max-content\)/u);
+  assert.match(css, /\[data-status-strip\]\s*\{[^}]*display:flex;[^}]*width:max-content/u);
+  assert.match(css, /\[data-compact="true"\] \[data-status-strip\]\s*\{[^}]*visibility:hidden/u);
   assert.match(css, /data-theme="star-night"[^\n]*\.archiver-profile-selector \.archiver-install-all\s*\{[^}]*background:\s*var\(--cloudig-base-blue\);[^}]*color:\s*#ffffff;/u);
   assert.match(module, /copyButton\.append\(copyIcon\(\)\)/u);
   assert.match(module, /Button-Name-Flower\.svg/u);
@@ -431,7 +450,7 @@ test("Archiver page code is page-scoped, module-valid and connected to real sour
   assert.match(css, /\.archiver-parse-settings-popover\s*\{[\s\S]*?z-index:\s*70;/u);
   assert.match(css, /:root\[lang="en"\][^\n]*\.archiver-parse-settings-popover footer \.cloudig-button\s*\{[^}]*white-space:\s*nowrap;[^}]*width:\s*auto;/u, "English settings actions fit their labels without changing the page font size");
   assert.match(css, /\.archiver-list-row \.archiver-row-marker \.archiver-row-pin\s*\{[^}]*display:\s*none;/u);
-  assert.match(css, /\.archiver-selected-actions\s*\{\s*max-width:\s*100%;\s*width:\s*100%;/u);
+  assert.match(css, /\.archiver-selected-actions\s*\{\s*margin-inline-start:auto;\s*justify-content:flex-end;\s*width:max-content;/u);
   assert.match(css, /\.archiver-doc-card ul\s*\{[^}]*grid-template-rows:\s*repeat\(6, 45\.13px\);[^}]*height:\s*270\.78px;/u);
   assert.match(css, /\.archiver-contact img\s*\{[^}]*border:\s*6px solid var\(--cloudig-seal-red\);[^}]*height:\s*40px;[^}]*width:\s*40px;/u);
   assert.match(css, /data-theme="star-night"[^\n]*\.archiver-contact img\s*\{[^}]*border-color:\s*var\(--cloudig-base-blue\)/u);
@@ -440,7 +459,8 @@ test("Archiver page code is page-scoped, module-valid and connected to real sour
   assert.match(css, /\.archiver-workflow h1::before\s*\{[^}]*OsisLogo-Cloudig-RedBackWhiteAbyss\.svg/u);
   assert.match(shell, /archiver\.sources\.query/u);
   assert.match(shell, /indexes\.rebuild/u);
-  assert.match(shell, /if \(archives\.degraded\)/u);
+  assert.match(shell, /async function queryArchives\(payload\)[\s\S]*?if \(result\.degraded\) \{\s*await ensureIndexes\(\);/u);
+  assert.equal(shell.match(/await ensureIndexes\(\)/gu)?.length,1,"only the shared archive query retries an index rebuild");
   assert.match(shell, /archiver\.parse\.plan/u);
   assert.match(shell, /archiver\.parse\.commit/u);
   assert.match(shell, /\{ plan: plan\.plan \}/u);
@@ -466,7 +486,7 @@ test("Archiver page code is page-scoped, module-valid and connected to real sour
   assert.match(shell, /showLibraryMoveProgress/u);
   assert.match(module, /data-bookmark-operation/u);
   assert.match(module, /data-bookmark-target-save/u);
-  assert.match(module, /Gemini、豆包、智谱清言、元宝/u);
+  assert.match(module, /不提供整树的平台使用全量版/u);
   assert.match(shell, /requestedRoute === "archiver"/u);
   assert.match(shell, /requestedRoute === "identity-conversation"/u);
   assert.match(shell, /requestedRoute === "identity-editor"/u);
@@ -498,7 +518,7 @@ test("Claude JSON route keeps the Archiver rails, one center card, bounded progr
   const view = page.querySelector("[data-archiver-claude-view]")!;
   const coworkWarning = page.querySelector(".archiver-claude-cowork-warning")!;
   assert.deepEqual(Array.from(coworkWarning.querySelectorAll(":scope > .archiver-claude-cowork-line"), row => row.textContent!.replace(/\s+/gu, "")), [
-    "官方导出补充说明", "若Claude的官方导出未包含所需会话，", "可在Chrome中打开该会话，", "使用Claude书签保存。"
+    "官方导出补充说明", "若Claude的官方导出未包含所需对话，", "可在Chrome中打开该对话，", "使用Claude书签保存。"
   ]);
   assert.equal(coworkWarning.querySelectorAll("svg circle, svg path").length, 2);
   assert.equal(coworkWarning.querySelectorAll("i").length, 0);
@@ -511,7 +531,8 @@ test("Claude JSON route keeps the Archiver rails, one center card, bounded progr
   assert.equal(view.querySelectorAll("[data-claude-progress]").length, 1);
   assert.equal(view.querySelectorAll("[data-claude-progress-cancel]").length, 1);
   assert.equal(view.querySelectorAll("[data-claude-settings-popover]").length, 1);
-  assert.equal(view.querySelectorAll("[data-claude-setting]").length, 4);
+  assert.equal(view.querySelectorAll("[data-claude-setting]").length, 5);
+  assert(view.querySelector('[data-claude-setting="incremental_update"]'));
   assert.equal(view.querySelectorAll(".archiver-claude-columns > span:first-child").length, 0);
   assert.equal(view.querySelectorAll("[data-claude-rebuild], [data-claude-return]").length, 2);
   assert.equal(view.querySelectorAll("[src*='TitleDec-']").length, 4);

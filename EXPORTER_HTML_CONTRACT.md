@@ -1,10 +1,74 @@
 # 书签导出 HTML 契约与厂商适配指南
 
+**2026.12.24.4 · Claude 三档工具图片。** 以消息、返回块、调用 ID 和内容项序号关联 `tool_result.tool_images[]` 与 `media[kind=tool-image]`，按 `resource_key` 取得本地显示资源；原生字段和正式交付独立保留。[新增可选字段及还原方式](bookmarklets/HTML_ARCHIVE_SCHEMA.md)。无新字段的旧档仍读原始 `content`，图片引用不等于本体。
+
+**2026.12.23.4 · Canvas 可选显示证据。** Kimi 的 `kimi-rich-content.works[].canvas_preview` 可含 `provenance`（`page_canvas` 为同块读取，`isolated_render` 为导出时隔离生成，非用户现场）和 `frames[]`（画布 `index` 从零开始、`id`、像素 `width/height`、`png` 数据地址）。缺图不伪造；仅按作品内编号和 ID 使用，原 `source` 与 `native` 不被截图替代。旧件可无此字段。清言、Mistral 仅修阅读预览。
+
+**2026.12.23.3 物理层增补**：[单文件 refs/1](bookmarklets/RESOURCE_REFS.md) 可包在以下全部既有表示外面。先在原串上无执行还原，再分派段类型；可见属性也可能是引用。存储不合并事件、分支或文件身份。旧件照读；不识别的新层须明报，不能按空段通过。
+
+**GPT Work 旧字段辨识。** 轻装、全量的旧 `capture_mode=work_dom_rescue` 按 Work 入口填充，不能据此判断是否发生页面抢救。入口看 `entry_surface`，实际取数策略看 `ai-chat-archive-manifest.capture` 的 `strategy`、`dom_rescue` 和 `runtime_tree`，并核对消息树与原生 ID。
+
+**2026.12.19.4 · GPT 整树同一终答。** 先按可见轮次保留路径，再在各自路径中合并相邻重复终答。按 `turns[turnId].node_ids` 读取，合并节点的 `original_items` 仍持有该条回答的原始身份及晚到来源；不能仅数 `kind=assistant` 判断漏采，亦不可把来源写回其他分支。阅读用 `rendered_turns[turnId]`；`rendered_nodes` 中被折叠子项可为空。见[实测与方法](bookmarklets/platforms/chatgpt.md#tree-sources-1219)。
+
+**2026.12.19.3 · GPT 个人上下文。** 原始候选、[补读记录及筛选](bookmarklets/HTML_ARCHIVE_SCHEMA.md#pc-1219)与阅读层分开。回答即使有候选，只要仍为 `seeded` 就按原消息补读。完成态 v1 筛选只作用于明确列入筛选类型的 PCA 来源，不得据此误删后补的保存记忆；过去对话另查可见性。来源归回答，不均摊给检索步骤；文件库来源不是附件。
+
+**2026.12.18.8 · GPT 正文直链。** 原始 Markdown 保留各次出现。回复明确发布的独立 Library 文件链接可不在 `content_references` 内；三档按同条消息的 `library_file_id` 出附件，轻装不装字节。全量读 part.src，树按 part.resource_id 取 resources 的 src；原生身份、可验证的 `library_version` 与 `file_id` 仍在 part。下载前后稳定的同版对象可供已有 Space 文件卡以 resource_id 引用；没有证明不认同版。不把检索来源当交付。工具记录读 `activity_group.items`（含动态调用），同消息的 `native_evidence` 可带 `activity_code`、`tool_icons`、`tool_hide_expanded_content`；调用记录和回复说明不是独立执行回执。
+
+**Space 页内可视化（2026.12.18.7）。** `chatgpt-space-page-files.pages[].snapshot.content.blocks[]` 的原生 `visualize:` 引用对应 `chatgpt-intelligent-ui-data.space_works[page_id+":"+block_id]`，不混入消息 `records`。核 `owners[]`（回复 ID）、`page_id / block_id / file_id`；内部沿用作品播放器投影，`raw.metadata.content_references[0].data.content` 是独立取得的 HTML，外层引用不是会话原生字段。状态来自该块 `metadata.visualization_state`，仅同文件 ID 可传入；缺失不得从标题、回答或另一作品借值。三档含作品源码；走已有还原层，别按字节一致合并实例。读取失败保留页内引用与 `missing_works`。
+
+**2026.12.18.7 · GPT 回复归属（候选）。** 还原 `chatgpt-export-data` 后，按消息读 `items[]` 或 `items_by_node`。原站明示时保留 `model_slug / requested_model_slug / resolved_model_slug / thinking_effort / has_versions`；入口、标题、相邻消息不能替代本条字段。Personal Context 公开调用在活动组中；回答的 `memory_sources[]` 按 `citation_uuid` 区分同一历史聊天的多处引用，保留原生 `retrieval_origin`，`file_citations[]` 仍是文件库来源，不是交付附件。两类证据不能互推，缺项不等于未检索。见[核验口径](bookmarklets/platforms/chatgpt.md#history-probe-1218)。
+
+**2026-12-18 · GPT 原生作品（候选）。** 先按本文还原共享字节，再读 `chatgpt-intelligent-ui-data.records[message_id]`。普通回答也可能有作品：按 `raw.metadata.content_references[i]` 的 `category=app_block / name=visualize / data.language=html` 取原始 `data.content`、路径、标题和参数；宽度来自匹配指令，`visualize[i]` 另列 wide 和 dependencies。状态只认原 `view_state.widgets` 的消息及序号，离线操作不写回档案。小模块由本记录 `resource_ids` 指向 `resources[id].source_url/code`，外部依赖清单不等于库已内嵌。原生统计图的 `reference_assets[i]` 指向 SVG，系列仍在原引用，不把画面当成数据源。见[取证与边界](docs/2026-10-15_GPT-Intelligent-UI专项研究与支持方案-承光织云.md)。
+
+**2026.12.17.6 · GPT 作品视频。** [来源和播放副本](bookmarklets/HTML_ARCHIVE_SCHEMA.md)：按消息、作品序号、播放器序号归组，优先可读原始 `resource_id`；其次用该组实际选中源的 `playback_resource_id` 读 `resources`。不把转码副本当原件，不按文件名或视频标题跨消息绑定，不执行作品源码。没有扩展字段的旧件行为不变。
+
+**2026.12.17.4 · GPT 可选扩展。** [地图分组视图](bookmarklets/HTML_ARCHIVE_SCHEMA.md)：原生合成帧照旧，`route_view` 把同视角底图、投影及选中项绑定到该地图的 placement。投影不是经纬度，选项不增加消息。
+
+**2026.12.17.2 · [原生归属与官方对照](bookmarklets/HTML_ARCHIVE_SCHEMA.md)。** GPT 的 native_evidence 不新增气泡；建议与定时任务分离，历史附件与当前作品分离。Claude 的会话摘要、语音邀请与建议回执不当作新发言。所有字段可选，不改旧文件。
+
+**2026.12.16.5 · Gemini 可选扩展。** [助手主线、主动消息、引用、媒体与原生图](bookmarklets/HTML_ARCHIVE_SCHEMA.md)。Agent 的用户数可能小于回答数；子任务不是新的主线发言。旧 Chat 与任务的入口保持。
+
+**2026.12.16.3 · ChatGPT 图片与原生图标。** 还原字节引用后，`chatgpt-intelligent-ui-data.resources[id]` 如有 `{ "availability":"embedded_rendered_full_resolution", "mime_type":"image/webp", "pixel_encoding":"search_webp_q95" }` 即原尺寸有损显示副本，非原始文件。只在新候选更小且可重新解码为同尺寸时使用；原始图地址和资源槽位仍独立保留。树与全量均按 `chatgpt-export-data.native_icons[].owner_ids`、`ordinal` 读回原生 SVG，旧文件无此表时沿用原有呈现。[核对记录](docs/2026-12-16_全尺寸像素副本无损减重-承光织云.md)
+
+**2026.12.16.2 · 图片。** 同尺寸静态像素副本不是源文件。按实际 MIME 与[采集来源](bookmarklets/HTML_ARCHIVE_SCHEMA.md)区分无损 WebP、PNG 和原件，不能凭扩展名或像素数认定原件。
+
+**2026.12.16.1 · 可选增量。** [字段与来源](bookmarklets/HTML_ARCHIVE_SCHEMA.md)：文件库检索参考不是本轮上传或交付的附件；执行记录、建议回答不增加聊天条数。平台尚未返回的历史版本、反馈发生时间或推理用量均不是零，不能按相似文本或另一分支补写。详见[实证和限制](docs/2026-12-16_官方导出差异与Gemini反馈副作用-承光织云.md)。
+
+**2026.12.14.3 · 阅读层重复样式（可选）。** DeepSeek、豆包、腾讯元宝、Kimi、Z.ai、Mistral、Grok、Gemini 只在最终物理存储变短时使用 `style#cloudig-paint-v1`。它和 GPT 的 `cloudig-css-v1` 不同：只作用于首个正文脚本前的真实起始标签，不改任何 JSON、源码或文件。按行从零编号，如 `[data-cg-p="0"]{fill: rgb(1, 2, 3);}`。原生样式表保证首次显示，紧接正文的本地脚本在其他脚本前还原行内样式（含模板）。无标志沿用旧文件。
+
+机器端先用 [expandReadingPaint](scripts/read-archive-paint.mjs) 原位复原原 HTML，再还原资源字节和 UI 引用。双引号还原为 `&quot;`，不得用 CSSOM 重排属性值或将字典序号当成作品 ID。独立提取 SVG 前也应还原。入口 [readBookmarkStorage](scripts/read-bookmark-storage.mjs)，最小复现 [合成图与模板](tests/bookmark-archive-paint.test.mjs)。
+
+**GPT 3.7.120 / 1.0.119 候选 · 可选样式共享。** 这是物理存储变化，不合并卡片或消息。静态页原 HTML、整树 `rendered_nodes` 和 `rendered_turns` 中，书签生成且逐字相同的长样式可引用同一份声明。其它字段（定义、源码、交互状态、附件、分支关系）不作 CSS 替换。无标记的旧文件照旧。
+
+离线读取顺序：先还原字节引用，再读 `chatgpt-export-data`。仅当 `cloudig_css_storage:1` 存在，读取唯一的 `style#cloudig-css-v1` 原文。每行按零起连续编号，例 `[data-cg-s="0"]{display:block;…}`。用花括号内原文（双引号转 `&quot;`）将上述三个投影内的 ` data-cg-s="0"` 原位换为 ` style="…"`，移除存储标志后再解 `cloudig_ui_storage` 的消息归属。不要经 CSSOM 或 DOM 重排。编号缺失、重复或版本未知须报错。浏览器自带本地恢复脚本，静态正文另有无需脚本的样式表。参考 [无执行读回](scripts/read-bookmark-storage.mjs) 和 [双消息、双分支合成测试](tests/bookmark-chatgpt-style-storage.test.mjs)。
+
+**Claude 1.1.140（候选，更新下方历史地图边界）。** 从 1.1.138 起，Duet 的 `resources[].kind=place_map` 为离线 PNG；用 `owners`、消息 `resources`、零起 `day_index`（-1 总览）绑定。1.1.140 的普通 Chat 工具卡新增 `map_locations`（经度、纬度）、`map_pins`（从 1 起序号、x、y）、`map_key`。按消息与调用 ID、资源 key 找同一张图，轻装从 img 的 data-resource-key 取，另两档沿用 data_url／data_ref。图的 left/top 为 zoom 下世界像素原点，width/height 为逻辑尺寸，实际像素乘 scale。不是屏幕截图或地点照片。Duet 选择卡保留原始 blocks、design_card 和独立回执；本地预览不写回。
+
+**Claude Duet 1.1.134（候选）。** 任务线程 `message_ids` 保留接口的原始顺序；可选的 `reading_ids` 和 `process_ids` 是对话及过程／旧状态的阅读分区，不能以它们替换原始顺序。任务根、独立会话 ID、标题和显示标签不是同一身份。由卡片投递的操作保留 `composed`、`began_composed` 和原始 `body`；有证据的选择另见 `reading.choice_label`，不得用英文句式猜用户意图。附件明确给出同一频道同一线程内的 `provenance_reply_id` 时，`outputs` 在生产回复上，`storage_message_id` 记原存放位置。未得到这种关系时不迁移。行程坐标、照片与原始航段仍在源消息和对应资源中；Google 街道地图仅由阅读者点击后联网打开，不是离线保存的图块。
+
+**Claude Duet / Code（1.1.117 候选）。** 仍从 manifest 的 `payload.element_id` 取 `claude-export-data`；只有这两个新入口使用 `osis.claude.work-surfaces/1`。按 `source.entry_surface` 分 `duet` 和 `code`，再用 `scope.kind` 区分主线、频道与代码会话。普通 Chat、Cowork 沿用原格式。离线读取不需登录。
+
+Duet 1.1.130 的 `task_threads[]` 以原生 `root_id` 关联 `task_ids` 和按接口返回顺序的 `message_ids`，`complete` 标明这次是否收齐。可选的 `thread_refs`、`messages[].reading.task_ids` 分别保留线程引用及消息上的任务入口。每个原件仍属于自己的原生消息；在主线展示的线程子项并不因此换父。规则组的 `reading.group_id` / `member_ids` 表示一张阅读卡与多条源记录，不是合并或删除消息。连接器卡的 `reading.presentation.connectors` 由官方目录 ID 对应，`icon_resource` 与消息资源关联。图标字体、原生矢量和品牌图分别保留；离线点击不会向账户添加规则或连接应用。这些是可选的阅读资料，不改变 Code／Chat／Cowork 的合同。
+
+Duet 的 `projects[].exports[]` 是实际导出文件，不是 `projects[].files` 清单。从 1.1.121 起，单文件网页通过原站下载动作且字节与清单相符时，导出件另带 `source_path` 和 `sha256`。没有这两项的原生格式导出仍可能是完整文件，按实际内容／字节读取；不能凭清单就认为有文件。UTF-8 文本保留 BOM，非 UTF-8 文本保留阅读副本及原始 `data_url`；下载优先原始字节。作品版本与对应消息由项目本身和 `owners` 保留，不用标题跨项目配对。
+
+Duet 自 1.1.120 可另读 `scope.reading_ids`（顶层展示顺序）、`messages[].reading.owner_id`（原页显示关联）和可选的 `paragraph_lengths`（同一原文按空行可精确拼回时，各段的 JS 字符串长度）。三者不是新的消息或线程 ID；老文件缺这些字段时仍按既有顺序。地图照片用 `kind=place_photo`、`id="place-photo:"+照片绝对地址`、`owners` 和消息的 `resources` 关联，在原生地点的 `photos[]` 保留署名。资源含实际 `data_url` 才是离线照片；经纬度和路线意图不代表街道图块或导航轨迹。
+
+**1.1.118 的阅读署名。** Code 的 `native_role` 是 SDK 投递角色，并非作者；`event_source`、`attribution`、合成／重放标记、父工具与执行者 ID 记录分流依据。`messages[].role` 才是可展示角色，包括用户、Claude、子代理、委派简报、系统、工具及回执转交；证据不足的输入不署名为用户。重放保留自己的原生事件和原文；若 `report_ref` 有值，阅读层转到同一执行者的同一份报告，不把报告再发一遍。对旧文件，不能凭正文像命令或系统通知就改认作者。
+
+Duet 的 `channel.color/icon` 是平台选择，`channel.appearance` 是本页观察到的离线外观（原生 SVG、实际色值；缺值不补造）。自己发言的默认署名不重复显示，作者数据仍保留。`projects[].exports[].export_surface` 区分页内原站查看器与手动选择的独立原站页，并非以预览图替代原件。正文、文件入口、图表和可读卡片直接显示；地图的完整资料、未知组件定义、工具输入输出以及作品源仍与所属消息关联。
+
+- Duet：`timeline_ids` 是主时间线原生顺序，`messages[].thread.reply_ids` 是在原消息展开的线程顺序。消息的作者、所属频道、根、会话身份与编辑状态分别保存；线程标题不是作者 ID。每次保存当前快照，没有原站证据便不声称保存了以前的版本。卡片结构和作品源码在原始 `body`，文件产出的全文、格式及修订在 `outputs`。独立作品的 `projects[].owners` 指向消息；`slug/ver` 是作品身份和当次版本；`exports` 区分网页源码、正文 Markdown 与原站生成的 Word，不把预览当全文。
+- Code：`events` 按原生序号保留事件身份，`messages` 是可读事件，不是一条事件画一个聊天气泡。工具调用 ID、`parent_tool_use_id`、执行者原生 ID 各有含义；任务通知和子报告不归给主代理。文件卡通过工具结果 `file_ids` 引到 `resources`；官方给出 SHA-256 时核对原件。编辑结果的 `change` 保留原站给出的改前文本、原生补丁，只有精确匹配才能附上修改后的源码。本地改动记录不等于远程分支比较。
+- 三档都保留消息、线程、语义、可读正文和取得的作品源码。轻装保留图片和文件信息，不内嵌普通非图片原件；全量／整树保存可取得的文件字节。这里的线程与委派不是互斥回答分支，不凭空生成切换按钮。发布、付款、授权等原站动作不在离线档案里执行。
+
+GPT 公开分享的三档沿用各自既有 HTML 和消息载荷。manifest 的 `scope: shared_snapshot`、载荷的 `entry_surface: public_share` 表示**仅分享者发布的内容**，不是账号的完整树。来源是实际分享 URL；`conversation_id` 使用 `shared:<分享ID>` 命名空间，不冒充私有会话 ID。`shared_snapshot.kind` 区分 `message_slice` 和 `conversation`；有 `original_time` 时它是网页标记的原对话时间，不是逐条消息时间。按 `shared_snapshot.rows[].id` 对应原顺序的消息、来源及修订；富界面定义按同一消息 ID 在 `chatgpt-intelligent-ui-data` 中取。整树档不虚构未分享的父消息、兄弟分支或私有原件。
+
 同一档案中没有 `learning_state` 不代表公式不存在。整树旧分支若只有接口定义，支持的组件可按自己的初值呈现「接口初始图」；该图不是原页现场快照，不伪造原页控件或当前值。 可选的 `learning_definition_slot` 只证明原页占位与该引用一致，不证明绘图器已挂载。
 
 GPT 学习组件另有可选放置记录 `method: learning_state`：`reference_index` 是**本消息**原始 `content_references` 的下标；`client_version` 为原页实际绘图版本，不替代服务端版本。`values` 是保存时组件的数值/公式行，`inputs` 是现场可证的变量、数值、范围和步长；接口原始初值仍在引用中。`scene` 若存在，保存原生绘图计划、后缀运算、颜色、定义域、点、视口等实际提供的项，不含运行闭包。阅读面按组件和运算能力激活，未知保留原始渲染。原快照和同一组数学关系的可操作副本不是两条消息。
 
-GPT 函数图放置记录 `method: native_function_graph`：`resource_id` 对应原生图，`reference_index` 在能确证同一消息内原生引用时填写，`rows` 保留本图的公式。可选 `parameters` 是该图实际采集到的滑轨状态（原生 `label/now/min/max` 等）；同名参数不会跨图合并。未记录不等于零，也不是可离线重算的声明。原始公式、定义域和初始定义仍在原来的机器区。
+GPT 函数图放置记录 `method: native_function_graph`：`resource_id` 对应原生图，`reference_index` 在能确证同一消息内原生引用时填写，`rows` 保留本图的公式。GPT 3.7.141 / 1.0.144 起，若本组件 `learning_state.values.rows` 有唯一对应的表达式 ID，`rows[].tex` 为绘图采用的表达式，编辑框读值与它不同时另存 `editor_tex`（例如绘图为 `u^{vw}`，编辑器额外转义花括号）。不要拿编辑器串覆盖绘图表达式。无绑定证据时仍用本地编辑值、再回退该行初值；老件没有新增字段，不能推断没有编辑。可选 `parameters` 是该图实际采集到的滑轨状态（原生 `label/now/min/max` 等）；同名参数不会跨图合并。未记录不等于零，也不是可离线重算的声明。原始公式、定义域和初始定义仍在原来的机器区。
 
 **单文件物理存储 v1（2026-12-03 候选；不改变平台逻辑数据）。** 有重复才使用，未命中沿用旧表示。[参考解码器](scripts/read-bookmark-storage.mjs)输入原文件 UTF-8 文本，不执行档案脚本、不联网，返回各机器区原有的逻辑 JSON。先解字节，再解呈现片段，最后才交给原适配器。不要从浏览器重排过的 `outerHTML` 读取精确源码，也不能把未解的引用当作空数据。正式 Parser 更新由总包接入，本候选不是该更新。
 
@@ -325,6 +389,12 @@ return ADAPTERS[payloadSchema].parse({ document, manifest, payload });
 
 ### 7.1 ChatGPT
 
+<a id="work-steps-1220"></a>
+
+3.7.147 / 1.0.150-full / 1.0.151-all-branches：可选 `kind:tool` 的 `tool_activity` 记录原站开放的操作元数据，不是新的发言。保留该节点 ID、时间、作者，以及活动内的状态、`invoked_resource`、`browser_screenshots[]`、原生轮次和父关系。后者即使名称含截图也可能只有操作摘要。映射树父节点 `parent_id` 与回包提示 `source_parent_id` 不必相同。能唯一确认时，`group_message_id` 指同路径公开活动组，`group_step_id` 指 `activity_group.items[].id`，多个步骤可共用一项。按原路径读一次，别把原地折叠的阅读副本当第二条。不能配对的证据独立保留。浏览器完成标记仍属于独立的公开前言。不要推断原始页面历史、每步成功、动作次数或丢失的工具参数。
+
+同一回复的 Markdown 配图也可为交付文件。保留文字路径和附件身份；轻装图像 part 可带 `sandbox_path` 及缩略图，全量/整树按 `message_id`、完整路径和资源键复用原件。图片和文件卡是同一份交付的两个用途，不重复生成文件，亦不能按文件名跨回复复用。
+
 - Dot时间线在三轨payload增加可选`dots_files: [{message_id, attachment}]`：attachment保留原接口完整对象（含内层file及非文件附件类型），message_id绑定所属消息；这是原始证据，不代表字节已保存。已取得图片/文件仍由既有items.parts及资源表承载，成功与否按实际data字节判定。Light沿1024px/WebP及非图片仅元数据策略，Full/Tree取原字节；Dot附件按原生列表在该消息文字前。旧HTML无此字段仍兼容，消费者不应把原件与展示parts重复显示。来源和验证见[Dot附件专项](docs/2026-11-02_ChatGPT-Dot附件资源补齐-承光织云.md)。
 - Dots 的原生线程附件保留于所属消息的 `dots_files`；另以该消息的可读 `items[].parts[]`（`type: html`、`thread_id`、`source_message_url`）显示一次。后者指向分享它的 Dot 房间原消息，不是子线程单独网址或已离线保存的子线程正文；无文字消息也有位置。同一目标可分别出现在不同消息里。
 - 具体 `/scheduled/{automation_id}` 任务页不是新的正文格式。导出器先从任务接口保存原始任务对象，再读取其 `conversation_id` 对应的普通会话 mapping；只把 `message.metadata.automation_id` 精确匹配当前任务的助手消息作为运行记录，并按 `create_time` 排序。其他任务、配置会话中的普通节点和未标记工具链不得混入。无运行记录时仍保存任务设置和原始指令。
@@ -443,6 +513,22 @@ return ADAPTERS[payloadSchema].parse({ document, manifest, payload });
 
 ### 7.6 ChatGLM 国内站
 
+2026.12.22.5 起，伙伴问候或原站明确隐藏输入的后台事件（`activity.claw_show_type=hide_input`），仅当没有真实输入、文件或其他用户载荷时，不生成占位用户节点。助手事件仍带原 `pair_id`、任务及活动；无问句时 `parent_id` 为空。不能按问答奇偶、空白文本或相邻位置补作者。
+
+<a id="glm-task-contract"></a>
+
+2026-12-21 · 清言 2.5.22 / 1.0.18。独立伙伴在 `chatglm-export-data.partner` 留当前 id、name、icon、portrait（内嵌）、描述、欢迎语、创建时间和可读的 identity_md / soul_md / user_md / memory_md / heartbeat_md；source、captured_at 区分详情与消息降级。资料可能跨话题，分享前检查。消息以 partner_id、pair_origins 关联，非昵称联接。memory_reads[] 以 message_id、event_index、call_id 回指本话题的历史读取结果，不是当前的全库。空值不推断未写入。
+
+执行途中原生 user/add_input 同时保留事件 raw 及 user_message_id；对应 messages[] 的 user 发言以 insertion 记录 add_id、owner_id、event_index 和原 part / block。与主问题共享 pair_id，parent_id 依次衔接，按事件原位展示一次，不能把 raw 再渲染成第二条。旧件没有这些字段不补猜。
+
+- 2.5.21 / 1.0.17：`chatglm-export-data` 按入口选读。群聊的 `room.group`、`room.members`、可选 `room.plan` 是群、成员和 Loop 快照。逐条以 `messages[].id` 保持原序，`group_message.message_id` 是原生字符串游标；`sender.id` 对应成员的 `identity_id`，不是成员行 ID。系统事件不是用户发言，`history_id` 可重复，不按它去重。单聊的欢迎消息可独立为首条。项目的 `project` 是当前会话的项目摘要，不是整个项目。
+- 清影单件由 `video.item.id` 区分（页面 URL 共用），`video.labels` 保存显示参数；输入、输出是作品的结构化投影，并非另一次真实聊天。附件的 `delivery`、目录事件的 `delivery` 只在有唯一身份依据时挂回原位；关联已知但不能唯一定位的条目在 `deliveries_unbound`。轻装保留封面、文件身份及可取的 HTML/SVG 源码，全量在原件锚点保留字节，音视频播放器复用该份载荷。不得将 HEAD、预览或素材转换当作历史版本原件。
+
+- 2.5.20 / 1.0.16 可选 `chatglm-export-data.messages[].activity`：模式、选择的模型与实际回复模型分开；`events[]` 按原站顺序，`part/block` 是包内位置，`process_index` 指向同条 `public_processes`，`text_index` 是该回复正文片段序号；勿再把聚合正文、工具简表作为另一轮输出。只在同一条回复的唯一调用 ID 和工具名一致时，结果的 `call_event` 指向原调用。图像工具结果同时保留结构体及带 `event_index` 的媒体；`todos` 为不同时间的清单快照，`widget.content` 是原生作品源码。下标均从零计。
+- `file/dir` 事件的 `attachments[]` 是同一消息附件下标。附件 `origin=output|directory`、`event_index`、文件 ID、版本和路径用于归属。目录为读取时 `rev=HEAD`，`workspace_size` 不是交付字节数；`source_html` 是 HTML 作品源文本，不代替 Full 下载锚点内的原件。内联正文图定位在 `[data-glm-photo]`，`original_source` 记录同图原件回取路径。旧件缺失这些字段不反推。
+
+- 2.5.19 / 1.0.15：`pair_id` 仍是问答包 ID。新版游标包另有可选 `chatglm-export-data.pair_origins[pair_id]`，保留站方 `message_id`（长数字字符串勿转数值）、可用的 agent 标识与名称、按原序的 `parts` 身份/模型/状态。没有此字段不等于没有问答。时间仍按 `pair_times` 读取，纯页面抢救的 `counts.api_pairs` 为 0。
+
 - 标题不能信 `document.title`；会话名与消息顺序来自页面运行时接口和 DOM。
 - payload 的 `messages` 包含 `content_markdown`、父/配对 ID、模型、时间、公开过程、搜索、工具、来源、附件元数据和媒体。
 - 加载提示应位于页面上方中央，但提示属于导出时 UI，不进入成品正文。
@@ -470,6 +556,22 @@ return ADAPTERS[payloadSchema].parse({ document, manifest, payload });
 - Mermaid 与 Markmap 是两类图示。宽公式/矩阵允许局部滚动，但不能令整条消息出现无意义的超宽横向滚动。
 
 ### 7.8 Mistral
+
+2026-12-21 · 2.6.6 / 1.1.6：`mistral-work-data.files[]` 的 `size` 仍为消息登记大小；`delivered_size` 为原站响应字节数。带凭证且大小变化时，`delivery=<格式>-with-c2pa`；`original_sha256` 来自父文件记录，`delivered_sha256` 是实际接收的整件摘要。`integrity=parent-sha256` 另核对还原父件，`bound-content-sha256` 核对重写后文件扣除凭证区域的内容，不声称恢复原字节或认证签发者。全量、整树按原卡 `resource_id` 存整份交付件；轻装图片可另编码为预览，交付摘要不是缩略图摘要。旧 HTML 不补造这些字段。
+
+2026-12-18 · 2.6.2 / 1.1.2：机器数据不改写。除独立任务块外，检查 `contentChunks[].type=tool_call` 的 `publicArguments.toolUIState`、`publicMetadata.display` 与精确调用名。例：`agents.spawn` 的 agentName/task 或 `subagent.spawn` 的 name/message 仍是原始对象或 JSON 字符串；agent_path 末段只作展示。两族均有 spawn/list/send_message/interrupt，另见 agents.list_configs 与 subagent.stop/wait。publicResult.structured_content.type=error 是失败，不是执行成功；查配置、列举和搜索不是创建。阅读层 data-mv-task / data-mv-operation 标识事件，data-mv-linked 仅用于已验证并在本卡嵌入的子会话。未关联记录仍在所属会话；不要按名字或派发次数创建身份。
+
+2026-12-18 · 2.6.1 / 1.1.1 Code Web（追加，不修改原块）：
+
+- `mistral-work-data.code.reads[]` 以 session_id + message_id + index + tool_id 回指原生读文件回执；完整 UTF-8 读回需 offset=0、无节选、实际字节数同时匹配 returned_bytes / file_size_bytes、无冲突路径和失败标志。complete、size、sha256 和 resource_id 指向本次读到的字节。轻装也已有这段源文本，三档都可另存。不同时间读同名文件不合并，节选没有原件 ID；仅有图片说明不冒充图片。它们是工具读回快照，不是用户上传、正式交付附件或 PR。
+- `code.children[]` 仅接收项目、parentSessionId、rootSessionId 和 subagent 关系核对成功的子会话，保留独立 session、messages、artifacts、subagents 和列表读取标志 complete。原生任务块依 childSessionId 或 subagentId 关联本地 ID 或 externalSessionId；不能定位到调用时保留在所属会话，不凭同名猜。无独立会话的 subagent_task 直接保留 task、state、response、outputText 与 error。普通 fork 不是子代理。
+- `code.artifacts[]` 是会话级实体，本站本次前端用 pull_request 外部卡处理，保留原字段，校验归属后只给 HTTPS 入口，不自动访问外部仓库或执行操作。不能由空清单推断未曾使用工具。真实卡片、子会话非空值本轮仅有网页字段证据和隔离测试。
+
+2026-12-18 · Vibe Work / Code Web（三档 2.6.0 / 1.1.0，增量字段，旧 HTML 无需补造）：
+
+- `mistral-work-data` 仍为 `osis.mistral.work/v1`。消息以 ID、version（无则键中用 0）与 `contentChunks` 序号定位。Code 的 `code.session` 另核 projectId 与 sessionId，`code.artifacts/subagents` 保留原生列表；空数组不证明曾经没有临时文件。工具依调用 ID、回填依原块，不用执行顺序、文件名或文本相似度联接。公开思考、操作状态、两个输出流、压缩事件、原生任务配置仍在原块。
+- `interfaces[]` 用 message_id、message_version、index、offset（块内 UTF-16 偏移）回指 OpenUI 原文；program 是可选解析结果，values 是能在同一作用域核实的已挂载值。images 关联资源 ID，生成图引用由 links 回指同一消息的 image_url 块；不能跨版本猜图。静态视图与受限的声明式离线操作不替代源码。
+- `files[]` 同一消息的 file_reference 保留名称、声明长度、MIME、可用时的 delivered_size / resource_id。轻装普通非图附件仅列名；全量／整树按 resources[].id 取原件。新式 presentation 以 Canvas 及消息双版本、treeSha 和清单核验 folder 原件，PPTX 提纲不代表已获取网页外观；独立图 declarative-xy 是按数列还原，不标成原站截图。
 
 2026-10-22 Slides呈现材料候选（Light2.5.16／Full、Tree1.0.12）：
 
@@ -533,6 +635,17 @@ return ADAPTERS[payloadSchema].parse({ document, manifest, payload });
 
 ### 7.12 Claude
 
+<a id="claude-delivery-storage"></a>
+
+#### Claude 1.1.153 · 交付和可逆物理存储
+
+三档、同一语义 schema。先按 **script 的 type** 读 `claude-export-data`，不依赖下载文件名、站点、时间或脚本执行。三种互斥存法：原始 application/json、已有 bytes-v1、可选 `application/vnd.cloudig.bytes-v2+json`。不认识版本须显式报错。旧件不变，Reader 不应自行猜测或联网回源。参考 [无执行入口](scripts/read-archive-byte-storage.mjs)、[还原函数](scripts/restore-claude-payload.mjs) 与 [完整测试](tests/bookmark-claude-delivery-storage.test.mjs)。
+
+- v2 的外层 JSON 保留原有 format、version、resources、resource_data（按原有键），让双击阅读、图片及下载保持同步。其余只放 `cloudig_section`。校验 codec 为 `claude-json-gzip/1`；按可信上限和 packed 长度限制将 data 从标准 Base64 解为 gzip，解压后严格 UTF-8 读 [字符串表, 机器对象]，长度须等于 packed。只在第二项递归把唯一键 `{"cgString":0}` 换回表中序号 0 的字符串；表本身不作标记解析，不共享记录身份。碰到原数据已有保留键时导出器不使用此存法。
+- wire 为 true 时以 http_capture.raw_body_text **原文** 的 UTF-8 字节复原 raw_body_base64；另用该文本 JSON.parse 复原 raw_conversation，不能反过来用重新序列化的对象生成回包。只在写入前两项均证实可逆才置 true。src 列出的 artifacts 下标，用对应 file_data_ref 解析 resource_data 的 Base64，按保留 BOM 的 UTF-8 恢复其 source。空槽必须为 null，来源错、长度错、重复键、未知标记或指纹错均不静默降级。
+- 按 keys 顺序合回原对象，不含存储标记。用原版 safeJson（ECMAScript JSON.stringify，不缩进；小于号和 U+2028/U+2029 用小写 Unicode 转义）核 UTF-8 字节数 bytes 与 SHA-256。参考实现 `expandArchiveBytes(html)` 可把整个 section 原样还原；不需要运行任何归档代码。纯 JSON 和 v1 沿用原读取顺序。
+- Chat 工具回执按同消息原生 `file_deliveries[].file_uuid` 关联（全量、整树读 block.raw；轻装读 block）。与 `delivery_artifact_ids[]`、附件的 `delivery_artifact_id`、作品的 `file_uuid` / `delivery.tool_use_ids[]` 互核。只认同一会话组织的原件，核声明长度、实际文件和 delivery.sha256，重档按 file_data_ref 或 file_data_url 取，轻装按同一消息/作品卡下载链接取。额外成功 files-api 版本可没有发送回执，不能假冒用户收到的最终版。保留旧源码回放 provenance；不能因同名、同路径、同内容跨消息合并。
+
 Claude 三档 1.1.97 候选：会话重读正常仍使用当次接口回包。仅在传输中断或服务端暂时失败后，若原页已取得同一组织、同一会话的消息树，且原生末行、当前叶、消息 ID 唯一、每条父链均闭合到真实起点（可以有多个），才可从当前标签抢救。此时 `capture.data_source=native_page_tree_after_interruption`，诊断码 `native-chat-tree-recovered`；Full／Tree 将页内快照保存在 `page_conversation_snapshot`，`raw_scope=native_page_tree_snapshot`、`http_capture=null`、`raw_conversation=null`。这不是 HTTP 原始字节；继续使用 `messages`、`resources`、`artifacts` 及其原有归属。Light 不因此新增整树原件。正常回包、Cowork 和旧档的字段语义不变。私有上传原图的下载响应即使只声明通用二进制，重档也按已识别的文件头设置离线图片 MIME；原始响应头仍在资源 retrieval 里，文件字节不重编码。
 
 - `1.1.81`候选的原生 Mermaid 资源可带 `mermaid:{theme:"light"|"dark",source,group_key,provenance:"native-page-render"}`。同一消息、同一源码/出现位置的两个原站主题SVG共享`group_key`（原job key），各有独立resource key；不由导出器重新绘图或反色。默认阅读仍用捕获时主题，备用主题`display_eligible:false`表示不重复插入阅读正文，不表示资源不可用。Full/Tree沿用`data_url`/`data_ref`字节池；Light默认图继续由`dom_resource_key`引用HTML，备用图直接保留`resources[].data_url`。Parser应保全两份字节及关系，不能把备用图当失败或额外正文图片；旧无`mermaid`字段的HTML不变。`capture.dom_enrichment.native_mermaid`的`graphs/current/paired`只报告本次证据，不伪造缺失主题。主题补采恢复原auto/light/dark设置与滚动位置，局部失败保留原图/源码、只记诊断。
@@ -573,6 +686,31 @@ Claude 三档 1.1.97 候选：会话重读正常仍使用当次接口回包。�
 - Claude Chat 的助手标签与 payload `messages[].model` 只能来自该条消息自身的明确 API 字段，并同步保存 `model_provenance`。顶层 `conversation.model` 与页面模型选择器只表示会话当前/默认模型，可保留在 header、manifest `source` 与 payload `conversation`，但不得回填历史消息；某条消息没有可验证模型证据时必须显示通用 `Claude`。
 - Parser与Reader同样遵守这一边界：当前选择值不进入历史消息Front或实际模型汇总。现行逐消息具体型号须有`model_scope=message`与`conversation_api.message...`的provenance；无证据不能因为非空`model`或标题含型号而猜测。采云身份意义的唯一主规则见[现行Front合同](docs/2026-09-08_采云V1现行工程规范-GPT-6-Astra/Core/03_Front与呈现绑定-GPT-6-Astra.md#2-名字模型与角色)。
 - Claude 的 `\ce` 与 `\pu` 使用固定 Temml 0.13.3 上游官方 mhchem 扩展离线生成 MathML；原始 TeX 仍保存在 annotation 与 payload。解析器不得把成功渲染的化学 MathML 降级成字面量源码。
+
+### 7.13 Muse（主聊与独立旁聊）
+
+1.0.10 起，`muse-export-data.schedules[]` 用任务卡原生 `task_id` 对齐。新增可选 `run_history`：`returned` 有运行记录、`empty` 请求结果为空、`unavailable` 读取失败；旧件缺字段不作推断。`runs` 只放同任务实际返回的执行记录。缺计划或运行数据时，`definitions[]` 可补上同时核准任务、发起会话和投递会话的原生计划文件（path/source/size/archived/at/timezone）。计划、改期归档、实际触发回信和执行历史互不替代，不能从时间近似推断运行 ID。地图 `camera.pins[].native` 表示底图已画出同一地点，不应再次画点。
+
+单一 manifest-v1，`platform=muse`，`profile=light|full`，`scope=current_thread`，`conversation_id` 为来源会话。按 `payload.element_id=muse-export-data` 定位 `osis.muse.chat-export/light-v1` 或 `osis.muse.chat-export/full-v1`。惰性 JSON 无需运行脚本。
+
+- 1.0.7 起可选 `agent_profile: {agent_id, name, has_custom_name?}`。取自导出时的伙伴资料 `identity.name`、`identity.hasCustomName`，是显示名快照，不是历次改名记录。`false` 为明确非自定义，缺值为未知。只在嵌套 ID 非空且与本会话顶层 `agent_id` 一致时关联根助手。缺少可用名称时不写资料，缺少根证据时嵌套 ID 为 null。标题 `title`、用户、委派实例和任务标签不参与推断；同名不合并不同根。旧 HTML 仍按原字段读取。
+
+- `messages[]` 按原生顺序保存 `event`，含时间、角色、原文、来源、卡片和选中状态等；`origin` 区分 history 与 runtime，`key` 只在本文件定位，对应正文 `id=m-<key>`。不把页面载体 ID 当原生 ID。例：由 `messages[i].key` 查 `system_events[].owner`，其 `item.message_id` 对应该消息的执行 ID，不是气泡 ID。
+- 1.0.3 新增可选 `resources[].transfer_id`：同一轮中共用一次取件的引用指向该组首个资源的 `id`。不是原站文件身份、消息 ID 或独立字节指纹。轻装策略不请求的元数据项可无此字段。界面提示按取件任务计数；manifest 的 `total/embedded` 仍按入口、`unique_blobs` 仍按独立字节计数。
+- `resources[].kind=mermaid` 为原站已渲染的 SVG，`owner` 定位消息，`slot=mermaid.N` 为本消息从零起的图块序号。对照代码块定义（换行转 LF、去首尾空白）的 UTF-8 SHA-256 与 `definition_sha256`；原始文本仍在消息里。图片字节走同一 blob 表，两档都不栅格化。无匹配原图时源码仍可读。
+- `appearance.user/agent` 记录观测的气泡色和字色，`messages[].presentation` 是页面分组线索。相同会话中，同一内部 ID、语义字段逐项一致的展示事件重发，原记录存于首次消息的 `replays[].event`，不作为新发言。不同版本和普通消息不依此折叠。
+- `activities[].details.goal_actions[]` 保留工具、子任务及报告；`linked_seq` 是有直接证据的卡片归属，否则按时间独立呈现。`schedules` 依据任务 ID 定位，运行 UTC 数字用秒；历史事件用毫秒。
+- 1.0.4 不改载荷。活动内用原生 `agent_id` 关联 `subagent_started`、`tool_call` 和 `subagent_finished`；保留原顺序及每步的 `action_index`、`created_at`、`status`、`report`。结束事件不截断同 ID 后续步骤。`agent_depth` 不证明具体父子关系，阅读层编号不是原生 ID。独立的 `system_events[].item.details.tasks[]` 可仅有预览；不能用它覆盖完整报告。
+- 文件卡 `cN.icon` 与 `cN.preview` 为独立图标和预览，`coverRef` 如有则指向同版预览资源 ID，不代替原件。地图资源 `camera.pins[].index` 对应地点数组下标，`native` 表示该地点已经绘入底图。
+- `spaces` 按 slug 关联 owners（出现位置和预览版本），html、queries、assets、export_id 各自保留。多个构建入口共享当前版本不证明历史可回放。宿主服务不能离线运行。普通组件源码在各自 data 中，不自动执行。
+- `resources` 以 owner（消息 key 或 `space:<slug>`）及 slot 归属，`id` 供作品依赖引用。由 `blob_id` 取 `blobs[blob_id]` 的 data URL，其解码字节 SHA-256 即该键。轻装原生缩略图的 source 指缩略图输入，不冒充原图。旧平台格式无变化。
+
+1.0.6 新增可选 `projects[]`，不改变已有文件卡的资源 ID、主体载荷或附件策略。没有此字段的旧 HTML 可照旧读取。
+
+- `root` 是作品目录，`cards[]` 是引用此工程的原始 resources ID（不是消息序号）；按各自资源的 owner、slot 归位。多次出现保留多个入口。`scope=current_workspace` 仅证明导出时目录所见，不能据此认定过去各卡同版。原卡的附件与工程文件分开。
+- `files[]` 内 name 为相对路径，另存 path、size、modified、text、status；轻装列全目录并附文本，全量保存各类原件。`metadata_only` 与 `omitted` 分别是按档未取和意外未取。只认 `embedded` 且已核 size 与 sha256 的内容。
+- 存储三选一：① blob_id 指向原字节池；② parts 顺序拼接 UTF-8 原文字串和 `{base64:键}` 指向的数据 URL 逗号后正文，再编码 UTF-8，不做换行或 Unicode 归一；③ member.archive 是已存主件的字节键，截取原 ZIP 从 offset 起的 length 字节，method 0 直读、8 做 raw DEFLATE，按 size 限制输出。三者都须核回原字节。参考 materialCodec 和 scripts/check-bookmarklet-receipt.mjs。仅作为数据读取，不执行源码。
+- 工具报告直接关联的输出记为资源 kind=tool_file，slot=report，`actions[]` 存 activity（活动 message_id）、action（步骤 id）、index（原 action_index）。`referenced_path` 是报告引用，path 是服务端确认的目标；没有卡片不伪造消息。
 
 ## 八、统一 JSON 与 Reader 的交接原则
 

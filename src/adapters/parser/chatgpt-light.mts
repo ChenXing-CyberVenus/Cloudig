@@ -1,3 +1,6 @@
+import { deliveryOrder } from "../../core/records/delivery-order.mts";
+import { dotTimeline } from "./chatgpt-dot.mts";
+import { dotEvents } from "./source-marks.mts";
 import { canonicalizeJcs } from "../../core/contracts/deterministic-json.mts";
 import type { JsonObject, JsonValue } from "../../core/contracts/types.mts";
 import { isJsonObject } from "../../core/contracts/types.mts";
@@ -9,13 +12,14 @@ import { parseFragment, serialize, serializeOuter, type DefaultTreeAdapterTypes 
 import { compactCapturedMath, inertHtmlEvidence } from "./inert-html.mts";
 import { chatGptNative, isChatGptNative } from "./chatgpt-native.mts";
 import { ChatGptIntelligentUi } from "./chatgpt-intelligent.mts";
+import { SpaceSnapshots } from "./chatgpt-visualize.mts";
 import { ChatGptWork } from "./chatgpt-work.mts";
 import { taskView, ownedTaskView } from "../../core/records/chatgpt-task.mts";
 import { isSourceSummary, prepareChatGptActivities, sourceSummaryIsDerived } from "./chatgpt-activity.mts";
 
 export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
   id: "chatgpt-light-items-v2",
-  version: "3.0.18",
+  version: "3.0.29",
   family: "chatgpt",
   routes: [{
     format: "exporter-html",
@@ -23,12 +27,12 @@ export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
     payload: "osis.chatgpt.chat-export/light-items-v2",
     profile: "light"
   }],
-  target: "cloudig/conversation/1.0.2",
+  target: "cloudig/conversation/1.0.5",
   update_from: [{
     adapter: "chatgpt-light-items-v2",
     version: "1.3.0",
     action: "reparse_source"
-  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
+  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19", "3.0.20", "3.0.21", "3.0.22", "3.0.23", "3.0.24", "3.0.25", "3.0.26", "3.0.27", "3.0.28"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
 };
 
 function object(value: JsonValue | undefined): JsonObject | undefined {
@@ -166,12 +170,14 @@ class ResourcePool {
   readonly values: JsonObject[] = [];
   readonly interactive: boolean;
   readonly work: ChatGptWork;
+  readonly space:SpaceSnapshots;
   readonly intelligent: ChatGptIntelligentUi | undefined;
   readonly #byKey = new Map<string, string>();
   readonly #sourceById = new Map<string, JsonObject>();
 
   constructor(context: AdapterParseContext, rawResources?: JsonValue) {
     const interactive = !!context.record, intelligent = context.extensions?.chatgptIntelligentUi, scheduled = object(context.payload["scheduled_components"]) ?? {};
+    this.space=new SpaceSnapshots(interactive?context.extensions?.chatgptSpaceFiles:undefined, intelligent);
     this.work = new ChatGptWork(context.payload, interactive ? context.extensions?.chatgptSites : undefined, context.record, interactive ? context.extensions?.chatgptSpaceFiles : undefined);
     this.interactive = interactive;
     this.intelligent = intelligent && interactive ? new ChatGptIntelligentUi(intelligent, part => this.addPart(part), scheduled) : undefined;
@@ -183,7 +189,7 @@ class ResourcePool {
     }
   }
 
-  addPart(raw: JsonObject): string | undefined {
+  addPart(raw: JsonObject, link?: string): string | undefined {
     const resourceId = sourceText(raw["resource_id"]);
     const source = resourceId ? this.#sourceById.get(resourceId) : undefined;
     const sourceData = sourceText(source?.["src"]);
@@ -194,8 +200,16 @@ class ResourcePool {
     } : raw;
     const type = sourceText(resolved["type"] ?? raw["type"]);
     if (type === "img") return this.#addImage(resolved);
-    if (type === "attachment") return this.#addAttachment(resolved);
+    if (type === "attachment") return this.#addAttachment(resolved,link);
     return undefined;
+  }
+
+  media(resource: string, tag: "audio"|"video", title: string): JsonObject {
+    const entry = "player.html", path = "media";
+    const html = '<'+tag+' controls preload="none" src="'+path+'"></'+tag+'>';
+    const player = this.#addAttachment({name:entry,src:"data:text/html;base64,"+Buffer.from(html).toString("base64")});
+    return { type:"box", source:"chatgpt.com_media", format:"html", entry, ...(title ? {title} : {}),
+      files:[{path:entry,resource:player},{path,resource}] };
   }
 
   isEmbedded(id: string): boolean {
@@ -233,7 +247,7 @@ class ResourcePool {
     const declaredMime = sourceText(raw["mime_type"])?.toLowerCase();
     if (source?.startsWith("data:")) {
       const embedded = embeddedImageDataUrl(source);
-      if (declaredMime && declaredMime !== embedded.mime) throw new TypeError("ChatGPT image MIME metadata disagrees with embedded bytes");
+      if (declaredMime && declaredMime.split(";", 1)[0]!.trim() !== embedded.mime) throw new TypeError("ChatGPT image MIME metadata disagrees with embedded bytes");
       const embeddedSize = nonNegativeInteger(raw["embedded_size"]);
       if (embeddedSize !== undefined && embeddedSize !== embedded.byteLength) {
         throw new TypeError("ChatGPT image embedded size disagrees with its bytes");
@@ -265,12 +279,12 @@ class ResourcePool {
     });
   }
 
-  #addAttachment(raw: JsonObject): string {
+  #addAttachment(raw: JsonObject, link?:string): string {
     const source = sourceText(raw["src"]);
     const declaredMime = sourceText(raw["mime_type"])?.toLowerCase();
     if (source?.startsWith("data:")) {
       const embedded = embeddedBase64DataUrl(source);
-      if (declaredMime && declaredMime !== embedded.mime) throw new TypeError("ChatGPT attachment MIME metadata disagrees with embedded bytes");
+      if (declaredMime && declaredMime.split(";", 1)[0]!.trim() !== embedded.mime) throw new TypeError("ChatGPT attachment MIME metadata disagrees with embedded bytes");
       const embeddedSize = nonNegativeInteger(raw["embedded_size"]);
       if (embeddedSize !== undefined && embeddedSize !== embedded.byteLength) {
         throw new TypeError("ChatGPT attachment embedded size disagrees with its bytes");
@@ -279,6 +293,8 @@ class ResourcePool {
       return this.#allocate(`file\u0000${embedded.mime}\u0000${sha256}`, {
         kind: "file",
         availability: "embedded",
+        ...(httpUrl(raw["source_url"])?{original:{url:httpUrl(raw["source_url"])!}}:{}),
+        ...(declaredMime && declaredMime !== embedded.mime ? {original_mime: sourceText(raw["mime_type"])!} : {}),
         ...(sourceText(raw["name"]) ? { name: sourceText(raw["name"])! } : {}),
         mime: embedded.mime,
         bytes: embedded.byteLength,
@@ -297,6 +313,7 @@ class ResourcePool {
       availability: raw["availability"] === "missing" || sourceText(raw["error"]) ? "missing" : "metadata_only",
       ...(sourceText(raw["name"]) ? { name: sourceText(raw["name"])! } : {}),
       ...(declaredMime ? { mime: declaredMime } : {}),
+      ...(link ? {url:link} : {}),
       ...(nonNegativeInteger(raw["size_bytes"]) !== undefined ? { bytes: nonNegativeInteger(raw["size_bytes"])! } : {})
     });
   }
@@ -306,7 +323,7 @@ class SourcePool {
   readonly values: JsonObject[] = [];
   readonly #byKey = new Map<string, string>();
 
-  add(raw: JsonObject, fallbackKind: "web" | "past_chat" | "saved_memory"): string | undefined {
+  add(raw: JsonObject, fallbackKind: "web" | "past_chat" | "saved_memory" | "file"): string | undefined {
     const declared = sourceText(raw["kind"]);
     const kind = declared === "past_chat" || declared === "saved_memory" ? declared : fallbackKind;
     const url = httpUrl(raw["url"]);
@@ -365,7 +382,7 @@ function attachRemainingMermaid(
   for (const record of mermaid.remaining()) {
     const content = contentBySourceId.get(record.messageId);
     if (content) {
-      content.push({ type: "diagram", format: "mermaid", rendered: resources.addRenderedDiagram(record.dataUrl) });
+      content.push({ type: "diagram", format: "mermaid", ...(record.source?{source:record.source}:{}), rendered: resources.addRenderedDiagram(record.dataUrl) });
     } else {
       orphaned += 1;
     }
@@ -553,6 +570,81 @@ function projectParts(
   };
   const recorded = values(item["parts"]).some(raw => completion(object(raw))) ? undefined : recordedTextBody(item, additionalOwnerIds, reading, resources, mermaid);
   if (recorded) return recorded;
+  // Full exports may store a sandbox image only once as a downloadable
+  // attachment. Match complete paths on this reply, never just the basename.
+  const candidates = values(item["parts"]).filter(isJsonObject).filter(p => (p["type"] === "attachment" || p["type"] === "img") && p["sandbox_path"]
+    && (!p["message_id"] || p["message_id"] === item["message_id"]));
+  // Library links and sandbox paths are distinct namespaces. An independent
+  // native link may stand between paragraphs even when parts stores the file last.
+  const library = values(item["parts"]).filter(isJsonObject).filter(p =>
+    p["type"] === "attachment" && sourceText(p["library_file_id"])
+    && (!p["message_id"] || p["message_id"] === item["message_id"]));
+  const placed = new Map<JsonObject,string>(), downloads = new Set<JsonObject>();
+  const attachment = (part:JsonObject, resource:string):JsonObject => {
+    const page = part["type"] === "attachment" && !resources.isEmbedded(resource)
+      ? resources.work.fileBlock(sourceText(item["message_id"]) ?? "", part, resource, candidate => {
+          const id = resources.addPart(candidate);
+          return id && resources.isEmbedded(id) ? id : undefined;
+        }) : undefined;
+    return page ?? {type:part["type"] === "img" ? "image" : "attachment", resource};
+  };
+  const paths = new Map<JsonObject,string>(), inline = new Set<JsonObject>();
+  function download(part:JsonObject, block:JsonObject, preview=false):JsonObject {
+    if(block["type"]==="attachment" && typeof part["sandbox_path"]==="string" && candidates.includes(part)){
+      paths.set(block,part["sandbox_path"]);
+      if(preview)inline.add(block);
+    }
+    return block;
+  }
+  const fileLine = (line:string):JsonObject | undefined => {
+    const link = library.length && /^ {0,3}\[([^\]]*)\]\((https:\/\/chatgpt\.com\/library\/?\?[^\s)]+)\)\s*$/iu.exec(line);
+    if (link) {
+      let url:URL;
+      try { url = new URL(link[2]!.replaceAll("&amp;","&")); } catch { return; }
+      const ids = url.searchParams.getAll("file_id");
+      if(ids.length !== 1 || !ids[0]) return;
+      const found=library.filter(p=>p["library_file_id"]===ids[0]);
+      if(found.length!==1)return;
+      const part=found[0]!;
+      const resource=placed.get(part) ?? resources.addPart({...part,source_url:part["source_url"]??url.href},url.href);
+      if(!resource)return;
+      placed.set(part,resource); downloads.add(part);
+      const block=attachment(part,resource);
+      if(block["type"]==="attachment" && link[1])block["text"]=link[1];
+      return block;
+    }
+    const match = /^ {0,3}(!?)\[([^\]]*)\]\(sandbox:([^)]+)\)\s*$/u.exec(line);
+    if (!match) return;
+    let path = match[3]!;
+    try { path = decodeURIComponent(path); } catch { return; }
+    const found = candidates.filter(p => p["sandbox_path"] === path);
+    if (found.length !== 1) return;
+    const part = found[0]!;
+    if (match[1] && part["type"]==="attachment" && part["availability"]==="metadata_only" && !part["src"] && !part["resource_id"]) {
+      const resource = resources.addPart(part);
+      if (!resource) return;
+      downloads.add(part);
+      return download(part,{type:"attachment",resource,...(match[2] ? {text:match[2]}:{})});
+    }
+    if (!match[1] && placed.has(part) && part["availability"]==="embedded_thumbnail") {
+      // A link to the original can survive in Light even when only the
+      // thumbnail did. Never offer its preview bytes as the linked file.
+      const original = resources.addPart({type:"attachment",name:part["name"] ?? match[2]!,id:part["id"] ?? path,availability:"metadata_only"});
+      if (original) return download(part,{type:"attachment",resource:original},true);
+    }
+    const mime = String(part["mime_type"]).toLowerCase();
+    const image = /^image\/(?:png|jpeg|gif|webp)$/u.test(mime);
+    const tag = /^video\//u.test(mime) ? "video" : /^audio\//u.test(mime) ? "audio" : undefined;
+    if (!image && !(resources.interactive && tag)) return;
+    if (!match[1] && !placed.has(part)) return;
+    const resource = placed.get(part) ?? resources.addPart(image ? {...part, type:"img"} : part);
+    if (!resource || !resources.isEmbedded(resource)) return;
+    placed.set(part,resource);
+    if (part["type"]==="img") downloads.add(part);
+    if (match[1] && tag) return resources.media(resource, tag, match[2] || String(part["name"] ?? ""));
+    if (!match[1]) { downloads.add(part); return download(part,{type:"attachment", resource, ...(match[2] ? {text:match[2]}:{})},part["type"]==="attachment"); }
+    return {type:"image", resource, ...(match[2] ? {alt:match[2]} : {})};
+  };
   const result: JsonObject[] = [];
   const ownerIds = unique([
     ...additionalOwnerIds,
@@ -565,34 +657,29 @@ function projectParts(
     const completed = completion(part);
     if (completed) { result.push({ type: "status", title: completed }); continue; }
     const intelligent = resources.intelligent?.project(part, ownerIds, source => { const evidence = mermaid.take(ownerIds, source); return evidence ? resources.addRenderedDiagram(evidence.dataUrl) : undefined; });
-    if (intelligent) result.push(...intelligent);
+    const markdown=(text:string) => projectMarkdownWithDiagrams(text, source=>{
+      const match=mermaid.take(ownerIds,source);
+      return match?resources.addRenderedDiagram(match.dataUrl):undefined;
+    }, undefined, candidates.length || library.length ? fileLine : undefined);
+    if (intelligent) result.push(...intelligent.flatMap(block=>block["type"]==="markdown"&&typeof block["text"]==="string"?markdown(block["text"]):[block]));
     else if (type === "html") {
       const html = inertHtmlEvidence(sourceText(part["html"]) ?? "").html;
       if (html) result.push({ type: "html", html });
-      else if (sourceText(part["markdown"])) result.push({ type: "markdown", text: part["markdown"]! });
+      else if (sourceText(part["markdown"])) result.push(...markdown(String(part["markdown"])));
     } else if (type === "md") {
       const text = sourceText(part["text"]);
-      if (text) result.push(...projectMarkdownWithDiagrams(text, (source) => {
-        const evidence = mermaid.take(ownerIds, source);
-        return evidence ? resources.addRenderedDiagram(evidence.dataUrl) : undefined;
-      }));
+      if (text) result.push(...markdown(text));
     } else if (type === "img" || type === "attachment") {
-      const resource = resources.addPart(part);
-      if (resource) {
-        const page = type === "attachment" && !resources.isEmbedded(resource)
-          ? resources.work.fileBlock(sourceText(item["message_id"]) ?? "", part, resource, candidate => {
-              const id = resources.addPart(candidate);
-              return id && resources.isEmbedded(id) ? id : undefined;
-            }) : undefined;
-        result.push(page ?? {type:type === "img" ? "image" : "attachment", resource});
-      }
+      if (downloads.has(part)) continue;
+      const resource = placed.get(part) ?? resources.addPart(part);
+      if (resource) result.push(download(part,attachment(part,resource)));
     } else {
       const text = sourceText(part["text"]);
       if (text) result.push({ type: "unknown", kind: slug(type ?? "chatgpt-part"), text });
       else limitations.push({ code: "chatgpt-unknown-part" });
     }
   }
-  return result;
+  return paths.size ? deliveryOrder(result,new Map(),paths,inline) : result;
 }
 
 function projectItem(
@@ -638,6 +725,8 @@ function projectItem(
   } else if (kind === "code") {
     const code = sourceText(item["text"]);
     if (code) result.push({ type: "code", code, ...(sourceText(item["lang"]) ? { language: sourceText(item["lang"])! } : {}) });
+  } else if (kind === "tool" && resources.interactive && isJsonObject(item["tool_activity"])) {
+    result.push(...resources.work.operations(item));
   } else if (kind === "tool") {
     const output = sourceText(item["text"]);
     const name = sourceText(item["name"]);
@@ -645,6 +734,9 @@ function projectItem(
   } else if (kind === "user" || kind === "assistant" || kind === "assistant_asset") {
     result.push(...projectParts(item, resources, limitations, mermaid, additionalOwnerIds, reading));
     result.push(...resources.work.siteBlocks(item, part => resources.addPart(part)));
+    if(kind==="assistant")result.push(...resources.space.forReply(sourceText(item["message_id"])??"",part=>resources.addPart(part)));
+  } else if (kind==="merged_duplicate" && item["merged_into"]) {
+    // Its parent already carries the reply. Keep only newly attributed citations below.
   } else {
     const text = sourceText(item["text"]);
     if (text) result.push({ type: "unknown", kind: slug(kind ?? "chatgpt-item"), text });
@@ -664,6 +756,14 @@ function projectItem(
     result.push({ type: "citations", sources: web, ...(summary ? { label: sourceText(item["name"]) ?? "检索来源" } : {}) });
   }
   if (memory.length > 0) result.push({ type: "citations", sources: memory });
+  const library=values(item["file_citations"]).flatMap(raw=>{
+    const file=object(raw),ref=object(file?.["reference"]),citation=object(ref?.["citation"]);
+    if(!file||!ref||!citation||file["message_id"]!==item["message_id"]||ref["deleted"]===true)return [];
+    const title=sourceText(citation["title"])??sourceText(file["file_id"]);
+    const id=title && sources.add({title,citation_uuid:ref["citation_uuid"]??file["file_id"]??null,snippet:citation["snippet"]??""},"file");
+    return id?[id]:[];
+  });
+  if(library.length)result.push({type:"citations",sources:unique(library)});
   return result;
 }
 
@@ -677,14 +777,18 @@ async function groupMessages(
   onProgress?: (completed: number, total: number) => void | Promise<void>,
   reading?: ReadonlyMap<string, string>,
   record?: AdapterParseContext["record"],
-  offset = 0
+  offset = 0,
+  dots?: JsonObject, roomIds?:string[]
 ): Promise<JsonObject[]> {
   const messages: JsonObject[] = [];
   const contentBySourceId = new Map<string, JsonObject[]>();
   let assistant: { content: JsonObject[]; items: JsonObject[]; models: string[]; timestamps: string[]; answerTimestamps: string[] } | undefined;
   let previousId = offset > 0 ? "schedule:header" : undefined;
-  const observe = (id: string, role: string, model?: string): void => {
-    record?.message(messages.length + offset, { id, ...(previousId ? { parent: previousId } : {}), role, ...(model ? { model } : {}) }); previousId = id;
+  const dotEvent=dots?dotEvents(dots):undefined;
+  const observe = (id: string, role: string, model?: string): JsonObject => {
+    const event=dotEvent?.(id); roomIds?.push(id);
+    record?.message(messages.length + offset, { id, ...(previousId ? { parent: previousId } : {}), role:event?.role??role, ...(event?.sourceId?{sourceId:event.sourceId}:{}), ...(event?.name?{name:event.name}:{}), ...(model ? { model } : {}) }); previousId = id;
+    return {...(event?.marks?.length?{marks:event.marks}:{}),...(event?.refs?.length?{refs:event.refs}:{})};
   };
   const flushAssistant = (): void => {
     if (!assistant) return;
@@ -692,11 +796,12 @@ async function groupMessages(
     const timestamp = assistant.answerTimestamps.sort().at(-1) ?? assistant.timestamps.sort()[0];
     const name = scheduledTaskName(assistant.items, schedule);
     const answer = assistant.items.find(item => item["kind"] === "assistant" || item["kind"] === "assistant_asset") ?? assistant.items[0];
-    observe(sourceText(answer?.["message_id"] ?? answer?.["node_id"]) ?? `group:${messages.length + offset + 1}`, "assistant", model);
-    messages.push({ role: "assistant", ...(name ? { name } : {}), ...(model ? { model } : {}), ...(timestamp ? { timestamp } : {}), content: assistant.content });
+    const links=observe(sourceText(answer?.["message_id"] ?? answer?.["node_id"]) ?? `group:${messages.length + offset + 1}`, "assistant", model);
+    messages.push({ ...links, role: "assistant", ...(name ? { name } : {}), ...(model ? { model } : {}), ...(timestamp ? { timestamp } : {}), content: assistant.content });
     assistant = undefined;
   };
   const prepared = prepareChatGptActivities(items.map(raw => { const item = object(raw); if (!item) throw new TypeError("ChatGPT item sequence contains a non-object entry"); return item; }));
+  if (resources.interactive) resources.work.linkSteps(prepared);
   for (const [index, raw] of prepared.entries()) {
     const item = object(raw);
     if (!item) throw new TypeError("ChatGPT item sequence contains a non-object entry");
@@ -704,14 +809,16 @@ async function groupMessages(
       const run = sourceText(item["scheduled_task_id"]) ? sourceText(item["message_id"] ?? item["node_id"]) : undefined;
       const priorRun = assistant.items.find(part => sourceText(part["scheduled_task_id"]));
       const priorId = sourceText(priorRun?.["message_id"] ?? priorRun?.["node_id"]);
-      if ((run || priorId) && run !== priorId) flushAssistant();
+      const nextId=sourceText(item["message_id"]??item["node_id"]);
+      const firstId=sourceText(assistant.items[0]?.["message_id"]??assistant.items[0]?.["node_id"]);
+      if ((run || priorId) && run !== priorId || dots && nextId && firstId && nextId!==firstId) flushAssistant();
     }
     if (item["kind"] === "user") {
       flushAssistant();
       const time = messageCreatedAt(item);
       const content = projectItem(item, resources, sources, limitations, mermaid, schedule, [], reading);
-      observe(sourceText(item["message_id"] ?? item["node_id"]) ?? `group:${messages.length + offset + 1}`, "user");
-      messages.push({ role: "user", ...(time ? { timestamp: time } : {}), content });
+      const links=observe(sourceText(item["message_id"] ?? item["node_id"]) ?? `group:${messages.length + offset + 1}`, "user");
+      messages.push({ ...links, role: "user", ...(time ? { timestamp: time } : {}), content });
       for (const id of [sourceText(item["message_id"]), sourceText(item["node_id"])]) if (id) contentBySourceId.set(id, content);
     } else {
       assistant ??= { content: [], items: [], models: [], timestamps: [], answerTimestamps: [] };
@@ -755,7 +862,7 @@ function chatGptDraft(input: Readonly<{
   const title = sourceText(context.payload["title"] ?? context.manifest["title"]);
   const sourceUrl = httpUrl(context.manifest["source_url"] ?? object(context.manifest["source"])?.["url"]);
   const exporterVersion = sourceText(context.manifest["exporter_version"] ?? object(context.manifest["exporter"])?.["version"]);
-  const conversationKey = sourceText(context.manifest["conversation_key"]);
+  const conversationKey = publicSnapshotKey(context) ?? sourceText(context.manifest["conversation_key"]);
   const firstMessageTime = messageTimes[0];
   return {
     source: {
@@ -784,14 +891,46 @@ function chatGptDraft(input: Readonly<{
   };
 }
 
+// Public snapshots can be exported by any profile. Never infer one from a
+// missing graph: a damaged private tree must still fail its graph checks.
+function publicSnapshotKey({ manifest, payload }: AdapterParseContext): string | undefined {
+  if (manifest["scope"] !== "shared_snapshot" || payload["entry_surface"] !== "public_share") return;
+  const snapshot = object(payload["shared_snapshot"]), id = sourceText(snapshot?.["id"]);
+  if (!id || !Array.isArray(snapshot?.["rows"]) || !Array.isArray(payload["items"])
+    || payload["conversation_id"] !== "shared:" + id || manifest["conversation_id"] !== payload["conversation_id"]) {
+    throw new TypeError("ChatGPT shared snapshot identity or rows are inconsistent");
+  }
+  return "shared:" + id;
+}
+
+function publicSnapshotItems(payload: JsonObject): JsonValue[] {
+  const byId = new Map<string, JsonValue[]>();
+  for (const item of values(payload["items"])) {
+    const id = sourceText(object(item)?.["message_id"]);
+    if (!id) throw new TypeError("ChatGPT shared item has no message id");
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id)!.push(item);
+  }
+  const ordered: JsonValue[] = [];
+  for (const row of values(object(payload["shared_snapshot"])?.["rows"])) {
+    const id = sourceText(object(row)?.["id"]);
+    if (!id || !byId.has(id)) throw new TypeError("ChatGPT shared row is missing or repeated");
+    ordered.push(...byId.get(id)!);
+    byId.delete(id);
+  }
+  if (byId.size) throw new TypeError("ChatGPT shared items have no matching rows");
+  return ordered;
+}
+
 export async function parseChatGptItems(context: AdapterParseContext, route: ChatGptRoute): Promise<JsonObject> {
   const resources = new ResourcePool(context);
   const sources = new SourcePool();
   const limitations: JsonObject[] = [];
-  const items = values(context.payload["items"]);
+  const items = publicSnapshotKey(context) ? publicSnapshotItems(context.payload) : values(context.payload["items"]);
   const mermaid = new MermaidEvidence(context.reading?.mermaid ?? []);
   const schedule = scheduleState(context.payload);
   const header = scheduledTaskHeader(context.payload, schedule);
+  const roomIds:string[]=header?["schedule:header"]:[];
   if (header) context.record?.message(0, { id: "schedule:header", role: "system" });
   const messages = [
     ...(header ? [{
@@ -799,13 +938,14 @@ export async function parseChatGptItems(context: AdapterParseContext, route: Cha
       ...(sourceText(header["title"]) ? { name: sourceText(header["title"])! } : {}),
       content: [header]
     }] : []),
-    ...await groupMessages(items, resources, sources, limitations, mermaid, schedule, context.onProgress, readingBodyMap(context), context.record, header ? 1 : 0)
+    ...await groupMessages(items, resources, sources, limitations, mermaid, schedule, context.onProgress, readingBodyMap(context), context.record, header ? 1 : 0, object(context.payload["dots_timeline"]) ?? (context.payload["entry_surface"]==="dots"?{}:undefined),roomIds)
   ];
   const models = unique(items.flatMap((value) => {
     const item = object(value);
     return item && sourceText(item["model"]) ? [sourceText(item["model"])!] : [];
   }));
-  return chatGptDraft({ context, route, messages, resources, sources, limitations, models });
+  const dot=context.record && context.payload["entry_surface"]==="dots" && context.payload["dots_timeline"] ? dotTimeline(context.payload,messages,roomIds,context.record,part=>resources.addPart(part)) : {};
+  return {...chatGptDraft({ context, route, messages, resources, sources, limitations, models }),...dot};
 }
 
 function stringValues(value: JsonValue | undefined): string[] {
@@ -898,6 +1038,7 @@ function treeRenderedMermaid(payload: JsonObject): readonly Readonly<{ messageId
 }
 
 export async function parseChatGptTree(context: AdapterParseContext, route: ChatGptRoute): Promise<JsonObject> {
+  if (publicSnapshotKey(context)) return parseChatGptItems(context, route);
   if (context.payload["entry_surface"] === "scheduled_task" && Array.isArray(context.payload["items"])) {
     return parseChatGptItems(context, route);
   }
@@ -932,6 +1073,7 @@ export async function parseChatGptTree(context: AdapterParseContext, route: Chat
     const models: string[] = [];
     const timestamps: string[] = [];
     const answerTimestamps: string[] = [];
+    if (resources.interactive) resources.work.linkSteps(items);
     for (const item of items) {
       const projected = projectItem(item, resources, sources, limitations, mermaid, schedule, [turn.key], reading);
       const declaredModel = sourceText(item["model"]);
@@ -949,6 +1091,7 @@ export async function parseChatGptTree(context: AdapterParseContext, route: Chat
       completedItems += 1;
       await context.onProgress?.(completedItems, totalItems);
     }
+    contentBySourceId.set(turn.key,content);
     const role = treeRole(turn.value["role"]);
     const parent = turn.parent ? messageIds.get(turn.parent) : undefined;
     context.record?.message(index, { id: turn.key, ...(turn.parent ? { parent: turn.parent } : {}), role: role.role, ...(models[0] ? { model: models[0] } : {}) });

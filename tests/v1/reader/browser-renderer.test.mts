@@ -35,6 +35,140 @@ const labels: RendererLabels = {
   otherParty: "其他"
 };
 
+test("Reader keeps source colour evidence without overriding the artboard palette or the selected bubble roles", () => {
+  const dom = new JSDOM("<main></main>"), root = dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer = createConversationRenderer({root,labels,theme:"dawn"});
+  const colors = { user: { light:"#FFEEAA",dark:"#203040" }, assistant:{ observed:"#CCCCCC" } };
+  const messages = ["assistant","user","user"].map((role,i) => ({
+    anchor:"turn"+i, party:{role,name:role},timestamp:"2026-12-17T11:0"+i+":00Z",
+    blocks:[{category:"content",value:{type:"text",text:"Hello"}}]
+  }));
+  const render = (roles:string[]) => renderer.render({header:{platform:"claude",
+    style:{message_alignment:"duet",bubble_roles:roles,bubble_colors:colors}}, messages});
+  try {
+    render(["user","assistant"]);
+    const list = root.querySelector<HTMLElement>(".cloudig-duet")!;
+    assert.equal(list.querySelectorAll(".cloudig-muse-speech").length,3);
+    assert(list.querySelector("#turn2.cloudig-muse-followup .cloudig-muse-speech"));
+    assert.equal(list.style.length,0);
+    assert(!list.hasAttribute("data-palette"));
+    assert.deepEqual(colors.user,{light:"#FFEEAA",dark:"#203040"});
+    render(["assistant"]);
+    assert.equal(root.querySelectorAll(".cloudig-message-user .cloudig-muse-speech").length,0);
+    assert(root.querySelector(".cloudig-message-assistant .cloudig-muse-speech"));
+  } finally { renderer.destroy(); dom.window.close(); }
+});
+
+test("Box and Window entries share the file policy without duplicating its badge in the transcript",()=>{
+  const dom=new JSDOM("<main></main>"),doc=dom.window.document,root=doc.querySelector<HTMLElement>("main")!;
+  const dialog=dom.window.HTMLDialogElement.prototype;
+  Object.defineProperty(dialog,"showModal",{value(this:HTMLDialogElement){this.open=true;}});
+  Object.defineProperty(dialog,"close",{value(this:HTMLDialogElement){this.open=false;}});
+  let issued=0;
+  const renderer=createConversationRenderer({root,labels,theme:"dawn",workTrust:{
+    level:"standard",request:async()=>false,
+    badge:()=>{issued++;const b=doc.createElement("button");b.className="work-trust-badge";return b;}
+  }});
+  const entry={format:"structured",source:"muse.ai_option",data:{options:["A","B"]}};
+  try{
+    for(const layout of ["timeline","duet"]){
+      const before=issued;
+      const blocks=[{type:"box"},{type:"window"},{type:"interactive",display:"box"},{type:"interactive",display:"window"}]
+        .map(part=>({category:"content",value:{...entry,...part}}));
+      renderer.render({header:{platform:"muse",style:{message_alignment:layout,bubble_roles:["assistant","user"]}},
+        messages:[{anchor:"turn",party:{role:"assistant",name:"Test"},blocks}]});
+      assert.equal(issued,before);
+      assert.equal(root.querySelector(".work-trust-badge,.cloudig-trust-caption,.cloudig-trust-card"),null);
+      const buttons=root.querySelectorAll<HTMLButtonElement>(".cloudig-window-entry button");
+      assert.equal(buttons.length,2);
+      for(const launch of buttons){
+        launch.click();
+        assert.equal(doc.querySelectorAll("dialog[open] > header .work-trust-badge").length,1);
+        doc.querySelector<HTMLButtonElement>(".cloudig-interactive-close")!.click();
+        assert.equal(doc.querySelector(".work-trust-badge"),null);
+      }
+    }
+  }finally{renderer.destroy();dom.window.close();}
+});
+
+test("rich speech and interactive cards use the named roles independently of message alignment", () => {
+  const dom = new JSDOM("<main></main>"), root = dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer = createConversationRenderer({root,labels,theme:"dawn"});
+  const blocks = [
+    {category:"content",value:{type:"markdown",text:"## Our results\n\n|a|b|\n|---|---|\n|1|2|"}},
+    {category:"content",value:{type:"box",format:"structured",source:"muse.ai_option",data:{options:["A","B"]}}},
+    {category:"content",value:{type:"text",text:"After"}}
+  ];
+  try {
+    for (const message_alignment of ["timeline","duet"]) for(const withBubble of [true,false]) {
+      renderer.render({header:{platform:"chatgpt",style:{message_alignment,bubble_roles:withBubble?["assistant"]:["user"]}},
+        messages:[{anchor:"turn",party:{role:"assistant",name:"Reader"},blocks}]});
+      assert(root.querySelector("#turn table"));
+      assert(root.querySelector("#turn [data-content-display]"));
+      assert.equal(!!root.querySelector("#turn .cloudig-muse-speech table"),withBubble);
+      assert.equal(!!root.querySelector("#turn .cloudig-muse-speech[data-panel] > [data-content-display]"),withBubble);
+      assert.equal(root.querySelectorAll("#turn .cloudig-muse-speech").length,withBubble?3:0);
+    }
+  } finally {renderer.destroy();dom.window.close();}
+});
+
+test("saved camera markers and clickable place names stay paired without painting a second native marker", () => {
+  const dom = new JSDOM("<main></main>"), root = dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer = createConversationRenderer({root,labels,theme:"star-night"});
+  const elements=["Alpha","Beta"].map((title,i)=>({title,coordinate:{latitude:40+i,longitude:30+i}}));
+  const pins=[{index:1,left:.2,top:.3,native:true},{index:0,left:.4,top:.2},{index:7,left:.7,top:.7}];
+  const value={type:"box",source:"muse.ai_local_map",format:"structured",data:{media:["map.png"],typed_data:{elements},camera:{pins,width:800,height:500}}};
+  try {
+    renderer.render({header:{platform:"muse"},messages:[{anchor:"m1",party:{role:"assistant",name:"M"},blocks:[{category:"content",value}]}]});
+    const pin=root.querySelector<HTMLButtonElement>(".cloudig-place-pin[data-native]")!;
+    assert.equal(root.querySelectorAll(".cloudig-place-pin").length,2);
+    assert.equal(pin.title,"Beta");
+    pin.click();
+    assert.equal(root.querySelector('[data-selected=true] .cloudig-place-name')?.textContent,"Beta");
+    root.querySelector<HTMLButtonElement>(".cloudig-place-name")!.click();
+    assert.equal(pin.getAttribute("aria-pressed"),"false");
+    assert.equal(root.querySelector('.cloudig-place-pin[aria-pressed=true]')?.getAttribute("title"),"Alpha");
+  } finally {renderer.destroy();dom.window.close();}
+});
+
+test("Muse speech hugs dialogue, keeps cards independent, and preserves anchors across pages and dates", () => {
+  const dom = new JSDOM("<main></main>"), root = dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer = createConversationRenderer({root,labels,theme:"dawn"});
+  const speech = (text:string) => ({category:"content",value:{type:"markdown",text}});
+  const option = {category:"content",value:{type:"box",format:"structured",source:"muse.ai_option",data:{options:["A","B"]}}};
+  const reply = {category:"content",value:{type:"box",format:"structured",source:"muse.ai_reply",data:{text:"Excerpt",target:"prior"}}};
+  const message = (id:number,time:string,role:string,blocks:JsonObject[]) =>
+    ({anchor:"m"+id,party:{role,name:role},timestamp:time,blocks});
+  const start = message(1,"2026-12-12T23:59:00.000Z","user",[speech("One"),{category:"content",value:{type:"text",text:"✨"}}]);
+  const answer = {...message(2,"2026-12-12T23:59:10.000Z","assistant",[reply,speech("Two"),option,speech("Three")]),model:"assistant"};
+  try {
+    renderer.render({header:{platform:"muse"},messages:[start,answer]});
+    assert.equal(root.querySelectorAll("#m1 .cloudig-muse-speech").length,1);
+    assert.equal(root.querySelector("#m1 .cloudig-muse-reaction")?.textContent,"✨");
+    assert.ok(root.querySelector<HTMLElement>("#m2 .cloudig-model-tag")!.hidden);
+    assert.deepEqual([...root.querySelectorAll("#m2 .cloudig-message-content > *")].map(n=>n.getAttribute("data-kind")??n.className),
+      ["cloudig-muse-speech","option","cloudig-muse-speech"]);
+    assert.equal(root.querySelector("#m2 .cloudig-muse-speech .cloudig-muse-quote")?.textContent,"Excerpt");
+    renderer.append({messages:[
+      {...message(3,"2026-12-12T23:59:32.000Z","assistant",[speech("Four")]),model:"assistant"},
+      message(4,"2026-12-13T00:00:01.000Z","assistant",[speech("Five")]),
+      message(5,"2026-12-13T01:00:01.000Z","assistant",[speech("| a | b |\n| --- | --- |\n| 1 | 2 |")])
+    ]});
+    assert.deepEqual([...root.querySelectorAll("article.cloudig-message")].map(n=>n.id),["m1","m2","m3","m4","m5"]);
+    assert.equal(root.querySelectorAll(".cloudig-muse-day").length,2);
+    assert.equal(root.querySelector(".cloudig-muse-same-minute")?.id,"m3");
+    assert.equal(root.querySelectorAll(".cloudig-muse-followup").length,0);
+    assert.equal(root.querySelectorAll(".cloudig-message-time").length,5);
+    assert.ok(root.querySelector("#m5 table"));
+    assert.equal(root.querySelector(".cloudig-muse-speech table"),null);
+    renderer.setTheme("star-night");
+    assert.equal(root.querySelectorAll(".cloudig-muse-speech").length,5);
+    renderer.render({header:{platform:"chatgpt"},messages:[start,answer]});
+    assert.equal(root.querySelector(".cloudig-muse-speech,.cloudig-muse-day,.cloudig-muse-chat"),null);
+    assert.equal(root.querySelector<HTMLElement>("#m2 .cloudig-model-tag")!.hidden,false);
+  } finally { renderer.destroy(); dom.window.close(); }
+});
+
 test("native diagram themes keep exact assets, source tab and zoom through asynchronous switches", async () => {
   const dom=new JSDOM('<main></main>'),root=dom.window.document.querySelector<HTMLElement>('main')!;
   const pending=new Map<string,(v:{url:string})=>void>(),reads:string[]=[];
@@ -123,6 +257,97 @@ test('assistant continuation omits only the repeated portrait and keeps time, mo
   renderer.render({messages:[m('focused',true)]}); await tick();
   assert.equal(root.querySelectorAll('.cloudig-message-identity').length,1,'An isolated search result still needs its own identity heading');
   renderer.destroy(); dom.window.close();
+});
+
+test("standalone tool runs and tools next to source marks have visible terminal avatars", () => {
+  const dom = new JSDOM("<main></main>"), root = dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer = createConversationRenderer({root,labels,theme:"dawn"});
+  const tool = (name:string) => ({anchor:name,party:{role:"tool",name},blocks:[{category:"tool",collapsed:true,value:{type:"tool",kind:"activity",title:name}}]});
+  renderer.render({messages:[tool("Bash"),tool("MCP"),{...tool("another"),marks:[{kind:"emoji",value:"👍",count:1}]}]});
+  assert(root.querySelector(".cloudig-process-group-axis-avatar .cloudig-tool-avatar svg path"));
+  assert(root.querySelector("#another .cloudig-avatar.cloudig-tool-avatar svg path"));
+  assert(!root.querySelector(".cloudig-tool-message-group .cloudig-message-identity"));
+  renderer.destroy();dom.window.close();
+});
+
+test("message typography is inert, notes stay local across append, and disclosures keep Markdown and code", () => {
+  const dom = new JSDOM("<main></main>"), root = dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer = createConversationRenderer({root,labels,theme:"dawn"});
+  const message = (anchor:string, text:string) => ({anchor,party:{role:"assistant",name:"A"},
+    blocks:[{category:"content",value:{type:"markdown",text}}]});
+  const prose = "x<sup>3</sup> · H<sub>2</sub>O [^a] [^a]\n\n<details><summary>**Read**</summary>*body*</details>\n\n[^a]: Note";
+  renderer.render({messages:[message("a",prose)]});
+  renderer.append({messages:[message("b",prose),message("c","<details open>\n<summary>More</summary>\n\n- `<sup>x</sup>`\n- <script>test</script><sub style=\"color:red\">Hi</sub>\n\n</details>\n\n[^orphan]: preserved")]});
+  assert.equal(root.querySelector("#a sup")?.textContent,"3");
+  assert.equal(root.querySelector("#a sub")?.textContent,"2");
+  assert.equal(root.querySelector("#a details summary strong")?.textContent,"Read");
+  assert.equal(root.querySelector("#a details p em")?.textContent,"body");
+  assert.equal(root.querySelector("#c details[open] li code")?.textContent,"<sup>x</sup>");
+  assert(!root.querySelector("#c script,#c sub,#c code sup"));
+  assert(root.querySelector("#c")!.textContent!.includes("[^orphan]: preserved"));
+  assert.equal(root.querySelectorAll(".footnotes").length,2);
+  const links=root.querySelectorAll<HTMLAnchorElement>("#b .footnote-ref a");
+  links[1]!.click();
+  assert.equal(dom.window.document.activeElement,root.querySelector("#b .footnote-item"));
+  root.querySelectorAll<HTMLAnchorElement>("#b a.footnote-backref")[1]!.click();
+  assert.equal(dom.window.document.activeElement,links[1]);
+  renderer.destroy();dom.window.close();
+});
+
+test("a captured quote is folded into its structured link only with matching identity AND excerpt", () => {
+  const dom=new JSDOM("<main></main>"), root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const followed:string[]=[];
+  const renderer=createConversationRenderer({root,labels,theme:"dawn",onFollowMessage:id=>{followed.push(id);}});
+  const row=(anchor:string,id:string,words:string)=>({
+    anchor,party:{role:"assistant",name:"AI"},refs:[{kind:"reply_to",id:"topic",name:"U",excerpt:"First\nline and second"}],
+    blocks:[{category:"content",value:{type:"html",html:`<a href="#cg-${id}" class="cg-quote">${words}</a><p>First line</p>`}}]
+  });
+  renderer.render({messages:[row("one","topic","First line"),row("two","another","First line"),row("three","topic","Other text")]});
+  assert(!root.querySelector("#one a.cg-quote"));
+  assert.equal(root.querySelector("#one p")?.textContent,"First line");
+  assert.equal(root.querySelectorAll("a.cg-quote").length,2);
+  root.querySelector<HTMLButtonElement>("#one [data-relation=reply_to]")!.click();
+  assert.deepEqual(followed,["topic"]);
+  renderer.destroy();dom.window.close();
+});
+
+test("captured HTML notes return to the same message and only an unambiguous missing image uses its original slot", () => {
+  const dom=new JSDOM("<main></main>"), root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer=createConversationRenderer({root,labels,theme:"star-night"});
+  const note='<a href="#local">[1]</a><aside class="bot-notes"><div id="local"><p>Notes</p></div></aside>';
+  const row=(anchor:string,name:string)=>({anchor,party:{role:"assistant"},blocks:[
+    {category:"content",value:{type:"html",html:note+'<div class="image-fallback">icon.png</div><p>after image</p>'}},
+    {category:"content",value:{type:"image",resource:"i"},resources:[{id:"i",availability:"missing",name,kind:"image"}]}
+  ]});
+  renderer.render({messages:[row("one","icon.png"),row("two","other.png")]});
+  assert.equal(root.querySelectorAll("#one .image-fallback").length,0);
+  assert.equal(root.querySelector("#one .cloudig-image + p")?.textContent,"after image");
+  assert(root.querySelector("#two .image-fallback"));
+  const ref=root.querySelector<HTMLAnchorElement>("#two .cloudig-note-ref")!;
+  ref.click();
+  assert.equal(dom.window.document.activeElement,root.querySelector("#two .footnote-item"));
+  root.querySelector<HTMLAnchorElement>("#two .footnote-backref")!.click();
+  assert.equal(dom.window.document.activeElement,ref);
+  renderer.destroy();dom.window.close();
+});
+
+test("a file cover can supply an icon and thumbnail without changing which bytes Save uses", async () => {
+  const dom=new JSDOM("<main></main>"),root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const saved:string[]=[];
+  const renderer=createConversationRenderer({root,labels,theme:"dawn",onOpenResource:id=>{saved.push(id);},
+    resolveResource:async r=>({url:"blob:local/"+r["id"]})});
+  const cover={category:"content",value:{type:"box",source:"muse.ai_file_cover",format:"structured",data:{name:"paper.pdf"},
+    files:[{path:"c1.icon/i",resource:"i"},{path:"c1.preview/p",resource:"p"}]},
+    resources:["i","p"].map(id=>({id,kind:"image",availability:"embedded"}))};
+  const file={category:"content",value:{type:"attachment",resource:"f",text:"paper.pdf"},
+    resources:[{id:"f",kind:"file",availability:"embedded",mime:"application/pdf",name:"paper.pdf"}]};
+  renderer.render({header:{platform:"muse"},messages:[{party:{role:"assistant"},blocks:[cover,file]}]});
+  await tick();
+  assert(root.querySelector(".cloudig-attachment .cloudig-muse-icon img"));
+  assert(root.querySelector(".cloudig-attachment .cloudig-muse-cover img"));
+  root.querySelector<HTMLButtonElement>(".cloudig-attachment .cloudig-resource-save")!.click();
+  assert.deepEqual(saved,["f"]);
+  renderer.destroy();dom.window.close();
 });
 
 test('system, reasoning-only and tool messages share one collapsed process fold without repeated identities', () => {
@@ -322,6 +547,19 @@ test("consecutive reasoning and tools form one closed group and lazy bodies pres
   const stale = thoughts[0]!; renderer.render({ messages: [] }); stale.open = false; stale.open = true; await tick();
   assert.equal(root.querySelector(".cloudig-message"), null, "late toggle cannot rebuild an old page");
   renderer.destroy(); dom.window.close();
+});
+
+test("Claude Code signature-only reasoning stays readable without an empty toggle in either language", () => {
+  for (const language of ["zh","en"] as const) {
+    const dom = new JSDOM("<main></main>"), root = dom.window.document.querySelector<HTMLElement>("main")!;
+    const renderer = createConversationRenderer({ root, labels, language, theme: language === "en" ? "star-night" : "dawn" });
+    renderer.render({ messages: [{ party: {role:"assistant"}, blocks: [
+      { category:"reasoning", value:{ type:"reasoning", title:"Reasoning content unavailable" } }
+    ] }] });
+    assert.equal(root.querySelector(".cloudig-process-static")?.textContent,language === "en" ? "Reasoning content unavailable" : "思考内容未提供");
+    assert.equal(root.querySelector("details"),null);
+    dom.window.close();
+  }
 });
 
 test("duration-only and visibly empty reasoning is a non-interactive status, not an empty disclosure", () => {
@@ -1093,4 +1331,87 @@ test("reader suppresses alternating single blank headers only within the same pr
     assert.equal(root.querySelector("th code")?.textContent,"&#x20;");
     assert.deepEqual([...root.querySelectorAll(".cloudig-rich p")].map(p=>p.textContent),["First","Second"]);
   }finally{renderer.destroy();dom.window.close();}
+});
+
+import {previewKind,previewImageMime} from "../../../src/ui/shared/conversation-renderer/file-preview-policy.mts";
+
+test("agent cards stay readable as inert data; only a matching read tool replaces a legacy list receipt",()=>{
+  for(const ext of ["avif","bmp"]){
+    assert.equal(previewKind("untitled","image/"+ext),ext);
+    assert.equal(previewImageMime({path:"A."+ext.toUpperCase(),mime:"image/"+ext} as Parameters<typeof previewImageMime>[0]),"image/"+ext);
+  }
+  const dom=new JSDOM("<main></main>"),root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer=createConversationRenderer({root,labels,theme:"dawn"});
+  const card={type:"box",source:"cloudig.agent_profile",format:"structured",data:{name:"A",profile:{instructions:"<button>Literal</button>",avatar:{glyph:"blob"}}}};
+  const list={type:"box",format:"structured",source:"chat.mistral.ai_schedule",data:{operation:"list",outcome:"success"}};
+  const render=(recipient:string)=>renderer.render({header:{platform:"mistral"},messages:[{anchor:"t",party:{role:"assistant"},blocks:[
+    {category:"content",value:card},
+    {category:"tool",value:{type:"tool",kind:"call",recipient}},
+    {category:"content",value:list}
+  ]}]});
+  try{
+    render("tool:scheduled_tasks_list");
+    const detail=root.querySelector(".agent-sheet-body")!;
+    assert(detail.textContent?.includes("<button>Literal</button>"));
+    assert(!detail.querySelector("button"));
+    assert(!root.querySelector(".vibe-schedule"));
+    render("tool:another_read");
+    assert(root.querySelector(".vibe-schedule"));
+  }finally{renderer.destroy();dom.window.close()}
+});
+
+test("a complete group of figures keeps credits, destinations and source order without swallowing prose",()=>{
+  const dom=new JSDOM("<main></main>"),root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer=createConversationRenderer({root,labels,theme:"dawn"});
+  const picture=(id:number,link=false)=>`<figure>${link?'<a href="https://example.org/movie">':''}<img data-cloudig-resource="r${id}" alt="Photo ${id}"><figcaption>View ${id}${link?"":' · <a href="https://example.org/source">Credit</a>'}</figcaption>${link?"</a>":""}</figure>`;
+  const value={type:"html",html:`<section>${picture(1)}${picture(2)}</section><div>${picture(3,true)}${picture(4,true)}</div><div>${picture(5)}<p>Keep this</p>${picture(6)}</div>`};
+  try{
+    renderer.render({header:{platform:"gemini"},messages:[{anchor:"m",party:{role:"assistant",name:"A"},blocks:[{category:"content",value}]}]});
+    assert.equal(root.querySelectorAll(".cloudig-figure-rail").length,2);
+    assert.equal(root.querySelectorAll(".cloudig-figure-open").length,2);
+    assert.equal(root.querySelectorAll(".cloudig-figure-rail figure > figcaption a").length,2);
+    assert.match(root.querySelector(".cloudig-figure-open")!.getAttribute("title")!,/View 1 · Credit/);
+    assert.equal(root.querySelectorAll(".cloudig-figure-track figure > a[href]").length,2);
+    assert.equal(root.querySelector("p")?.textContent,"Keep this");
+    assert.equal(root.querySelectorAll("figure").length,6);
+  }finally{renderer.destroy();dom.window.close()}
+});
+
+test("submitted questions take the regular speaker path once, not the host's timestamp, model or private reply panel",()=>{
+  const dom=new JSDOM("<main></main>"),root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const renderer=createConversationRenderer({root,labels,theme:"star-night"});
+  const user={role:"user",name:"A reader"};
+  const callback=(status:string)=>({category:"content",respondent:user,value:{type:"box",source:"chat.mistral.ai_callback",format:"structured",data:{
+    input:{questions:[{question:"Q1",options:[{value:3,label:"Three"}]},{question:"Q2",options:["A","B"]}]},
+    result:{status,value:[3,["A","B"]]}}}});
+  const messages=[{anchor:"m",party:{role:"assistant",name:"Assistant"},model:"Example",timestamp:"2026-01-01T00:00:00Z",
+    blocks:[callback("submitted"),callback("cancelled"),{category:"content",value:{type:"text",text:"After"}}]}];
+  const source=JSON.stringify(messages);
+  try{
+    renderer.render({header:{platform:"mistral"},messages});
+    const replies=Array.from(root.querySelectorAll(".cloudig-message-user"));
+    assert.deepEqual(replies.map(a=>a.querySelector(".cloudig-message-content")!.textContent),["Three","A · B"]);
+    assert(replies.every(a=>a.querySelector(".cloudig-message-name")?.textContent===user.name && !a.querySelector("time,.cloudig-model-tag")));
+    assert.equal(root.querySelectorAll("time").length,1);
+    assert.equal(root.querySelectorAll(".cloudig-model-tag").length,1);
+    assert.equal(root.querySelectorAll(".vibe-reply,.vibe-response").length,0);
+    assert.equal(root.querySelectorAll(".cloudig-message-envelope").length,1);
+    assert.equal(JSON.stringify(messages),source);
+  }finally{renderer.destroy();dom.window.close()}
+});
+
+test("plain external thumbnails enter the Reader link boundary once and local anchors stay local", () => {
+  const dom = new JSDOM("<main></main>", { url: "https://cloudig.local/index.html" });
+  const root = dom.window.document.querySelector<HTMLElement>("main")!;
+  const opened: string[] = [];
+  const renderer = createConversationRenderer({ root, labels, theme: "dawn", onOpenExternal: url => opened.push(url) });
+  root.innerHTML = '<div class="cloudig-rich"><a href="https://example.org/video?q=1#start"><img></a><a href="#fn">note</a><div id="fn">text</div></div>';
+  const click = (selector: string) => root.querySelector(selector)!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
+  assert.equal(click("img"), false);
+  assert.equal(click("a[href^='#']"), false);
+  assert.equal(dom.window.document.activeElement?.id, "fn");
+  root.querySelector("img")!.addEventListener("click", event => event.preventDefault());
+  assert.equal(click("img"), false);
+  assert.deepEqual(opened, ["https://example.org/video?q=1#start"]);
+  renderer.destroy(); dom.window.close();
 });

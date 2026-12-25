@@ -5,10 +5,15 @@ import type { JsonObject } from "../contracts/types.mts";
 export const CLOUDIG_DIRECTORIES = Object.freeze(["Inbox", "Conversations", "Marks", "ContentTimes", "Identities", "Archives", "Exports", "bookmarks", "docs", "appdata", "app", "cache"] as const);
 export const RECORD_STORAGE_LIMITS = Object.freeze({ completedRecoveryGroups: 2, bookmarkBackupGroups: 2 });
 
-/** Companion bytes remain original Inbox data. Only this direct-source-owned
- * shape is added; ordinary recursive source imports are still unsupported. */
+/** A companion folder belongs exclusively to its JSON. It is never a user's
+ * inbox subdirectory and its contents cannot become independent sources. */
+export function isInboxSource(relative: string): boolean {
+  if (!relative.startsWith("Inbox/") || /\.json\.assets(?:\/|$)/iu.test(relative)) return false;
+  try { confinedRelativePath(relative); return true; } catch { return false; }
+}
 export function isInboxImportLocation(relative: string): boolean {
-  return /^Inbox\/[^/]+$/u.test(relative) || /^Inbox\/[^/]+\.json\.assets\/[a-f0-9]{64}\.bin$/iu.test(relative);
+  const asset = /^(.+\.json)\.assets\/[a-f0-9]{64}\.bin$/iu.exec(relative);
+  return isInboxSource(asset?.[1] ?? relative) && (!!asset || /\.(?:html?|json|jsonl(?:\.zstd?)?|zip)$/iu.test(relative));
 }
 
 export function confinedRelativePath(relative: string): string {

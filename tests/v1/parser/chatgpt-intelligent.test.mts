@@ -29,6 +29,22 @@ test("owned UI definition is saved once, split by native units, not by sparse fa
  const assets=(boxes[0]!["data"]as JsonObject)["assets"]as JsonObject[];assert.deepEqual(assets.map(a=>a["kind"]),["image","attachment"]);
  assert.equal(f.bundle.captured_state.score,7);const session=new DilSession(f.bundle.code,f.bundle.constants,f.bundle.app_data,f.bundle.captured_state);assert.match(JSON.stringify(session.render(2)),/49/u);
 });
+test("site icons use the owning record's exact host and embedded image, never resource order",()=>{
+ const writes:JsonObject[]=[];
+ const icon=(id:string,domain:string,size=32)=>({id,src:"data:image/png;base64,eA==",mime_type:"image/png",source_url:"https://www.google.com/s2/favicons?domain=https://"+domain+"&sz="+size});
+ const source='DIL.render(__dil.jsx("box",null,__dil.jsx("favicon",{url:"https://a.test/path"})));';
+ const record={message_id:"answer",resource_ids:["b","alias","missing","bad","small"],raw:{metadata:{model_dil_v2:{code:source}}}};
+ const extension={records:{answer:record},resources:{
+   a:icon("a","a.test"),alias:{alias_of:"a"},b:icon("b","news.a.test"),small:icon("small","a.test",16),
+   other:icon("other","different.test"),missing:{...icon("missing","missing.test"),src:""},
+   bad:{...icon("bad","wrong.test"),source_url:"https://unrelated.test/s2/favicons?domain=a.test&sz=32"}}};
+ const parser=new ChatGptIntelligentUi(extension,p=>{writes.push(p);return "r"+writes.length;});
+ const [block]=parser.project({intelligent_ui:{record_id:"answer"}},["answer"],()=>"")!;
+ const bundle=JSON.parse(Buffer.from(String(writes.find(w=>w["name"]==="ui.json")!["src"]).split(",")[1]!,"base64").toString());
+ assert.deepEqual(bundle.site_icons,{"news.a.test":bundle.resource_paths.b,"a.test":bundle.resource_paths.alias});
+ assert.ok((block!["files"] as JsonObject[]).some(f=>f["path"]===bundle.site_icons["a.test"]));
+ assert.equal((block!["data"] as JsonObject)["assets"],undefined,"site decoration stays out of attachment lists");
+});
 test("message ownership is mandatory and repeated projection cannot mutate the cached result",()=>{
  const f=fixture();assert.throws(()=>f.parser.project({intelligent_ui:{record_id:"m1"}},["m2"]),/different source message/u);
  f.blocks[1]!["type"]="changed";assert.equal(f.parser.project({intelligent_ui:{record_id:"m1"}},["m1"])![1]!["type"],"box");

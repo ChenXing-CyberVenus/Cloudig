@@ -6,9 +6,11 @@ internal static class RuntimeFileResponseChecks
     public static async Task RunAsync(string scope)
     {
         var rules = LocalFileResponses.BrowserArguments;
-        if (rules.Contains('*') || rules.Contains("proxy", StringComparison.OrdinalIgnoreCase) || rules.Contains("ignore-certificate", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Offline origin rules must not broaden network/security settings.");
-        foreach (var host in new[] { "cloudig.local", "cloudig-runtime.local", "cloudig-work.invalid", "cloudig-map.local" })
-            if (!rules.Contains($"MAP {host} 127.0.0.1", StringComparison.Ordinal)) throw new InvalidOperationException("Offline origin needs explicit local resolution.");
+        // Limit the one variable suffix to per-instance, non-routable work
+        // origins. Pin the complete argument to exclude any other DNS rule.
+        var localNames=new[] { "cloudig.local", "cloudig-runtime.local", "cloudig-work.invalid", "*.cloudig-work.invalid", "cloudig-map.local" };
+        var expected="--host-resolver-rules=\""+string.Join(", ",localNames.Select(host=>$"MAP {host} 127.0.0.1"))+"\"";
+        if (rules!=expected)throw new InvalidOperationException("Unexpected offline origin or browser settings.");
         var root = Path.Combine(scope, "runtime-response", new string('d', 90));
         var relative = $"v_{new string('v', 43)}/pages/p_{new string('p', 43)}.json";
         var file = Path.Combine(root, relative); Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -38,6 +40,18 @@ internal static class RuntimeFileResponseChecks
         var work = server.Open("https://cloudig-work.invalid/runtime/interactive-frame.html", "GET");
         if (work.Status != 200 || !work.Headers.Contains("sandbox allow-scripts allow-same-origin allow-downloads")) throw new InvalidOperationException("Work origin lost its sandbox/download policy");
         work.Content!.Dispose();
+        var isolated="https://"+Guid.NewGuid().ToString("N")+".cloudig-work.invalid";
+        using (var scoped=server.Open(isolated+"/runtime/interactive-frame.html","GET").Content)
+            if(scoped is null)throw new InvalidOperationException("Per-instance bootstrap was blocked");
+        Directory.CreateDirectory(Path.Combine(root, "runtime", "interactive"));
+        foreach (var scriptName in new[] { "chunk.js", "saved-work-documents.js" })
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "runtime", "interactive", scriptName), "module");
+            using var script=server.Open(isolated+"/runtime/interactive/"+scriptName,"GET").Content;
+            if(script is null)throw new InvalidOperationException("Local work module was blocked");
+        }
+        foreach(var address in new[]{isolated+"/runtime/interactive/other.js",isolated+"/index.html",isolated+"/runtime/map-frame.js","https://not-a-work.cloudig-work.invalid/runtime/interactive-frame.html"})
+            if(server.Open(address,"GET").Status!=403)throw new InvalidOperationException("Work acquired an unrelated origin or resource.");
         foreach (var name in new[] { "map-frame.html", "map-frame.js", "map-frame.css", "map-worker.js" })
         {
             await File.WriteAllTextAsync(Path.Combine(root, "runtime", name), "map-runtime");

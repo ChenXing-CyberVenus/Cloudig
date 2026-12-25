@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { currentBookmarkletBuildTargets } from "../../../scripts/build-current-bookmarklets.mjs";
 
 import { assertOfflineShell, currentBookmarkBuild, hashInputs, visualCoverageComplete } from "../../../scripts/v1-release-preflight.mjs";
 import { extractRealLibraryResult, journeyPackageFingerprint } from "../../../scripts/run-v1-real-library-evidence.mjs";
@@ -76,11 +77,12 @@ test("source provenance ignores native build outputs while package hashing still
 });
 
 test("release accepts only a package built from the current accepted bookmark set", () => {
-  const facts = { set: "current-set", current_set: "current-set", variants: 32, current_variants: 32, pending: [] };
+  const count = currentBookmarkletBuildTargets.length;
+  const facts = { set: "current-set", current_set: "current-set", variants: count, current_variants: count, pending: [] };
   for (const mode of ["current", "reused-accepted"]) {
     const provenance = { bookmarks: { mode, set: "current-set" } };
     assert.equal(currentBookmarkBuild(provenance, facts), true);
-    for (const changed of [{ set: "old" }, { current_set: "new" }, { current_variants: 31 }, { variants: 31 }, { pending: [{ id: "unaccepted" }] }]) assert.equal(currentBookmarkBuild(provenance, { ...facts, ...changed }), false);
+    for (const changed of [{ set: "old" }, { current_set: "new" }, { current_variants: count-1 }, { variants: count-1 }, { pending: [{ id: "unaccepted" }] }]) assert.equal(currentBookmarkBuild(provenance, { ...facts, ...changed }), false);
     assert.equal(currentBookmarkBuild(provenance), false, "a build mode is not byte-verification evidence");
   }
   assert.equal(currentBookmarkBuild({ bookmarks: { mode: "current-pending", set: "current-set" } }, facts), false);

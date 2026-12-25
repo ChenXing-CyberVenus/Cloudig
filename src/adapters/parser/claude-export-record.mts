@@ -1,3 +1,5 @@
+import { claudeParent } from "./claude-parent.mts";
+import { savedWidget } from "./grouped-official.mts";
 import { createHash } from "node:crypto";
 
 import { orderJson } from "../../core/contracts/deterministic-json.mts";
@@ -213,6 +215,15 @@ function toolContent(raw: JsonObject, tools: ToolPool, resources: ResourcePool):
     ...(text(raw["message"]) ? { title: text(raw["message"])! } : {}),
     ...(duration(raw) !== undefined ? { duration: duration(raw)! } : {})
     };
+    const input = isJsonObject(raw["input"]) ? raw["input"] : undefined;
+    const code=text(input?.["widget_code"]);
+    if (input && code && /(?:^|[:_])show_widget$/iu.test(name)) {
+      const {widget_code:_,...args}=input;
+      tool["input"]=args;
+      const widget=savedWidget(code,text(input["title"])??"",resources.values);
+      tool["input_resource"]=resources.values.at(-1)!["id"]!;
+      return [tool,widget];
+    }
     return [tool, ...projectOfficialCards(raw, raw, undefined, resources)];
   }
   if (type !== "tool_result") return [];
@@ -340,7 +351,7 @@ function parentFirst(rawMessages: JsonValue[], limitations: JsonObject[]): Reado
   const roots: JsonObject[] = [];
   let missingParents = 0;
   for (const message of messages) {
-    const parent = text(message["parent_message_uuid"]);
+    const parent = claudeParent(message["parent_message_uuid"]);
     const parentMessage = parent ? byId.get(parent) : undefined;
     if (!parentMessage) {
       roots.push(message);
@@ -403,12 +414,19 @@ export function claudeRecordToDraft(input: Readonly<{
   for (const [index, raw] of topology.ordered.entries()) {
     input.onSourceMessage?.(raw, index);
     const content: JsonObject[] = [];
+    const files=(Array.isArray(raw["files"])?raw["files"]:[]).filter(isJsonObject);
+    const placed=new Set<string>();
     let sawText = false;
     if (Array.isArray(raw["content"])) {
       for (const block of raw["content"]) {
         if (!isJsonObject(block)) continue;
         const type = text(block["type"]);
-        if (type === "text") {
+        const uuid=text(block["file_uuid"]);
+        const file=uuid && (type==="image"||type==="document") ? files.find(f=>f["file_uuid"]===uuid) : undefined;
+        if(file&&uuid){
+          content.push(resourcePool.addFile(file));
+          placed.add(uuid);
+        } else if (type === "text") {
           sawText = true;
           content.push(...textContent(block, sourcePool));
         } else if (type === "thinking") {
@@ -436,11 +454,9 @@ export function claudeRecordToDraft(input: Readonly<{
         if (isJsonObject(attachment)) content.push(resourcePool.addAttachment(attachment, bodyText(attachment["extracted_content"])));
       }
     }
-    if (Array.isArray(raw["files"])) {
-      for (const file of raw["files"]) if (isJsonObject(file)) content.push(resourcePool.addFile(file));
-    }
+    for(const file of files) if(!placed.has(String(file["file_uuid"])))content.push(resourcePool.addFile(file));
     if (content.length === 0) emptyMessages += 1;
-    const sourceParent = text(raw["parent_message_uuid"]);
+    const sourceParent = claudeParent(raw["parent_message_uuid"]);
     const parentMessage = sourceParent ? topology.sourceIds.get(sourceParent) : undefined;
     const model = text(raw["model"] ?? raw["model_name"] ?? raw["model_slug"]);
     if (model && !models.includes(model)) models.push(model);

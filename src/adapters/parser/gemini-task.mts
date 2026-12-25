@@ -1,3 +1,4 @@
+import type { WorkResources } from "./work-resources.mts";
 import type { RecordExtractionObserver } from "../../app/parser/adapter.mts";
 import { isJsonObject, type JsonObject, type JsonValue } from "../../core/contracts/types.mts";
 
@@ -25,7 +26,7 @@ export class GeminiTasks {
       if (id && name && !this.#childNames.has(id)) this.#childNames.set(id, name);
     }
   }
-  process(owner: string): JsonObject | undefined {
+  process(owner: string, agentPool?:WorkResources): JsonObject | undefined {
     const task = this.#tasks.get(owner), turn = this.#turns.get(owner);
     const events = array(at(turn, 3, 4));
     if (!task || !events.length) return;
@@ -66,6 +67,16 @@ export class GeminiTasks {
     }
     for (const [id, entry] of children) {
       const child = this.#children.get(id), childContent: JsonObject[] = [];
+      if(agentPool && child && child["owner_message_id"]){
+        const snapshot=entry.snapshots.at(-1);
+        entry.block["text"]=text(child["status"])??entry.title;
+        if(child["owner_message_id"]===owner&&snapshot){
+          const path=agentPool.text("task.json",JSON.stringify(child),"application/json");
+          delete entry.block["text"];
+          entry.block["content"]=[{type:"tool",kind:"activity",title:entry.title,output_resource:path}];
+        }else delete entry.block["content"];
+        continue;
+      }
       // A snapshot belongs to the parent observation; a child's actual answer
       // belongs to the distinct child Front, even when two tasks share a title.
       childContent.push({ type: "status", title: "Gemini task snapshots", text: JSON.stringify({ conversation_id: id, snapshots: entry.snapshots }, null, 2), format: "text" });
@@ -80,7 +91,10 @@ export class GeminiTasks {
     }
     // Keep unknown event kinds and future fields, without presenting raw arrays
     // as prose or pretending their semantics are understood.
-    content.push({ type: "status", title: "Gemini task source", format: "text", text: JSON.stringify({ message_id: owner, parent: task["parent"] ?? null, automatic: task["automatic"] ?? false, events }, null, 2) });
+    if(agentPool){
+      const ref=agentPool.text("events.json",JSON.stringify({owner,task,events}),"application/json");
+      content.push({type:"tool",kind:"activity",title:"Gemini · "+events.length,output_resource:ref});
+    }else content.push({ type: "status", title: "Gemini task source", format: "text", text: JSON.stringify({ message_id: owner, parent: task["parent"] ?? null, automatic: task["automatic"] ?? false, events }, null, 2) });
     return { type: "reasoning", title: text(task["summary"]) ?? "Gemini task process", content };
   }
 }

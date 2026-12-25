@@ -32,11 +32,11 @@ async function temporary(run: (root: string) => Promise<void>): Promise<void> {
   }
 }
 
-test("fresh Library creates 34 independent records and preserves preset IDs across libraries", async () => temporary(async root => {
+test("fresh Library creates 35 independent records and preserves preset IDs across libraries", async () => temporary(async root => {
   const records = await createRecordLibrary(root, input);
-  assert.equal(records.length, 34);
+  assert.equal(records.length, 35);
   assert.equal(records.filter(r => r.kind === "contentTime").length, 17);
-  assert.equal(records.filter(r => r.kind === "identity").length, 14);
+  assert.equal(records.filter(r => r.kind === "identity").length, 15);
   for (const r of records) assert.deepEqual((await readStoredRecord(root, r.kind, r.path)).value, r.value);
   const names = await readdir(root); assert(!names.includes("Data")); assert(!names.includes("Cloudig")); assert(names.includes("CloudigLibrary.json"));
   const before = await readFile(path.join(root, "CloudigLibrary.json"));

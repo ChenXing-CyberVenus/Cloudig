@@ -10,6 +10,7 @@ export const INTERACTIVE_LIMITS = Object.freeze({
   inlineMaximumHeight: 640,
   assetMemoryBytes: 64 * 1024 * 1024,
   assetReadConcurrency: 4,
+  offscreenGraceMs: 4000,
   officeParts: 256,
   officePartBytes: 32 * 1024 * 1024,
   officeTotalBytes: 64 * 1024 * 1024,
@@ -39,6 +40,7 @@ export type InteractivePackage = Readonly<{
   documents?: readonly string[];
   /** Runtime-only read view of an attachment, never serialized to records. */
   preview?: boolean;
+  observeVisibility?: boolean;
 }>;
 
 // The user explicitly chose session-only progress for 1.0.2. This map is never

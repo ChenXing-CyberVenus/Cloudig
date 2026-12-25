@@ -93,7 +93,7 @@ export function formatEndpoint(value: JsonValue, locale: TimeLocale): string {
     case "now": return locale === "zh-CN" ? "现今" : "Now";
     case "infinite_past": return locale === "zh-CN" ? "无限久前" : "Infinite past";
     case "infinite_future": return locale === "zh-CN" ? "无限久后" : "Infinite future";
-    case "unknown": return locale === "zh-CN" ? "不知何时" : "Unknown time";
+    case "unknown": return locale === "zh-CN" ? "不知何时" : "Sometime";
     case "whenever": return locale === "zh-CN" ? "无论何时" : "Whenever";
     case "sovereign": return formatSovereign(value, locale);
     default: throw new TypeError(`Unsupported endpoint kind ${String(value["kind"])}`);

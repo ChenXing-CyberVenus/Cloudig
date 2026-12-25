@@ -678,7 +678,7 @@ test("Grok Light preserves public thought, user newlines, owned images, Mermaid,
   const first = await parseExporterHtmlToDraft({ filePath: filePath(grokFixture) });
   const second = await parseExporterHtmlToDraft({ filePath: filePath(grokFixture) });
   assert.equal(first.adapter.id, "grok-light-dom-v2");
-  assert.equal(first.adapter.version, "3.0.10");
+  assert.equal(first.adapter.version, "3.0.15");
   assert.deepEqual(first.draft, second.draft);
   const conversation = fullConversation(first.draft, { id: first.adapter.id, version: first.adapter.version });
   assert.deepEqual(conversation["models"], ["grok-fixture"]);
@@ -2192,4 +2192,35 @@ test("parse cancellation stops the current file, leaves later work unstarted, an
   } finally {
     await scope.cleanup();
   }
+});
+
+test("standalone Library references stay between paragraphs and require unique file identity in the same reply",async()=>{
+  const scope=await disposable();
+  try {
+    const html=await readFile(fixture,"utf8"),payload=jsonScript(html,"chatgpt-export-data");
+    const link="[Notes](https://chatgpt.com/library?file_id=doc-1&account_id=personal)";
+    const part={type:"attachment",id:"one",name:"Notes",library_file_id:"doc-1",message_id:"a",availability:"metadata_only"};
+    const project=async(body:string,parts:JsonObject[])=>{
+      payload["items"]=[{kind:"user",message_id:"u",parts:[{type:"md",text:"Question"}]},
+        {kind:"assistant",message_id:"a",parts:[{type:"md",text:body},...parts]}];
+      const filePath=path.join(scope.base,"linked.html");
+      await writeFile(filePath,replaceJsonScript(html,"chatgpt-export-data",payload));
+      const {parsed}=await extractHtmlRecord({filePath,temporaryRoot:scope.base});
+      if(body===text && parts.length===1 && parts[0]?.["message_id"]==="a"){
+        const file=(parsed.draft["resources"] as JsonObject[])[0]!;
+        assert.equal(file["url"],"https://chatgpt.com/library?file_id=doc-1&account_id=personal");
+      }
+      return (parsed.draft["messages"] as JsonObject[])[1]!["content"] as JsonObject[];
+    };
+    const text="Before\n\n"+link+"\n\nAfter";
+    const placed=await project(text,[part]);
+    assert.deepEqual(placed.map(b=>b["type"]),["markdown","attachment","markdown"]);
+    assert.equal(String(placed[2]!["text"]).trim(),"After");
+    for(const [body,files] of [[text,[part,{...part,id:"other"}]],[text,[{...part,message_id:"b"}]],
+      ["~~~\n"+text+"\n~~~",[part]],[text.replace("chatgpt.com","example.org"),[part]],
+      [text.replace("doc-1","doc-1&file_id=doc-2"),[part]]] as const){
+      const blocks=await project(body,[...files]);
+      assert.equal(blocks[0]!["text"],body);
+    }
+  }finally{await scope.cleanup();}
 });

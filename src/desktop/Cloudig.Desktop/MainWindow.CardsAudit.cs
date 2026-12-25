@@ -28,6 +28,27 @@ public partial class MainWindow
                 await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type, x, y, button = "left", buttons = type == "mousePressed" ? 1 : 0, clickCount = 1 }));
             await Task.Delay(80);
         }
+        if (audit.Query.Contains("assistant-review=", StringComparison.Ordinal))
+        {
+            await VerifyAssistantCardsAsync(audit, Read, Capture, Check, Point);
+            TraceVisualAudit("reader-assistant-pointer-passed");
+            return;
+        }
+        if (audit.Query.Contains("source-discussion=1", StringComparison.Ordinal))
+        {
+            await Check("!!document.querySelector('.cloudig-message-link:enabled')");
+            await Check("!!document.querySelector('.cloudig-message .cloudig-source-mark')");
+            await Point(".cloudig-message .cloudig-source-mark", false);
+            await Capture("source-mark");
+            await Point(".cloudig-message-link:enabled", false);
+            await Capture("reply");
+            await Point(".cloudig-message-link:enabled");
+            await Check("!!document.querySelector('[data-search-focus=true]')");
+            await Task.Delay(150);
+            await Capture("target");
+            TraceVisualAudit("reader-discussion-pointer-passed");
+            return;
+        }
         async Task Label(string scope, string zh, string en)
         {
             var found = await Read($$"""

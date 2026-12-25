@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>采云 · 范例取件</title>
+<style>
+:root{color-scheme:light dark;--paper:#f7f2e8;--ink:#352a25;--dim:#705d50;--seal:#a5312b;--white:#fff9ee;--line:#d8cab9}
+@media(prefers-color-scheme:dark){:root{--paper:#201e2b;--ink:#f6eedd;--dim:#c2b8d3;--seal:#e3bd8b;--white:#292034;--line:#50475f}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:980px;padding:5vh 5vw 10vh;background:var(--paper);color:var(--ink);font:16px/1.65 'Microsoft YaHei',sans-serif}
+header{border-top:4px double var(--seal);border-bottom:1px solid var(--line);padding:20px 0}h1{font:700 clamp(32px,5vw,44px) SimSun,serif;letter-spacing:2px;margin:10px 0}b{color:var(--seal);letter-spacing:2px;font:600 17px Georgia,serif}p,small{color:var(--dim)}p{margin:8px 0 16px}small{display:block;font-size:13px}
+button,input,select{background:transparent;border:1px solid var(--line);border-radius:7px;font:inherit;padding:7px 12px;color:var(--ink)}button,select{cursor:pointer}button{color:var(--seal);border-color:var(--seal);font-weight:600}button:hover,#choose{color:var(--white);background:var(--seal)}button:disabled{opacity:.6}button:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+#status{position:sticky;top:0;background:var(--paper);padding:12px 0;color:var(--seal);font-weight:bold}#filters{display:flex;gap:10px;flex-wrap:wrap}#q{flex:1;min-width:140px}
+section{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}strong{overflow-wrap:anywhere}section button{min-width:94px;font-size:14px}#list{margin-top:14px;border-top:2px solid var(--line)}@media(max-width:540px){section{grid-template-columns:1fr 1fr}strong{grid-column:1/-1}}
+</style>
+<main>
+<header>
+<b>Cloudig　/　离线范例</b>
+<h1>采云范例取件</h1>
+<p>选择同目录下的 <strong>Cloudig-Examples.zip</strong>，无需解压。可单独保存原版 HTML，或保存供采云阅读的对话 JSON。</p>
+<button id="choose">选择压缩包</button><input hidden type="file" accept=".zip" id="archive">
+</header>
+<div role="status" id="status" aria-live="polite">文件只在本机读取，校验通过后才会保存。</div>
+<div id="catalog" hidden>
+<div id="filters"><input type="search" id="q" placeholder="搜索平台或范例" aria-label="搜索平台或范例"><select id="select" aria-label="书签档位"><option value="">全部档位</option><option>轻装</option><option>全量</option><option>整树</option></select></div>
+<div id="list"></div>
+</div>
+</main>
+<script>
+'use strict';
+/*DECODER*/
+const meta=/*BUNDLE*/null;
+const $=id=>document.getElementById(id);
+const show=text=>{$('status').textContent=text};
+const read=async(file,start,size)=>new Uint8Array(await file.slice(start,start+size).arrayBuffer());
+async function openBundle(zip){
+  if(!zip||zip.size!==meta.bytes)throw Error('请选择与本页配套的完整 Cloudig-Examples.zip。');
+  const bytes=await read(zip,meta.offsets[0],meta.indexBytes);
+  const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+  if(Array.from(sum,n=>n.toString(16).padStart(2,'0')).join('')!==meta.digest)throw Error('清单校验失败，请检查压缩包与取件页是否配套。');
+  const index=JSON.parse(new TextDecoder().decode(bytes));
+  const offsets=new Map(index.packs.map((p,i)=>[p.sha256,meta.offsets[i+1]]));
+  const readPart=(hash,size)=>read(zip,offsets.get(hash),size);
+  return {index,readPart};
+}
+const mib=bytes=>(bytes/1048576).toFixed(2)+' MiB';
+function make(tag,label){const n=document.createElement(tag);if(label)n.textContent=label;return n}
+function display({index,readPart}){
+  const rows=[];
+  const root=$('list');root.replaceChildren();
+  for(let i=0;i<index.files.length;i+=2){
+    const html=index.files[i],json=index.files[i+1];
+    const filename=html.path.slice(5,-5);
+    const row=make('section'),caption=make('strong',filename);
+    caption.append(make('small','还原大小　HTML '+mib(html.bytes)+'　·　JSON '+mib(json.bytes)));
+    row.append(caption);root.append(row);rows.push({row,filename});
+    for(const [file,ext] of [[html,'html'],[json,'json']]){
+      const name=filename+'.'+ext;
+      const button=make('button',ext.toUpperCase()+' ↓');
+      button.setAttribute('aria-label','保存 '+name);
+      button.onclick=async()=>{
+        if($('choose').disabled)return;
+        button.disabled=$('choose').disabled=true;
+        try{
+          show('正在还原并校验 '+name+'…');
+          const out=await unpackExample(index,file,readPart);
+          const link=make('a');
+          link.download=name;
+          const url=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+          link.href=url;document.body.append(link);link.click();link.remove();
+          setTimeout(()=>URL.revokeObjectURL(url),30000);
+          show('校验通过，已请求浏览器保存 '+name);
+        }catch{show('文件校验或解压失败。请重新选择完整的压缩包。')}
+        finally{button.disabled=$('choose').disabled=false}
+      };
+      row.append(button);
+    }
+  }
+  function filter(){
+    const q=$('q').value.trim().toLowerCase(),tier=$('select').value;
+    let n=0;
+    for(const {row,filename} of rows){
+      const ok=filename.toLowerCase().includes(q)&&(!tier||filename.split('-')[1]===tier);
+      row.style.display=ok?'':'none';if(ok)n++;
+    }
+    show('当前显示 '+n+' / '+rows.length+' 份范例');
+  }
+  $('q').oninput=$('select').onchange=filter;filter();$('catalog').hidden=false;
+}
+$('choose').onclick=()=>$('archive').click();
+$('archive').onchange=async()=>{
+  const file=$('archive').files[0];if(!file)return;
+  $('archive').value='';$('catalog').hidden=true;
+  try{display(await openBundle(file))}catch(err){show(err.message)}
+};
+</script>
+</html>

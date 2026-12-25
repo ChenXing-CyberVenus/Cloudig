@@ -193,15 +193,43 @@ export async function readJsonRange(
   }
 }
 
+/** Grok/X exports mix unquoted 64-bit identifiers with ordinary JSON. Quote
+ * just integer tokens outside strings before the strict reader can round them.
+ * The original byte range and fingerprint are unchanged. */
+export function preserveNativeIntegers(source: string): string {
+  let start=0, result="";
+  for(let i=0;i<source.length;){
+    const ch=source.charCodeAt(i);
+    if(ch===34) {
+      i++;
+      while(i<source.length){
+        const c=source.charCodeAt(i++);
+        if(c===34)break;
+        if(c===92)i++;
+      }
+    } else if(ch===45 || (ch>=48 && ch<=57)){
+      const at=i++;
+      while(i<source.length && /[\d.eE+-]/u.test(source[i]!))i++;
+      if(i-at<16)continue;
+      const n=source.slice(at,i);
+      if(/^-?[1-9]\d+$/u.test(n) && !Number.isSafeInteger(Number(n))) {
+        result+=source.slice(start,at)+JSON.stringify(n);start=i;
+      }
+    } else i++;
+  }
+  return start?result+source.slice(start):source;
+}
+
 export async function parseJsonRange(
   filePath: string,
   range: JsonArrayRange,
-  options: Readonly<{ signal?: AbortSignal; onProgress?: (completedBytes: number) => void }> = {}
+  options: Readonly<{ signal?: AbortSignal; nativeIntegers?:boolean; onProgress?: (completedBytes: number) => void }> = {}
 ): Promise<Readonly<{ value: JsonValue; fingerprint: ByteFingerprint }>> {
   const read = await readJsonRange(filePath, range, options);
   let value: unknown;
   try {
-    value = parseRecordJson(new TextDecoder("utf-8", { fatal: true }).decode(read.bytes));
+    const raw=new TextDecoder("utf-8", { fatal: true }).decode(read.bytes);
+    value = parseRecordJson(options.nativeIntegers ? preserveNativeIntegers(raw) : raw);
   } catch (error) {
     throw new SyntaxError(`Invalid JSON in top-level array item ${range.index} at byte ${range.offset}`, { cause: error });
   }

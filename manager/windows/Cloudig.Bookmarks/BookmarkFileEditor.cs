@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Cloudig.Bookmarks;
 
-public sealed class BookmarkFileEditor : IBookmarkMutator
+public sealed partial class BookmarkFileEditor : IBookmarkMutator
 {
     private const string FolderTag = "cloudig_folder";
     private const string ManagedTag = "cloudig_managed";
@@ -79,9 +79,13 @@ public sealed class BookmarkFileEditor : IBookmarkMutator
         NativeBookmarkOwnership.Load(_backupRoot,_target)?.Project(document["roots"]!.AsObject());
         var counters = new Counters();
         string managedFolderGuid;
-        var changed = operation is BookmarkOperation.InstallOrRepair
-            ? InstallOrRepair(document, utcNow, counters, out managedFolderGuid)
-            : Remove(document, counters, out managedFolderGuid);
+        var changed = operation switch
+        {
+            BookmarkOperation.InstallOrRepair => InstallOrRepair(document, utcNow, counters, out managedFolderGuid),
+            BookmarkOperation.Remove => Remove(document, counters, out managedFolderGuid),
+            BookmarkOperation.UpdateInstalled => UpdateInstalled(document, utcNow, counters, out managedFolderGuid),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
         var checksums = ChromeBookmarkChecksums.Compute(document);
         if (!changed)
         {
@@ -290,6 +294,7 @@ public sealed class BookmarkFileEditor : IBookmarkMutator
                 nodeChanged |= MigrateMeta(meta, IdTag, LegacyIdTag, definition.VariantId);
                 nodeChanged |= MigrateMeta(meta, VersionTag, LegacyVersionTag, definition.Version);
                 nodeChanged |= MigrateMeta(meta, HashTag, LegacyHashTag, definition.Sha256);
+                nodeChanged |= SetIfDifferent(meta, ScriptHashTag, LiveUpdate.Hash(definition.Url));
                 nodeChanged |= SetIfDifferent(meta, ProfileTag, expected.EffectiveProfile);
             }
             nodeChanged |= SetIfDifferent(meta, DefaultTitleTag, expectedTitle);
@@ -438,7 +443,8 @@ public sealed class BookmarkFileEditor : IBookmarkMutator
             var receipt=VerifiedReceipt(node);
             items.Add(new(BookmarkJson.RequiredString(node,"id"),FolderGuid(node),index,ManagedVariantId(node),
                 BookmarkJson.RequiredString(node,"name"),BookmarkJson.RequiredString(node,"url"),
-                receipt?.DefaultTitle ?? (string?)meta[DefaultTitleTag],receipt?.Version ?? MetaValue(meta,VersionTag,LegacyVersionTag)));
+                receipt?.DefaultTitle ?? (string?)meta[DefaultTitleTag],receipt?.Version ?? MetaValue(meta,VersionTag,LegacyVersionTag),
+                receipt is not null || HasInstalledBytes(node,meta)));
         }
         if (items.Select(n=>n.Slot).Distinct().Count()!=items.Count || items.Select(n=>n.Guid).Distinct().Count()!=items.Count)
             throw new InvalidDataException("Ambiguous managed bookmark identity.");
@@ -662,6 +668,7 @@ public sealed class BookmarkFileEditor : IBookmarkMutator
             [IdTag] = definition.VariantId,
             [VersionTag] = definition.Version,
             [HashTag] = definition.Sha256,
+            [ScriptHashTag] = LiveUpdate.Hash(definition.Url),
             [ProfileTag] = effectiveProfile,
             [DefaultTitleTag] = title
         };

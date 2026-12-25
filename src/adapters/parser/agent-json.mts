@@ -3,10 +3,16 @@
 // `fromMessages`; keep this adapter's probing code permissive rather than
 // duplicating a second schema type for every vendor's event envelope.
 // @ts-nocheck
+import { embeddedBase64DataUrl, inferImageMime } from "./embedded-data.mts";
+import { isDeepStrictEqual } from "node:util";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { extractSession, isDshHeader, isAntigravityStep, sessionAdapters } from "./agent-session.mts";
 import { streamAgentJsonl } from "./agent-jsonl-stream.mts";
+import { claudeTranscript } from "./claude-code-transcript.mts";
+import { kimiCodeMessages } from "./kimi-code.mts";
 import { planCodexChain, codexChainRecords } from "./codex-storage-chain.mts";
+import { CodexVisualizations } from "./codex-visualize.mts";
 import type { JsonObject, JsonValue } from "../../core/contracts/types.mts";
 import { isJsonObject } from "../../core/contracts/types.mts";
 import type { AdapterManifest, SourceMessageFacts } from "../../app/parser/adapter.mts";
@@ -18,17 +24,18 @@ import type { CapturedSourceTime, ExtractedRecord } from "../../app/parser/recor
  * enough to select an adapter.  This module only projects source facts into
  * the existing Conversation draft; it does not create a second Reader model.
  */
-export type AgentFamily = "cline-api" | "cline-ui" | "sillytavern" | "kimi-code" | "claude-code" | "codex";
+export type AgentFamily = "cline-api" | "cline-ui" | "sillytavern" | "kimi-code" | "claude-code" | "codex" | "dsh" | "antigravity";
 
 type AgentProbe = Readonly<{ family: AgentFamily; format: "json" | "jsonl"; platform: string; payload: string; adapter: AdapterManifest }>;
 
 const manifests: Readonly<Record<AgentFamily, AdapterManifest>> = {
-  "cline-api": { id: "cline-api-json", version: "1.0.2", family: "cline", routes: [{ format: "json", platform: "cline", payload: "cline-api-json", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: [{ adapter: "cline-api-json", version: "1.0.1", action: "reparse_source" }] },
-  "cline-ui": { id: "cline-ui-messages-json", version: "1.0.2", family: "cline", routes: [{ format: "json", platform: "cline", payload: "cline-ui-messages-json", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: [{ adapter: "cline-ui-messages-json", version: "1.0.1", action: "reparse_source" }] },
-  sillytavern: { id: "sillytavern-message-jsonl", version: "1.0.2", family: "sillytavern", routes: [{ format: "jsonl", platform: "sillytavern", payload: "sillytavern-message-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: [{ adapter: "sillytavern-message-jsonl", version: "1.0.1", action: "reparse_source" }] },
-  "kimi-code": { id: "kimi-code-wire-jsonl", version: "1.0.3", family: "kimi-code", routes: [{ format: "jsonl", platform: "kimi-code", payload: "kimi-code-wire-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: [{ adapter: "kimi-code-wire-jsonl", version: "1.0.2", action: "reparse_source" }] },
-  "claude-code": { id: "claude-code-session-jsonl", version: "1.0.3", family: "claude-code", routes: [{ format: "jsonl", platform: "claude-code", payload: "claude-code-session-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: [{ adapter: "claude-code-session-jsonl", version: "1.0.2", action: "reparse_source" }] },
-  codex: { id: "codex-rollout-jsonl", version: "1.0.9", family: "codex", routes: [{ format: "jsonl", platform: "codex", payload: "codex-rollout-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: [{ adapter: "codex-rollout-jsonl", version: "1.0.8", action: "reparse_source" }] }
+  ...sessionAdapters,
+  "cline-api": { id: "cline-api-json", version: "1.0.3", family: "cline", routes: [{ format: "json", platform: "cline", payload: "cline-api-json", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: ["1.0.0", "1.0.1", "1.0.2"].map(version=>({adapter:"cline-api-json",version,action:"reparse_source" as const})) },
+  "cline-ui": { id: "cline-ui-messages-json", version: "1.0.3", family: "cline", routes: [{ format: "json", platform: "cline", payload: "cline-ui-messages-json", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: ["1.0.0", "1.0.1", "1.0.2"].map(version=>({adapter:"cline-ui-messages-json",version,action:"reparse_source" as const})) },
+  sillytavern: { id: "sillytavern-message-jsonl", version: "1.0.3", family: "sillytavern", routes: [{ format: "jsonl", platform: "sillytavern", payload: "sillytavern-message-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: ["1.0.0", "1.0.1", "1.0.2"].map(version=>({adapter:"sillytavern-message-jsonl",version,action:"reparse_source" as const})) },
+  "kimi-code": { id: "kimi-code-wire-jsonl", version: "1.0.6", family: "kimi-code", routes: [{ format: "jsonl", platform: "kimi-code", payload: "kimi-code-wire-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5"].map(version=>({adapter:"kimi-code-wire-jsonl",version,action:"reparse_source" as const})) },
+  "claude-code": { id: "claude-code-session-jsonl", version: "1.0.5", family: "claude-code", routes: [{ format: "jsonl", platform: "claude-code", payload: "claude-code-session-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4"].map(version=>({adapter:"claude-code-session-jsonl",version,action:"reparse_source" as const})) },
+  codex: { id: "codex-rollout-jsonl", version: "1.0.11", family: "codex", routes: [{ format: "jsonl", platform: "codex", payload: "codex-rollout-jsonl", profile: "container" }], target: "cloudig/conversation/1.0.0", update_from: ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10"].map(version=>({adapter:"codex-rollout-jsonl",version,action:"reparse_source" as const})) }
 };
 
 const object = (value: unknown): JsonObject => isJsonObject(value) ? value : {};
@@ -44,6 +51,9 @@ const finiteTime = (value: unknown): string | undefined => {
 };
 const stem = (file: string): string => path.parse(file.replace(/\.jsonl\.zst$/iu, ".jsonl")).name;
 
+export function agentFamilyForAdapter(id:string): AgentFamily | undefined {
+  return (Object.keys(manifests) as AgentFamily[]).find(family => manifests[family].id === id);
+}
 export function agentManifest(family: AgentFamily): AdapterManifest { return manifests[family]; }
 
 function looksLikeClineUi(value: unknown): boolean {
@@ -74,6 +84,9 @@ export function probeAgentJson(value: unknown): AgentProbe | undefined {
 }
 
 export function probeAgentJsonl(values: readonly JsonObject[]): AgentProbe | undefined {
+  const first=values[0];
+  const family = first && isDshHeader(first) ? "dsh" : first && isAntigravityStep(first) ? "antigravity" : undefined;
+  if (family) return { family, format:"jsonl", platform:family, payload:manifests[family].id, adapter:manifests[family] };
   if (values.some(looksLikeClaudeCode)) return { family: "claude-code", format: "jsonl", platform: "claude-code", payload: "claude-code-session-jsonl", adapter: manifests["claude-code"] };
   if (values.some(looksLikeKimi) && values.some(v => v["type"] === "turn.prompt")) return { family: "kimi-code", format: "jsonl", platform: "kimi-code", payload: "kimi-code-wire-jsonl", adapter: manifests["kimi-code"] };
   if (values.some(looksLikeCodex)) return { family: "codex", format: "jsonl", platform: "codex", payload: "codex-rollout-jsonl", adapter: manifests.codex };
@@ -109,9 +122,21 @@ function contentValue(value: unknown, kind: "text" | "reasoning" = "text"): Json
     const block = object(item), type = String(block["type"] ?? "text");
     if (type === "thinking" || type === "think" || type === "reasoning" || type === "summary_text" || type === "summary") return contentValue(block["thinking"] ?? block["think"] ?? block["text"] ?? block["content"], "reasoning");
     if (type === "text" || type === "output_text" || type === "input_text") return contentValue(block["text"] ?? block["content"], "text");
-    if (type === "tool_use" || type === "function_call") { const call = text(block["id"]) ?? text(block["call_id"]), name = text(block["name"]) ?? "tool"; return [part("tool", name, { kind: "call", title: name, ...(call ? { call } : {}), input: block["input"] ?? block["arguments"] ?? null })]; }
+    if (type === "tool_use" || type === "server_tool_use" || type === "function_call") { const call = text(block["id"]) ?? text(block["call_id"]), name = text(block["name"]) ?? "tool"; return [part("tool", name, { kind: "call", title: name, ...(call ? { call } : {}), input: block["input"] ?? block["arguments"] ?? null })]; }
     if (type === "tool_result" || type === "function_call_output") { const call = text(block["tool_use_id"]) ?? text(block["call_id"]), output = block["content"] ?? block["output"] ?? null; return [part("tool", "tool result", { kind: "result", ...(call ? { call } : {}), output })]; }
-    return [{ type: "unknown", kind: type, data: block }];
+    if (type === "refusal" && text(block["refusal"] ?? block["text"])) return [part("markdown",block["refusal"] ?? block["text"])];
+    if (type === "redacted_thinking") return [{type:"reasoning",title:"Redacted reasoning"}];
+    if (["image","input_image","document","file"].includes(type)) {
+      const src = object(block["source"]), url = text(block["image_url"]) ?? text(src["url"]);
+      const encoded = text(src["data"]) ?? text(block["data"]);
+      const mime = text(src["media_type"]) ?? text(block["mime_type"]) ?? (encoded ? inferImageMime(encoded) : undefined);
+      const uri = url?.startsWith("data:") ? url : encoded && (src["type"] === "base64" || mime) ? "data:"+(mime || "application/octet-stream")+";base64,"+encoded : undefined;
+      if (uri) try {
+        const bytes = embeddedBase64DataUrl(uri);
+        return [{type:"embedded-agent-resource", bytes, name:text(block["filename"]) ?? text(block["title"]) ?? text(src["name"])}];
+      } catch { /* Preserve unrecognized input below without inventing image bytes. */ }
+    }
+    return [{type:"unknown",kind:type || "unrecognized",text:text(block["text"]) ?? JSON.stringify(block)}];
   });
   return [];
 }
@@ -150,7 +175,7 @@ function isCodexSystemContext(value: unknown): boolean {
  * Keep the source thread as the local source key, but do not invent a model
  * when the envelope does not provide one.
  */
-function codexExternalAgentEnvelope(value: unknown): Readonly<{ sourceThreadId?: string; text: string; kind: "delegation" | "question" }> | undefined {
+export function codexExternalAgentEnvelope(value: unknown): Readonly<{ sourceThreadId?: string; text: string; kind: "delegation" | "question" }> | undefined {
   const body = wireText(value).trim();
   const delegation = /^<codex_delegation>\s*([\s\S]*?)\s*<\/codex_delegation>\s*$/iu.exec(body);
   const question = /^<send_user_message_question_reply>\s*([\s\S]*?)\s*<\/send_user_message_question_reply>\s*$/iu.exec(body);
@@ -193,7 +218,7 @@ function codexToolTitle(output: unknown): string {
 
 function isClaudeCodeLocalCommand(value: unknown): boolean {
   const body = wireText(value).trimStart();
-  return /^(?:<(?:local-command-caveat|command-name|command-message|command-args)\b)/iu.test(body);
+  return /^(?:<(?:local-command-(?:caveat|stdout|stderr)|command-name|command-message|command-args)\b)/iu.test(body);
 }
 
 function isClaudeCodeToolResult(value: unknown): boolean {
@@ -216,10 +241,23 @@ function sourceFor(input: Readonly<{ file: string; bytes: number; sha256: string
   return { ...input, format, platform };
 }
 
-function fromMessages(input: Readonly<{ family: AgentFamily; source: Readonly<{ file: string; bytes: number; sha256: string }>; format: "json" | "jsonl"; platform: string; messages: JsonObject[]; facts: SourceMessageFacts[]; title?: string; models?: string[]; captured?: CapturedSourceTime }>): ExtractedRecord {
+function fromMessages(input: Readonly<{ family: AgentFamily; source: Readonly<{ file: string; bytes: number; sha256: string }>; format: "json" | "jsonl"; platform: string; resources?: JsonObject[]; messages: JsonObject[]; facts: SourceMessageFacts[]; title?: string; models?: string[]; captured?: CapturedSourceTime }>): ExtractedRecord {
   const manifest = manifests[input.family], dates = input.messages.flatMap(m => typeof m["timestamp"] === "string" ? [String(m["timestamp"])] : []).sort();
   const defaultTitle = stem(input.source.file).replace(/-life\d+(?:-\d+)?$/iu, "");
-  const draft: JsonObject = { platform: input.platform, source: sourceFor(input.source, input.format, input.platform), title: input.title ?? defaultTitle, messages: input.messages,
+  const resources = input.resources ?? [], byHash = new Map(resources.filter(r => r.sha256).map(r => [r.sha256, r.id]));
+  for (const m of input.messages) m.content = m.content.map(block => {
+    if (block.type !== "embedded-agent-resource") return block;
+    const {bytes,name}=block, kind=bytes.mime.startsWith("image/")?"image":"file";
+    let resource = byHash.get(bytes.sha256);
+    if (!resource) {
+      resource="r"+(resources.length+1);
+      byHash.set(bytes.sha256,resource);
+      resources.push({id:resource,kind,availability:"embedded",mime:bytes.mime,bytes:bytes.byteLength,sha256:bytes.sha256,
+        ...(name?{name}:{}),...(bytes.byteLength?{data_base64:bytes.dataBase64}:{})});
+    }
+    return {type:kind==="image"?"image":"attachment",resource};
+  });
+  const draft: JsonObject = { ...(resources.length?{resources}:{}), platform: input.platform, source: sourceFor(input.source, input.format, input.platform), title: input.title ?? defaultTitle, messages: input.messages,
     ...(input.models?.length ? { models: [...new Set(input.models)] } : {}), ...(dates.length ? { message_time: { start: dates[0]!, end: dates.at(-1)! } } : {}) };
   return { parsed: { draft, adapter: manifest, sourceFingerprint: input.source, systemLogErrors: [] }, facts: { messages: input.facts, ...(input.captured ? { captured: input.captured } : {}) } };
 }
@@ -285,98 +323,84 @@ function sillyTavern(root: JsonObject[], source: Readonly<{ file: string; bytes:
 }
 
 function claudeCode(root: JsonObject[], source: Readonly<{ file: string; bytes: number; sha256: string }>, captured?: CapturedSourceTime): ExtractedRecord {
+  const transcript = claudeTranscript(root);
   const messages: JsonObject[] = [], facts: SourceMessageFacts[] = [], models: string[] = [];
-  for (const raw of root) {
-    const rawType = text(raw["type"]), rawSubtype = text(raw["subtype"]);
-    if (rawType === "system") {
-      const id = text(raw["uuid"]) ?? `m${messages.length + 1}`;
-      const parent = text(raw["parentUuid"]), subtypeTitle = rawSubtype && /compact/iu.test(rawSubtype)
-        ? "Claude Code compaction"
-        : rawSubtype ? `Claude Code system event · ${rawSubtype}` : "Claude Code system event";
-      const timestamp = finiteTime(raw["timestamp"]);
-      messages.push({ id, ...(parent ? { parent } : messages.length ? { parent: messages[messages.length - 1]!["id"]! } : {}), role: "system", ...(timestamp ? { timestamp } : {}), content: [{ type: "status", title: subtypeTitle, text: claudeCodeSystemText(raw), format: "text" }] });
-      facts.push({ id, ...(parent ? { parent } : {}), role: "system" });
-      continue;
-    }
-    const message = object(raw["message"]), sourceRole = text(message["role"]);
-    if (!sourceRole || !["user", "assistant", "system"].includes(sourceRole)) continue;
-    const id = text(raw["uuid"]) ?? `m${messages.length + 1}`;
-    const parent = text(raw["parentUuid"]), model = text(message["model"]);
-    if (model && model !== "<synthetic>") models.push(model);
-    const value = message["content"];
-    const compactionSummary = sourceRole === "user" && isClaudeCodeCompactionSummary(value);
-    const localCommand = sourceRole === "user" && isClaudeCodeLocalCommand(value);
-    const toolResult = sourceRole === "user" && isClaudeCodeToolResult(value);
-    const synthetic = sourceRole === "assistant" && model === "<synthetic>" && /^No response requested\.?$/iu.test(wireText(value).trim());
-    const role = compactionSummary || localCommand || synthetic ? "system" : toolResult ? "tool" : sourceRole;
-    const content = compactionSummary
-      ? [{ type: "status", title: "Claude Code compaction summary", text: wireText(value), format: "text" }]
-      : localCommand
-      ? [{ type: "status", title: "Claude Code local command", text: wireText(value), format: "text" }]
-      : synthetic
-        ? [{ type: "status", title: "Claude Code synthetic event", text: wireText(value), format: "text" }]
-        : contentValue(value);
-    if (!content.length && role !== "system") continue;
-    const timestamp = finiteTime(raw["timestamp"]);
-    messages.push({ id, ...(parent ? { parent } : messages.length ? { parent: messages[messages.length - 1]!["id"]! } : {}), role, ...(timestamp ? { timestamp } : {}), content });
-    facts.push({ id, ...(parent ? { parent } : {}), role, ...(model && model !== "<synthetic>" ? { model } : {}) });
+  const emitted: typeof transcript.rows = [];
+  for (const row of transcript.rows) {
+    const { id, raw } = row;
+    const message = object(raw["message"]), value = message["content"];
+    const role = raw["type"] === "system" ? "system" : text(message["role"]);
+    const model = text(message["model"]), timestamp = finiteTime(raw["timestamp"]);
+    const tool = role === "user" && isClaudeCodeToolResult(value);
+    const status = tool ? undefined : claudeCodeStatus(raw, role, value);
+    const speaker = tool ? "tool" : status ? "system" : role;
+    const content = status ? [status] : claudeCodeContent(value);
+    if (!content.length) continue;
+    const actualModel = speaker === "assistant" && model && model !== "<synthetic>" ? model : undefined;
+    if (actualModel) models.push(actualModel);
+    emitted.push(row);
+    messages.push({ id, role: speaker, ...(timestamp ? { timestamp } : {}), content });
+    facts.push({ id, role: speaker, ...(actualModel ? { model: actualModel } : {}) });
   }
-  return fromMessages({ family: "claude-code", source, format: "jsonl", platform: "claude-code", messages, facts, models, captured });
+
+  const limits = transcript.project(emitted);
+  for (const [i, row] of emitted.entries()) if (row.parent) {
+    messages[i]!["parent"] = row.parent;
+    facts[i] = { ...facts[i]!, parent: row.parent };
+  }
+  const result = fromMessages({ family: "claude-code", source, format: "jsonl", platform: "claude-code",
+    messages, facts, models, captured, title: transcript.title });
+  if (limits.length) result.parsed.draft["limitations"] = limits;
+  // Preserve meaningful filenames while letting native UUID filenames yield to the actual title.
+  if (transcript.title && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?: \(\d+\))?\.jsonl$/iu.test(source.file))
+    return { ...result, facts: { ...result.facts, genericFilename: true } };
+  return result;
+}
+
+function claudeCodeContent(value: unknown): JsonObject[] {
+  if (!Array.isArray(value)) return contentValue(value);
+  return value.flatMap(block => {
+    if (block?.type === "thinking" && text(block.signature) && ![block.thinking, block.text, block.content].some(v => text(v)?.trim()))
+      return [{ type: "reasoning", title: "Reasoning content unavailable" }];
+    return contentValue([block]);
+  });
+}
+
+function claudeCodeStatus(raw: JsonObject, role: string, value: unknown) {
+  const status = (title: string, body: string) => ({ type: "status", title, ...(body ? {text: body} : {}), format: "text" });
+  if (role === "system") {
+    const sub = text(raw["subtype"]);
+    const title = sub && /compact/iu.test(sub) ? "Claude Code compaction"
+      : sub ? "Claude Code system event · " + sub : "Claude Code system event";
+    return status(title, claudeCodeSystemText(raw));
+  }
+  if (role === "assistant") {
+    if (raw["isApiErrorMessage"] === true) return status("Claude Code API error", wireText(value));
+    if (object(raw["message"])["model"] === "<synthetic>" && /^No response requested\.?$/iu.test(wireText(value).trim()))
+      return status("Claude Code synthetic event", wireText(value));
+    return;
+  }
+  if (role !== "user") return;
+  const body = wireText(value), trimmed = body.trim();
+  if (raw["isCompactSummary"] === true || isClaudeCodeCompactionSummary(value))
+    return status("Claude Code compaction summary", body);
+  if (isClaudeCodeLocalCommand(value)) return status("Claude Code local command", body);
+  if (/^\[Request interrupted by user(?: for tool use)?\]$/iu.test(trimmed))
+    return status("Claude Code interruption", body);
+  if (raw["isMeta"] === true || /^<system-reminder(?:\s[^>]*)?>[\s\S]*<\/system-reminder>$/iu.test(trimmed))
+    return status("Claude Code context", body);
 }
 
 function kimiCode(root: JsonObject[], source: Readonly<{ file: string; bytes: number; sha256: string }>, captured?: CapturedSourceTime): ExtractedRecord {
-  const messages: JsonObject[] = [], facts: SourceMessageFacts[] = [], models: string[] = [], turns = new Map<string, JsonObject>();
-  const toolCalls = new Map<string, JsonObject>();
-  let currentTurnId: string | undefined;
-  const turnFor = (id: string | undefined): JsonObject | undefined => id ? turns.get(id) : undefined;
-  const addPart = (turn: JsonObject, value: JsonObject): void => { turn["parts"] = [...list(turn["parts"]), value]; };
-  for (const raw of root) {
-    const type = text(raw["type"]);
-    if (type === "turn.prompt") {
-      const id = String(raw["turnId"] ?? turns.size); currentTurnId = id;
-      turns.set(id, { id, prompt: raw["input"], parts: [], time: raw["time"] });
-      continue;
-    }
-    if (type === "llm.request") {
-      const model = text(raw["modelAlias"]) ?? text(raw["model"]), turn = turnFor(text(raw["turnId"]) ?? currentTurnId);
-      if (model) { models.push(model); if (turn) turn["model"] = model; }
-      continue;
-    }
-    if (type !== "context.append_loop_event") continue;
-    const event = object(raw["event"]), eventType = text(event["type"]), turnId = text(event["turnId"]) ?? currentTurnId, turn = turnFor(turnId);
-    if (!turn) continue;
-    currentTurnId = turnId;
-    if (eventType === "content.part") {
-      const partValue = object(event["part"]); addPart(turn, { kind: partValue["type"], text: partValue["text"] ?? partValue["think"] });
-    } else if (eventType === "tool.call") {
-      const call = text(event["toolCallId"]) ?? text(event["uuid"]), name = text(event["name"]) ?? text(object(event["display"])["skill_name"]) ?? "Kimi Code tool";
-      const record = { turnId, name, call, input: event["args"] ?? event["arguments"] ?? event["input"] ?? null };
-      if (call) toolCalls.set(call, record);
-      addPart(turn, { kind: "tool", title: name, call, toolKind: "call", input: record["input"] });
-    } else if (eventType === "tool.result") {
-      const call = text(event["toolCallId"]) ?? text(event["parentUuid"]), previous = call ? toolCalls.get(call) : undefined;
-      const result = object(event["result"]), output = result["output"] ?? result["content"] ?? result["text"] ?? event["result"] ?? null;
-      addPart(turn, { kind: "tool", title: previous?.["name"] ?? "Kimi Code tool result", call, toolKind: "result", output });
-    }
-  }
-  for (const turn of turns.values()) {
-    const id = `m${messages.length + 1}`, prompt = contentValue(turn["prompt"]), time = finiteTime(turn["time"]), model = text(turn["model"]);
-    messages.push({ id, ...(messages.length ? { parent: `m${messages.length}` } : {}), role: "user", ...(time ? { timestamp: time } : {}), content: prompt });
-    facts.push({ id, ...(messages.length > 1 ? { parent: `m${messages.length - 1}` } : {}), role: "user" });
-    const assistantId = `m${messages.length + 1}`;
-    const assistant = list(turn["parts"]).flatMap(item => {
-      const partValue = object(item);
-      if (partValue["kind"] === "tool") return [part("tool", text(partValue["title"]) ?? "Kimi Code tool", { kind: partValue["toolKind"] ?? "activity", ...(text(partValue["call"]) ? { call: text(partValue["call"]) } : {}), ...(partValue["input"] !== undefined ? { input: partValue["input"] } : {}), ...(partValue["output"] !== undefined ? { output: partValue["output"] } : {}) })];
-      return contentValue(partValue["text"], partValue["kind"] === "think" ? "reasoning" : "text");
-    });
-    if (assistant.length) { messages.push({ id: assistantId, parent: id, role: "assistant", ...(time ? { timestamp: time } : {}), ...(model ? { model } : {}), content: assistant }); facts.push({ id: assistantId, parent: id, role: "assistant", ...(model ? { model } : {}) }); }
-  }
-  return fromMessages({ family: "kimi-code", source, format: "jsonl", platform: "kimi-code", messages, facts, models, captured });
+  return fromMessages({ family: "kimi-code", source, format: "jsonl", platform: "kimi-code", captured,
+    ...kimiCodeMessages(root, contentValue, finiteTime) });
 }
 
 async function codex(root: AsyncIterable<JsonObject>, source: Readonly<{ file: string; bytes: number; sha256: string }>, captured?: CapturedSourceTime): Promise<ExtractedRecord> {
   const messages: JsonObject[] = [], facts: SourceMessageFacts[] = [], models: string[] = [];
-  const seenIds = new Map<string, number>(), agents = new Map<string, JsonObject>(), limitations: JsonObject[] = [];
+  const formalIds = new Set<string>(), seenIds = new Map<string, number>(), agents = new Map<string, JsonObject>(), limitations: JsonObject[] = [];
+  const visualizations = new CodexVisualizations();
+  let lastSession: string | undefined;
   let activeModel: string | undefined, eventMirror = false, lastPair: { index: number; event: boolean; role: string; signature: string } | undefined;
   const isCodexBoundary = (raw: JsonObject | undefined): boolean => {
     const type = text(raw?.["type"]), payload = object(raw?.["payload"]);
@@ -389,6 +413,12 @@ async function codex(root: AsyncIterable<JsonObject>, source: Readonly<{ file: s
     // canonical messages (even identical ones) are never text-deduplicated.
     const paired = id ? seenIds.get(id) : undefined;
     const local = lastPair && lastPair.event !== eventMirror && lastPair.role === role && lastPair.signature === signature ? lastPair.index : undefined;
+    if (paired !== undefined && !eventMirror && formalIds.has(id)) {
+      const prior = messages[paired];
+      if (prior.role !== role || !isDeepStrictEqual(prior.content,content) || facts[paired]?.sourceId !== extra.sourceId)
+        throw new TypeError("Codex 消息编号冲突，保留原件 / Conflicting message ID");
+    }
+    if (id && !eventMirror) formalIds.add(id);
     const existing = paired ?? local;
     if (existing !== undefined) {
       if (!eventMirror) {
@@ -408,17 +438,22 @@ async function codex(root: AsyncIterable<JsonObject>, source: Readonly<{ file: s
   };
   for await (let raw of root) {
     if (isCodexBoundary(raw)) lastPair = undefined;
+    if (raw.type==="session_meta") {
+      const meta=object(raw.payload), sid=text(meta.session_id ?? meta.id);
+      if(sid)lastSession=sid;
+    }
     eventMirror = false;
     if (raw.type === "turn_context") activeModel = text(object(raw.payload).model);
     if (raw.type === "event_msg") {
       const p = object(raw.payload), item = object(p.item), kind = text(item.type);
+      if (p.type === "item_completed" && kind === "FileChange") visualizations.observe(item);
       if (p.type === "item_completed" && kind === "SubAgentActivity" && text(item.agent_path))
         agents.set(item.agent_path, { ...(text(item.agent_thread_id) ? { thread: item.agent_thread_id } : {}), ...(text(item.model) ? { model: item.model } : {}) });
       if (p.type === "item_completed" && ["UserMessage", "AgentMessage", "Reasoning"].includes(kind)) {
         const content = list(item.content).map(v => isJsonObject(v) && v.type === "Text" ? { ...v, type: "text" } : v);
         raw = { ...raw, type: "response_item", payload: kind === "Reasoning"
           ? { type: "reasoning", id: item.id, summary: list(item.summary_text).map(t => ({ type: "summary_text", text: t })), content: item.raw_content }
-          : { type: "message", id: item.id, role: kind === "UserMessage" ? "user" : "assistant", content, ...(item.model ? { model: item.model } : {}) } };
+          : { type: "message", id: item.id, phase: item.phase, role: kind === "UserMessage" ? "user" : "assistant", content, ...(item.model ? { model: item.model } : {}) } };
         eventMirror = true;
       } else if (["user_message", "agent_message"].includes(p.type)) {
         raw = { ...raw, type: "response_item", payload: { ...p, type: "message", role: p.type === "user_message" ? "user" : "assistant", content: p.message ?? p.text } };
@@ -455,7 +490,12 @@ async function codex(root: AsyncIterable<JsonObject>, source: Readonly<{ file: s
           });
         } else {
           const normalizedRole = role === "developer" || (role === "user" && isCodexSystemContext(value)) ? "system" : role;
-          add(normalizedRole, codexContentValue(value), text(payload["id"]), sender ? text(payload["model"]) : model, timestamp, sender ? { name: sender, sourceId: `agent:${sender}` } : {});
+          const blocks = codexContentValue(value);
+          // Older writers omitted phase. A progress message with a literal
+          // example must not turn into a second runnable work.
+          const present = normalizedRole === "assistant" && (payload.phase == null || payload.phase === "final_answer");
+          const content = present ? blocks.flatMap(block => visualizations.project(block)) : blocks;
+          add(normalizedRole, content, text(payload["id"]), sender ? text(payload["model"]) : model, timestamp, sender ? { name: sender, sourceId: `agent:${sender}` } : {});
         }
       }
       else if (kind === "reasoning") { const summary = contentValue(payload["summary"], "reasoning"), reasoning = summary.length ? summary : contentValue(payload["content"] ?? payload["text"], "reasoning"); add("assistant", reasoning.length ? reasoning : text(payload["encrypted_content"]) ? [{ type: "reasoning", title: "Codex encrypted reasoning" }] : [], text(payload["id"]), model, timestamp); }
@@ -478,14 +518,16 @@ async function codex(root: AsyncIterable<JsonObject>, source: Readonly<{ file: s
   }
   // A canonical ID may replace an immediately preceding event's generated ID.
   for (let i = 1; i < messages.length; i++) { messages[i].parent = messages[i - 1].id; facts[i] = { ...facts[i], parent: messages[i - 1].id }; }
-  const result = fromMessages({ family: "codex", source, format: "jsonl", platform: "codex", messages, facts, models, captured });
+  const result = fromMessages({ family: "codex", source, format: "jsonl", platform: "codex", resources: visualizations.resources, messages, facts, models, captured });
   if (limitations.length) result.parsed.draft.limitations = limitations;
+  if (lastSession) result.parsed.draft.source.locator=lastSession;
   return result;
 }
 
-export async function extractAgentRecord(input: Readonly<{ filePath: string; source: Readonly<{ file: string; bytes: number; sha256: string }>; format: "json" | "jsonl"; family: AgentFamily; shards?: readonly string[]; captured?: CapturedSourceTime; signal?: AbortSignal; onProgress?: (phase: string, completed: number, total: number) => void }>): Promise<ExtractedRecord> {
+export async function extractAgentRecord(input: Readonly<{ filePath: string; source: Readonly<{ file: string; bytes: number; sha256: string }>; format: "json" | "jsonl"; family: AgentFamily; shards?: readonly string[]; storageNames?: readonly string[]; captured?: CapturedSourceTime; signal?: AbortSignal; onProgress?: (phase: string, completed: number, total: number) => void }>): Promise<ExtractedRecord> {
+  if (input.family === "dsh" || input.family === "antigravity") return extractSession(input.family, agentJsonlRecords(input.filePath,input.signal,bytes=>input.onProgress?.("scan",bytes,input.source.bytes)),input.source,"jsonl",{},input.captured);
   if (input.family === "codex") {
-    const chain = await planCodexChain(input.shards?.at(-1) ?? input.filePath, input.shards ?? [], input.signal);
+    const chain = await planCodexChain(input.shards?.at(-1) ?? input.filePath, input.shards ?? [], input.signal, input.storageNames);
     const result = await codex(codexChainRecords(chain, { signal: input.signal, onProgress: bytes => input.onProgress?.("scan", Math.min(bytes, input.source.bytes), input.source.bytes) }), input.source, input.captured);
     if (chain.length > 1) result.parsed.draft.limitations = [...(result.parsed.draft.limitations ?? []), { code: "codex_inherited_ranges", detail: JSON.stringify(chain.map(s => ({ file: path.basename(s.file), storage_id: s.header.storageId ?? null, decoded_end_exclusive: s.end ?? null, ordinal_end_exclusive: s.nextOrdinal ?? null }))) }];
     if (!result.parsed.draft.messages?.length) throw new TypeError("Agent source codex contains no visible conversation messages");
@@ -500,6 +542,8 @@ export async function extractAgentRecord(input: Readonly<{ filePath: string; sou
     : input.family === "kimi-code" ? kimiCode(root, input.source, input.captured)
     : input.family === "claude-code" ? claudeCode(root, input.source, input.captured)
     : await codex((async function* () { yield* root; })(), input.source, input.captured);
+  const sessionIds = new Set(root.flatMap(r=>text(r.sessionId) ? [r.sessionId] : []));
+  if (sessionIds.size===1) result.parsed.draft.source.locator=[...sessionIds][0];
   if (!result.parsed.draft["messages"] || !(result.parsed.draft["messages"] as JsonValue[]).length) throw new TypeError(`Agent source ${input.family} contains no visible conversation messages`);
   return result;
 }

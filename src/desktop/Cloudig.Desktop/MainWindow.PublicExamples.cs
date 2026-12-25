@@ -35,6 +35,12 @@ public partial class MainWindow
             var target = Path.GetFullPath(resolved.GetProperty("path").GetString()!);
             var expectedParent = Path.GetFullPath(Path.Combine(_layout.BaseDirectory, "docs", "examples", "html"));
             if (!Path.GetDirectoryName(target)!.Equals(expectedParent, StringComparison.OrdinalIgnoreCase) || !target.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Example path escaped package");
+            var destination = new Uri(target);
+            if (!destination.IsFile || destination.IsUnc || !await ConfirmDestinationAsync(destination, null))
+            {
+                PostResponse(request, true, BookmarkJson(new { opened = false, cancelled = true }));
+                return;
+            }
             var chrome = FindExampleChrome();
             if (chrome is null)
             {
@@ -42,7 +48,7 @@ public partial class MainWindow
                 return;
             }
             var start = new ProcessStartInfo(chrome) { UseShellExecute = false };
-            start.ArgumentList.Add(new Uri(target).AbsoluteUri);
+            start.ArgumentList.Add(destination.AbsoluteUri);
             if (_layout.VisualAudit is null) { using var process = Process.Start(start); if (process is null) throw new InvalidOperationException("Chrome did not start"); }
             // Offscreen product audits validate the exact launch plan without opening windows on the user's desktop.
             PostResponse(request, true, BookmarkJson(new { opened = _layout.VisualAudit is null, launch_verified = true, browser = "Chrome" }));

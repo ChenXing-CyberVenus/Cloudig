@@ -1,11 +1,12 @@
 import {expandArchiveBytes} from './read-archive-byte-storage.mjs';
+import {expandReadingPaint} from './read-archive-paint.mjs';
 import {restoreUiProjections} from './read-archive-ui-projections.mjs';
 import {parse} from 'parse5';
 
 // Reference handoff, not a change to the installed Parser. No browser, script
 // execution, network or filesystem access. Accepts old and new HTML source.
 export function readBookmarkStorage(source) {
-  const html=expandArchiveBytes(source), sections=new Map();
+  const html=expandArchiveBytes(expandReadingPaint(source)), sections=new Map();
   function visit(node){
     const attrs=node.tagName==='script'?Object.fromEntries(node.attrs.map(a=>[a.name,a.value])):null;
     if(attrs?.type!=='application/json'||!attrs.id){for(const c of node.childNodes||[])visit(c);return}

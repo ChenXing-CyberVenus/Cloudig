@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://cloudig.local/records/library/1.0.3",
+  "$id": "https://cloudig.local/records/library/1.0.8",
+  "title": "Cloudig library · 1.0.8",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,7 +16,7 @@
       "const": "1.0"
     },
     "schema": {
-      "const": "cloudig/library/1.0.3"
+      "const": "cloudig/library/1.0.8"
     },
     "schemas": {
       "type": "object",
@@ -25,11 +26,12 @@
         "identity",
         "content_time",
         "conversation",
-        "mark"
+        "mark",
+        "style"
       ],
       "properties": {
         "library": {
-          "const": "1.0.3"
+          "const": "1.0.8"
         },
         "identity": {
           "const": "1.0.0"
@@ -38,9 +40,12 @@
           "const": "1.0.0"
         },
         "conversation": {
-          "const": "1.0.3"
+          "const": "1.0.5"
         },
         "mark": {
+          "const": "1.0.0"
+        },
+        "style": {
           "const": "1.0.0"
         }
       }
@@ -53,7 +58,7 @@
       "additionalProperties": false,
       "required": [
         "language",
-        "theme",
+        "style",
         "theme_guide_completed",
         "default_output_directory",
         "time_type",
@@ -61,17 +66,19 @@
         "one_click_parse"
       ],
       "properties": {
+        "directory_trust": {
+          "type": "object",
+          "propertyNames": { "pattern": "^(Inbox|Conversations|Archives)(/[^/]+)*$" },
+          "additionalProperties": { "enum": ["standard", "trusted", "untrusted"] }
+        },
         "language": {
           "enum": [
             "zh-CN",
             "en"
           ]
         },
-        "theme": {
-          "enum": [
-            "Dawn",
-            "StarNight"
-          ]
+        "style": {
+          "$ref": "https://cloudig.local/records/style/1.0.0#/$defs/library"
         },
         "theme_guide_completed": {
           "type": "boolean"
@@ -91,14 +98,17 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "parser",
             "archiver",
             "reader",
             "claude_json"
           ],
           "properties": {
+            "parser": { "enum": ["imported_at", "source_captured_at"] },
             "archiver": {
               "enum": [
                 "first_parsed_at",
+                "last_parsed_at",
                 "source_captured_at",
                 "cloudig_edited_at",
                 "message_start",
@@ -111,6 +121,7 @@
             "reader": {
               "enum": [
                 "first_parsed_at",
+                "last_parsed_at",
                 "source_captured_at",
                 "cloudig_edited_at",
                 "message_start",
@@ -183,7 +194,8 @@
                 "include_unparsed",
                 "include_selected",
                 "include_outdated",
-                "keep_previous"
+                "keep_previous",
+                "incremental_update"
               ],
               "properties": {
                 "include_unparsed": {
@@ -196,6 +208,9 @@
                   "type": "boolean"
                 },
                 "keep_previous": {
+                  "type": "boolean"
+                },
+                "incremental_update": {
                   "type": "boolean"
                 }
               }
@@ -207,7 +222,8 @@
                 "include_unparsed",
                 "include_selected",
                 "include_outdated",
-                "keep_previous"
+                "keep_previous",
+                "incremental_update"
               ],
               "properties": {
                 "include_unparsed": {
@@ -220,6 +236,9 @@
                   "type": "boolean"
                 },
                 "keep_previous": {
+                  "type": "boolean"
+                },
+                "incremental_update": {
                   "type": "boolean"
                 }
               }

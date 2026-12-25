@@ -58,6 +58,40 @@ export async function restoreMissingLibrarySettings(root: string, timestamp: str
   return { maintenanceWarnings: result?.maintenanceWarnings ?? [] };
 }
 
+/** Upgrade only at a write boundary. A read of a legacy library never opts it in. */
+export function libraryTheme(settings: JsonObject) {
+  const style = settings["style"];
+  return isJsonObject(style) ? style["theme"] : settings["theme"];
+}
+
+// The library format remains readable even if an earlier build allowed
+// blanket trust. Only a subdirectory can opt new files into trusted execution.
+export const permitsTrustedDefault = (directory:string) => directory.includes("/");
+export function directoryDefaults(settings:JsonObject):JsonObject {
+  const saved=settings["directory_trust"];
+  if(!isJsonObject(saved))return {};
+  return Object.fromEntries(Object.entries(saved).map(([dir,level])=>
+    [dir,level==="trusted"&&!permitsTrustedDefault(dir)?"standard":level]));
+}
+
+export function upgradeLibraryMetadata(value: JsonObject): JsonObject {
+  const latest = createLibraryMetadata({timestamp: String(value["edited_at"])});
+  const settings = value["settings"] as JsonObject;
+  const parses = settings["one_click_parse"] as JsonObject;
+  const {theme, ...rest} = settings;
+  // Earlier libraries did not store the source time choice. Preserve non-default orders.
+  if (value["schema"] !== latest["schema"]) {
+    const times = settings["time_type"] as JsonObject, sort = settings["sort"] as JsonObject;
+    rest["time_type"] = { ...times,
+      parser: sort["parser"] === "time_desc" ? "imported_at" : "source_captured_at",
+      archiver: times["archiver"] === "file_modified_at" && sort["archiver"] === "time_desc" ? "last_parsed_at" : times["archiver"]!
+    };
+  }
+  if(isJsonObject(rest["directory_trust"]))rest["directory_trust"]=directoryDefaults(settings);
+  return {...value, schema: latest["schema"]!, schemas: latest["schemas"]!, settings: {...rest, style: settings["style"] ?? {theme:theme ?? "Dawn"},
+    one_click_parse: Object.fromEntries(Object.entries(parses).map(([k,v]) => [k,{incremental_update:false,...v as JsonObject}]))}};
+}
+
 export async function readRecordPreferences(root: string) {
   return withRecordSnapshot(root, async () => {
     const library = await readStoredRecord(root, "library", "CloudigLibrary.json"), settings = library.value["settings"] as JsonObject;
@@ -78,15 +112,20 @@ export async function commitRecordPreferences(root: string, input: Readonly<{ ex
   const prepared = await withRecordSnapshot(root, async () => {
     const current = await readStoredRecord(root, "library", "CloudigLibrary.json");
     if (current.sha256 !== input.expected) throw new RecordStoreConflict("Library settings changed; refresh before saving");
-    const value = structuredClone(current.value), before = value["settings"] as JsonObject, settings = structuredClone(before);
+    const value = upgradeLibraryMetadata(structuredClone(current.value)), before = value["settings"] as JsonObject, settings = structuredClone(before);
     for (const [key, entry] of Object.entries(input.patch)) {
       if (!["language", "theme", "default_output_directory", "time_type", "sort", "one_click_parse"].includes(key)) throw new TypeError(`Not a persistent setting: ${key}`);
+      if (key === "theme") { settings["style"] = {theme: entry}; continue; }
       if (["time_type", "sort", "one_click_parse"].includes(key)) {
         if (!isJsonObject(entry)) throw new TypeError(`Invalid settings group: ${key}`);
-        settings[key] = { ...(settings[key] as JsonObject), ...structuredClone(entry) };
+        const group = settings[key] as JsonObject;
+        if (key === "one_click_parse") for (const [mode,next] of Object.entries(entry)) {
+          if (!isJsonObject(next)) throw new TypeError("Invalid parse settings");
+          group[mode] = { ...group[mode] as JsonObject, ...next };
+        } else settings[key] = { ...group, ...structuredClone(entry) };
       } else settings[key] = entry;
     }
-    if (settings["theme"] !== before["theme"]) settings["theme_guide_completed"] = true;
+    if (libraryTheme(settings) !== libraryTheme(before)) settings["theme_guide_completed"] = true;
     value["settings"] = settings;
     const valid = validateRecord("library", value); if (!valid.ok) throw new TypeError(`Invalid Library settings: ${JSON.stringify(valid.issues)}`);
     if (settings["default_output_directory"] !== before["default_output_directory"]) {

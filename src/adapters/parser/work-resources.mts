@@ -9,7 +9,7 @@ export class WorkResources {
   constructor(values: JsonObject[]) { this.values = values; }
   add(meta: JsonObject): string {
     const name = typeof meta["name"] === "string" ? meta["name"] : undefined;
-    const mime = typeof meta["mime"] === "string" ? meta["mime"] : "application/octet-stream";
+    const mime = (typeof meta["mime"] === "string" && meta["mime"].trim()) || "application/octet-stream";
     const dataUrl = typeof meta["data_url"] === "string" ? meta["data_url"] : typeof meta["text"] === "string" ? `data:${mime};base64,${Buffer.from(meta["text"], "utf8").toString("base64")}` : undefined;
     const url = typeof meta["source_url"] === "string" && /^https?:\/\//iu.test(meta["source_url"]) ? meta["source_url"] : undefined;
     let resource: JsonObject;

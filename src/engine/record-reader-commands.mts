@@ -6,6 +6,7 @@ import { isJsonObject } from "../core/contracts/types.mts";
 import type { BuiltinIdentity } from "../core/library/overlay.mts";
 import { readRecordCatalog } from "../adapters/library-data/record-catalog.mts";
 import { readConversationRecord, readRecordPresentationContext } from "../adapters/library-data/record-reading.mts";
+import { setTrust, TrustBook, trustForReading } from "../adapters/library-data/file-trust.mts";
 import { listRecordDirectories, recordArchiveFacts, recordTimeRootOrder } from "../adapters/library-data/record-archive-list.mts";
 import { queryRecordArchives, recordArchiveRow, recordArchiveDirectory, RECORD_ARCHIVE_TIME_FIELDS, RECORD_ARCHIVE_LOCATIONS, type RecordArchiveLocation, type RecordArchiveFact, type RecordArchiveQuery } from "../app/reader/record-archive-list.mts";
 import { saveConversationMark } from "../adapters/library-data/record-mark.mts";
@@ -127,6 +128,11 @@ export class RecordReaderEngineCommands {
     return withRecordSnapshot(this.#root, async () => {
       const catalog = await readRecordCatalog(this.#root), context = await readRecordPresentationContext(this.#root, this.#builtins), facts = recordArchiveFacts(catalog, context), names = await listRecordDirectories(this.#root);
       const actualDirectories = []; for (const name of names) actualDirectories.push({ name, identity: await recordFileIdentity(this.#root, `Conversations/${name}`, "directory") });
+      const book=await TrustBook.read(this.#root);
+      const trust=new Map<string,ReturnType<TrustBook["view"]>>();
+      for(const fact of facts) trust.set(fact.path,book.view(fact,await book.observe(fact)));
+      await book.removeAbsent(false,facts);
+      await book.flush();
       this.#refresh(facts, actualDirectories);
       let roots: ReadonlyMap<string, number> = new Map();
       const issues = catalog.issues.map(i => ({ path: i.path, message: i.error, ...(i.code ? { code: i.code } : {}) }));
@@ -135,8 +141,8 @@ export class RecordReaderEngineCommands {
         ...(sort !== undefined ? { sort: sort as NonNullable<RecordArchiveQuery["sort"]> } : {}), ...(time !== undefined ? { timeField: time as NonNullable<RecordArchiveQuery["timeField"]> } : {}), locations, roots };
       const result = queryRecordArchives(facts, { ...query, offset: 0, limit: facts.length }), active = facts.filter(f => f.path.startsWith("Conversations/")), archivedRows = facts.filter(f => f.path.startsWith("Archives/"));
       for (const f of facts) if (f.access !== "normal") issues.push({ path: f.path, message: "Conversation or Mark identity conflict; original records are preserved read-only" });
-      return this.#pages.create("archives", result.rows.map(f => ({ capability: this.#archiveKeys.get(this.#key(f))!, ...recordArchiveRow(f) })), { degraded: false, total: result.total, catalog_total: (locations.includes("archives") ? archivedRows.length : 0) + (locations.includes("conversations") ? active.length : 0), stats: { bytes: active.reduce((n, f) => n + f.bytes, 0), files: active.length, directories: names.length, archived_bytes: archivedRows.reduce((n, f) => n + f.bytes, 0), archived_files: archivedRows.length },
-        directories: names.map(name => ({ capability: this.#directoryKeys.get(name)!, name, count: active.filter(f => recordArchiveDirectory(f.path) === name || recordArchiveDirectory(f.path).startsWith(`${name}/`)).length })),
+      return this.#pages.create("archives", result.rows.map(f => ({ capability: this.#archiveKeys.get(this.#key(f))!, ...recordArchiveRow(f), ...trust.get(f.path)! })), { degraded: false, total: result.total, catalog_total: (locations.includes("archives") ? archivedRows.length : 0) + (locations.includes("conversations") ? active.length : 0), stats: { bytes: active.reduce((n, f) => n + f.bytes, 0), files: active.length, directories: names.length, archived_bytes: archivedRows.reduce((n, f) => n + f.bytes, 0), archived_files: archivedRows.length },
+        directories: names.map(name => ({ capability: this.#directoryKeys.get(name)!, name, trust:book.folderView("Conversations/"+name).trust, count: active.filter(f => recordArchiveDirectory(f.path) === name || recordArchiveDirectory(f.path).startsWith(`${name}/`)).length })),
         issues }, requested.offset, requested.limit);
     });
   }
@@ -184,7 +190,7 @@ export class RecordReaderEngineCommands {
           messages++;
           if (hit) {
             matchedMessages++; matchedArchives.add(String(row["capability"]));
-            if (hits.length < FULL_TEXT_LIMITS.resultRows) hits.push({ archive: row["capability"]!, conversation_id: handle.id, title: row["title"]!, platform: row["platform"]!, filename: row["filename"]!, archived: row["archived"]!, message: hit.message, source_index: hit.index, categories: [...hit.categories], excerpt: hit.excerpt });
+            if (hits.length < FULL_TEXT_LIMITS.resultRows) hits.push({ archive: row["capability"]!, directory:row["directory"]!, conversation_id: handle.id, title: row["title"]!, platform: row["platform"]!, filename: row["filename"]!, archived: row["archived"]!, message: hit.message, source_index: hit.index, categories: [...hit.categories], excerpt: hit.excerpt });
           }
           if (messages % FULL_TEXT_LIMITS.yieldEveryMessages === 0) { await yieldToEngine(undefined, { signal: context.signal }); await progress(); }
         }
@@ -268,7 +274,7 @@ export class RecordReaderEngineCommands {
         delete rawSession["branch_choices"]; rawSession["selected_leaf"] = location.selectedLeaf;
         rawSession["hidden"] = { reasoning: false, tools: false };
         const rawRequest = { ...(payload["request"] as JsonObject), session: rawSession, messages: { offset: location.visibleIndex, limit: requested.page.limit } };
-        return { ...await this.#runtime.openRecord({ reading, page: recordReaderViewRequest(rawRequest), signal: context.signal }),
+        return { ...await this.#runtime.openRecord({ reading, page: recordReaderViewRequest(rawRequest), signal: context.signal }), trust:await trustForReading(this.#root,reading.evidence.conversation),
           session: rawSession, focus: { message: payload["message"], source_index: location.sourceIndex, path_index: location.pathIndex, visible_index: location.visibleIndex, anchor: location.anchor } };
       },
       "reader.archive.identity.query": async payload => {
@@ -295,9 +301,14 @@ export class RecordReaderEngineCommands {
         const fresh = await withRecordSnapshot(this.#root, () => this.#inspect(handle, true)); handle.markSha = fresh.fact.markSha;
         return this.#projectInfo({ status: isDeepStrictEqual(saved, value.current.fact.mark) ? "unchanged" : "updated", revision: { conversation: handle.conversationSha, mark: handle.markSha }, user_state: recordInfoDraft(markSettings(saved)), ...(saved ? { edited_at: saved["edited_at"]! } : {}) });
       },
+      "reader.trust.set": async payload => {
+        object(payload,["archives","level"]);
+        if(!Array.isArray(payload["archives"]))throw new TypeError("Expected archive selection");
+        return setTrust(this.#root,payload["archives"].map(c=>{const a=this.#archive(c);return {path:a.path,sha256:a.conversationSha}}),payload["level"]);
+      },
       "reader.directory.create": async (payload, context) => {
-        object(payload, ["name"]); if (typeof payload["name"] !== "string") throw new EngineCommandError("CLOUDIG_IPC_PAYLOAD_INVALID", "Directory name must be text");
-        await this.#fileOperation(() => createRecordDirectory(this.#root, payload["name"] as string, context.signal)); return { status: "created" };
+        object(payload, ["name"], ["level"]); if (typeof payload["name"] !== "string") throw new EngineCommandError("CLOUDIG_IPC_PAYLOAD_INVALID", "Directory name must be text");
+        await this.#fileOperation(() => createRecordDirectory(this.#root, payload["name"] as string, context.signal, payload["level"], this.#clock())); return { status: "created" };
       },
       "reader.directory.rename": async (payload, context) => {
         object(payload, ["directory", "name"]); if (typeof payload["name"] !== "string") throw new EngineCommandError("CLOUDIG_IPC_PAYLOAD_INVALID", "Directory name must be text");
@@ -397,6 +408,20 @@ export class RecordReaderEngineCommands {
         const reading = await this.#examples.reading(payload['example'], payload['language'] as 'zh-CN' | 'en', context.signal);
         return { ...await this.#runtime.openRecord({ reading, sourceRoot: this.#examples.root, page: recordReaderViewRequest(payload['request']), signal: context.signal }) };
       },
+      // Desktop-only: never accept an archive path or a trust level from the page.
+      "reader.external.check": async payload => {
+        object(payload, [], ["view"]);
+        const view = payload["view"];
+        if (view !== undefined && typeof view !== "string") throw new TypeError("Expected Reader view");
+        const { origin, token } = await this.#runtime.externalOrigin(view);
+        if (origin === "application") return { allowed: true };
+        const scope = { view: token! };
+        if (origin === "example") return { ...scope, allowed: true };
+        const trust = await trustForReading(this.#root, origin);
+        if (trust.isolated_by) return { ...scope, allowed: false, reason: "isolated" };
+        if (trust.level === "untrusted") return { ...scope, allowed: false, reason: "untrusted" };
+        return { ...scope, allowed: trust.level === "standard" || trust.level === "trusted" };
+      },
       // Native-only lookup; not exposed through BridgePolicy. The desktop explicitly selects Chrome.
       "reader.example.original": async (payload, context) => {
         object(payload, ['example']);
@@ -405,7 +430,7 @@ export class RecordReaderEngineCommands {
       },
       "reader.view.open": async (payload, context) => {
         object(payload, ["archive", "request"]); const reading = await this.#read(this.#archive(payload["archive"]));
-        return { ...await this.#runtime.openRecord({ reading, page: recordReaderViewRequest(payload["request"]), signal: context.signal }) };
+        return { ...await this.#runtime.openRecord({ reading, page: recordReaderViewRequest(payload["request"]), signal: context.signal }), trust:await trustForReading(this.#root,reading.evidence.conversation) };
       },
       "reader.position.query": async (payload) => {
         object(payload, ["archive"]);

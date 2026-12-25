@@ -1,3 +1,4 @@
+import { isInboxSource } from "../../core/records/layout.mts";
 import { availableParallelism, freemem } from "node:os";
 import { Worker } from "node:worker_threads";
 import { randomBytes, createHash } from "node:crypto";
@@ -61,7 +62,7 @@ export class PreparedDraftStore {
       for (const [index, source] of sources.entries()) {
         store.#outcomes.push(new Promise(resolve => { store.#resolve[index] = resolve; }));
         try {
-          if (!/^Inbox\/[^/\\]+$/u.test(source)) throw new TypeError("Parser source must be a direct Inbox file");
+          if (!isInboxSource(source)) throw new TypeError("Parser source must be a valid Inbox file");
           const file = path.join(inbox, source.slice("Inbox/".length));
           const info = await lstat(file, { bigint: true });
           if (!info.isFile() || info.isSymbolicLink()) throw new TypeError("Parser source must be a confined ordinary file");

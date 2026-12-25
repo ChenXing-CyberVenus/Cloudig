@@ -59,7 +59,7 @@ function copy(language) {
     updateOutdated: "Update all records from an older Parser",
     preserve: "Keep previous parse results"
   } : {
-    title: "Claude会话文件解析",
+    title: "Claude对话文件解析",
     search: "搜索标题",
     all: "全部",
     ready: "待解析",
@@ -303,8 +303,23 @@ export function mountClaudeContainer(options) {
     for (const button of host.querySelectorAll("button, input, select")) button.disabled = busy || button.dataset.status === "unsupported";
   };
 
+  let revision = 0, selectionEdit = 0;
+  let selecting = false;
+  let refreshing = false;
+  let loaded = false;
   const refresh = async () => {
-    model = await options.query(queryPayload());
+    const mine = ++revision;
+    refreshing = true;
+    loaded = false;
+    let next;
+    try { next = await options.query(queryPayload()); }
+    catch (error) {
+      if (controller.signal.aborted || mine !== revision) return;
+      throw error;
+    } finally { if (mine === revision) refreshing = false; }
+    if (controller.signal.aborted || mine !== revision) return;
+    model = next;
+    loaded = true;
     source = model.source ?? source;
     builtAt = model.built_at ?? builtAt;
     items = [...(model.items ?? [])];
@@ -314,25 +329,31 @@ export function mountClaudeContainer(options) {
   };
 
   const loadMore = async () => {
-    if (busy || !model || items.length >= model.visible) return;
+    if (busy || !loaded || !model || items.length >= model.visible) return;
+    const mine = revision;
     busy = true;
     try {
       const next = await options.query(model.snapshot ? { container, snapshot: model.snapshot, offset: items.length, limit: 200 } : queryPayload(items.length));
+      if (controller.signal.aborted || mine !== revision) return;
       const visible = new Set(items.map(row => row.selector));
       for (const row of next.items ?? []) { if (!visible.has(row.selector)) items.push(row); known.set(row.selector, row); }
-      render();
     } finally {
       busy = false;
-      render();
+      if (!controller.signal.aborted && mine === revision) render();
     }
   };
 
   const allRows = async (statuses = statusQuery(filter), wholeContainer = false) => {
-    const values = [];
-    let offset = 0;
-    let snapshot;
+    const mine = revision;
+    // Selection belongs to the visible snapshot. The automatic scope always
+    // starts a new, unfiltered read, even when the first page looks complete.
+    let snapshot = !wholeContainer && loaded ? model?.snapshot : undefined;
+    const values = snapshot ? [...items] : [];
+    let offset = values.length;
     while (true) {
-      const page = await options.query(snapshot ? { container, snapshot, offset, limit: 200 } : { ...queryPayload(offset, 200, statuses), ...(wholeContainer ? { search: "" } : {}) });
+      const page = await options.query(snapshot ? { container, snapshot, offset, limit: queryPageSize }
+        : { ...queryPayload(offset, queryPageSize, statuses), ...(wholeContainer ? { search: "" } : {}) });
+      if (controller.signal.aborted || mine !== revision) return null;
       snapshot = page.snapshot;
       values.push(...(page.items ?? []));
       if (values.length >= page.visible || (page.items ?? []).length === 0) break;
@@ -389,7 +410,7 @@ export function mountClaudeContainer(options) {
       onBusy: busy => { for (const button of settingsPanel.querySelectorAll("footer button")) button.disabled = busy; } });
     previous.replaceWith(settingsTarget.element);
     for (const input of settingsPanel.querySelectorAll("[data-claude-setting]")) input.checked = Boolean(parse[input.dataset.claudeSetting]);
-    for (const [selector, value] of [["[data-claude-setting-unparsed]", text.parseUnparsed], ["[data-claude-setting-selected]", text.parseSelected], ["[data-claude-setting-outdated]", text.updateOutdated], ["[data-claude-setting-preserve]", text.preserve]]) settingsPanel.querySelector(selector).textContent = value;
+    for (const [selector, value] of [["[data-claude-setting-unparsed]", text.parseUnparsed], ["[data-claude-setting-selected]", text.parseSelected], ["[data-claude-setting-outdated]", text.updateOutdated], ["[data-claude-setting-preserve]", text.preserve], ["[data-claude-setting-incremental]", language === "en" ? "Allow incremental updates for newer copies of a conversation" : "同一对话有新版时，允许增量更新"]]) settingsPanel.querySelector(selector).textContent = value;
     settingsPanel.querySelector("[data-claude-settings-save]").textContent = text.save;
     settingsPanel.querySelector("[data-claude-settings-cancel]").textContent = text.cancel;
   };
@@ -400,17 +421,27 @@ export function mountClaudeContainer(options) {
     const row = event.target.closest("[data-claude-row]");
     if (select || row && !event.target.closest("button, a, input, select")) {
       const selector = select?.dataset.claudeSelect ?? row.dataset.claudeRow;
+      selectionEdit++;
       selection.has(selector) ? selection.delete(selector) : selection.add(selector);
       render();
       return;
     }
     const status = event.target.closest("[data-claude-status]");
-    if (status) { filter = status.dataset.claudeStatus; selection.clear(); await refresh(); return; }
+    if (status) {
+      if (filter === status.dataset.claudeStatus && (loaded || refreshing)) return;
+      filter = status.dataset.claudeStatus; selection.clear(); await refresh(); return;
+    }
     if (event.target.closest("[data-claude-select-all]")) {
-      if (selection.size === Number(model?.visible ?? 0) && selection.size > 0) selection.clear();
+      if (selecting || !loaded) return;
+      if (selection.size === model.visible && selection.size > 0) selection.clear();
       else {
-        const rows = await allRows();
-        for (const row of rows) { selection.add(row.selector); known.set(row.selector, row); }
+        const edit = selectionEdit;
+        selecting = true;
+        try {
+          const rows = items.length === model.visible ? items : await allRows();
+          if (!rows || edit !== selectionEdit) return;
+          for (const row of rows) { selection.add(row.selector); known.set(row.selector, row); }
+        } finally { selecting = false; }
       }
       render();
       return;
@@ -419,8 +450,13 @@ export function mountClaudeContainer(options) {
     if (extract) { const row = known.get(extract.dataset.claudeExtract); if (row) await options.extract([row], targetDirectory, { directory: directoryLabel(), preserve_previous: parse.preserve_previous }); return; }
     if (event.target.closest("[data-claude-one-click]")) {
       const selectedRows = [...selection].map((selector) => known.get(selector)).filter(Boolean);
-      const unparsed = parse.parse_unparsed ? await allRows(["ready"], true) : [];
-      const outdated = parse.update_outdated ? await allRows(["update"], true) : [];
+      // Resolve both automatic scopes from one fresh snapshot. Preserve the
+      // selected / unparsed / update ordering even with a filtered page open.
+      const statuses = [...(parse.parse_unparsed ? ["ready"] : []), ...(parse.update_outdated ? ["update"] : [])];
+      const automatic = statuses.length ? await allRows(statuses, true) : [];
+      if (!automatic) return;
+      const unparsed = automatic.filter(row => row.status === "ready");
+      const outdated = automatic.filter(row => row.status === "update");
       const rows = [...new Map([...(parse.parse_selected ? selectedRows : []), ...unparsed, ...outdated].map((row) => [row.selector, row])).values()];
       if (rows.length > 0) await options.extract(rows, targetDirectory, { directory: directoryLabel(), preserve_previous: parse.preserve_previous });
       return;
@@ -444,6 +480,7 @@ export function mountClaudeContainer(options) {
     const time = event.target.closest("[data-claude-time]");
     if (time) {
       openChoice(time, text.timeTitle, [{ value: "updated_at", label: text.updated }, { value: "created_at", label: text.created }], workflow.time_field, async (value) => {
+        if (workflow.time_field === value) return;
         workflow.time_field = value;
         await options.savePreferences(parse, workflow);
         selection.clear();
@@ -454,6 +491,7 @@ export function mountClaudeContainer(options) {
     const sort = event.target.closest("[data-claude-sort]");
     if (sort) {
       openChoice(sort, text.sortTitle, [{ value: "time_desc", label: text.newest }, { value: "time_asc", label: text.oldest }, { value: "title", label: text.titleSort }], workflow.sort, async (value) => {
+        if (workflow.sort === value) return;
         workflow.sort = value;
         await options.savePreferences(parse, workflow);
         selection.clear();
@@ -471,7 +509,9 @@ export function mountClaudeContainer(options) {
   }, { signal: controller.signal });
 
   host.querySelector("[data-claude-search]").addEventListener("change", (event) => {
-    search = event.target.value.trim();
+    const value = event.target.value.trim();
+    if (value === search && (loaded || refreshing)) return;
+    search = value;
     selection.clear();
     refresh().catch(options.onError);
   }, { signal: controller.signal });
@@ -501,6 +541,10 @@ export function mountClaudeContainer(options) {
       host.querySelector("[data-claude-progress-counter]").textContent = Number.isFinite(amount?.total) ? `${amount.completed ?? 0} / ${amount.total}` : "";
     },
     clearProgress() { host.querySelector("[data-claude-progress]").hidden = true; },
+    openVersionSettings(){
+      syncSettings();settingsPanel.hidden=false;positionSettings();
+      settingsPanel.querySelector('[data-claude-setting="incremental_update"]')?.focus();
+    },
     async refresh() { await refresh(); },
     replaceIndex(next) { container = next.container; source = next.source; builtAt = next.built_at; selection.clear(); return refresh(); },
     updateState(next) {

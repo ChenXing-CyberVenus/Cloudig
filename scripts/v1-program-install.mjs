@@ -1,6 +1,20 @@
 import { cp, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+// Windows readers may still hold either tree when staging or restoring.
+// Retry only the same atomic move, never overwrite a newly occupied target.
+async function moveComponent(next, target) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await rename(next, target); }
+    catch (error) {
+      if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(error.code) || attempt >= 5) throw error;
+      await delay(100 * 2 ** attempt);
+      if (await maybeStat(target)) throw error;
+    }
+  }
+}
 
 const rootEntries = new Set(["Cloudig.exe", "app", "bookmarks", "docs", "LICENSE", "NOTICE.md"]);
 const maybeStat = target => lstat(target).catch(error => { if (error.code !== "ENOENT") throw error; });
@@ -91,15 +105,15 @@ export async function installV1ProgramFiles(payloadRoot, publishRoot, { beforeIn
       const target = path.join(publish, relative), previous = path.join(stage, "previous", relative);
       await mkdir(path.dirname(target), { recursive: true });
       const item = { target, previous, installed: false, displaced: false }; changed.push(item);
-      if (await maybeStat(target)) { await mkdir(path.dirname(previous), { recursive: true }); await rename(target, previous); item.displaced = true; }
-      await rename(path.join(stage, "next", relative), target); item.installed = true;
+      if (await maybeStat(target)) { await mkdir(path.dirname(previous), { recursive: true }); await moveComponent(target, previous); item.displaced = true; }
+      await moveComponent(path.join(stage, "next", relative), target); item.installed = true;
     }
     for (const obsolete of retired) {
       await beforeInstall?.(obsolete.relative);
       const target = path.join(publish, obsolete.relative), previous = path.join(stage, "previous", obsolete.relative);
       await unlinkedAncestors(target); await mkdir(path.dirname(previous), { recursive: true });
       const item = { target, previous, installed: false, displaced: false }; changed.push(item);
-      await rename(target, previous); item.displaced = true;
+      await moveComponent(target, previous); item.displaced = true;
       const bytes = await readFile(previous);
       if (bytes.length !== obsolete.bytes || digest(bytes) !== obsolete.sha256) throw new Error(`Example changed during program replacement: ${obsolete.relative}`);
     }
@@ -107,7 +121,7 @@ export async function installV1ProgramFiles(payloadRoot, publishRoot, { beforeIn
   } catch (error) {
     const failures = [];
     for (const item of changed.reverse()) {
-      try { if (item.installed) await rm(item.target, { recursive: true }); if (item.displaced) await rename(item.previous, item.target); }
+      try { if (item.installed) await rm(item.target, { recursive: true }); if (item.displaced) await moveComponent(item.previous, item.target); }
       catch (rollbackError) { failures.push(rollbackError); }
     }
     if (failures.length) { removable = false; throw new AggregateError([error, ...failures], `Program rollback needs inspection; preserved bytes: ${stage}`); }

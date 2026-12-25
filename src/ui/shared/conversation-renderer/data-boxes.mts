@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from "../../../core/contracts/types.mts";
 import { boxText as str, boxObject as obj, boxList as list, boxStrings as strings, boxElement as el, boxLabel as tr,
-  boxButton as button, boxParagraph as p, boxHeading as heading, boxPager as pager, boxImages, type BoxContext } from "./box-controls.mts";
+  boxButton as button, boxParagraph as p, boxHeading as heading, boxPager as pager, boxImages, galleryItems, type BoxContext } from "./box-controls.mts";
 
 // Observed native chart palette. The saved series' own explicit colour wins.
 const chartPalette = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"] as const;
@@ -23,17 +23,30 @@ export function chartBox(ctx: BoxContext, input: JsonObject): HTMLElement {
   for (const [i, label] of labels.entries()) { const r = el(ctx, "tr"); r.append(el(ctx, "th", "", label)); for (const v of values) r.append(el(ctx, "td", "", shown(v[i]))); body.append(r); }
   grid.append(head, body); table.append(grid);
   const all = values.flatMap(v => v.flatMap(n => numeric(n) === undefined ? [] : [n as number]));
-  if (!labels.length || !all.length || !["line", "bar"].includes(str(input["style"]) || "line")) { setMode(true); chartButton.disabled = true; return root; }
-  const minimum = Math.min(0, ...all), maximum = Math.max(0, ...all), rawStep = (maximum - minimum || 1) / 6;
+  if (!labels.length || !all.length || !["line", "area", "bar"].includes(str(input["style"]) || "line")) { setMode(true); chartButton.disabled = true; return root; }
+  const scaleFromData=input["fit_values"]===true && input["style"]!=="bar";
+  const minimum=all.reduce((a,b)=>Math.min(a,b),scaleFromData?all[0]!:0);
+  const maximum=all.reduce((a,b)=>Math.max(a,b),scaleFromData?all[0]!:0);
+  const padding=minimum===maximum ? (Math.abs(minimum)*.05||1) : 0;
+  const rawStep=(maximum-minimum+padding*2)/6;
   const power = 10 ** Math.floor(Math.log10(rawStep)), step = ([1, 2, 5, 10].find(n => n * power >= rawStep) ?? 10) * power;
-  const lo = Math.floor(minimum / step) * step, hi = Math.ceil((maximum || 1) / step) * step;
+  const lo=Math.floor((minimum-padding)/step)*step, hi=Math.ceil((maximum+padding)/step)*step;
+  if (!(hi>lo) || !(step>0) || !Number.isFinite(hi-lo)) { setMode(true); chartButton.disabled=true; return root; }
   const left = 44, right = 690, top = 16, bottom = 218, height = 252;
   const x = (i: number) => input["style"] === "bar" ? left + (i + .5) * (right - left) / labels.length : labels.length === 1 ? (left + right) / 2 : left + i * (right - left) / (labels.length - 1);
   const y = (n: number) => bottom - (n - lo) / (hi - lo) * (bottom - top);
   const svgNode = (tag: string, attributes: Record<string, string | number>, text?: string): SVGElement => { const n = ctx.document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attributes)) n.setAttribute(k, String(v)); if (text !== undefined) n.textContent = text; return n; };
   const svg = svgNode("svg", { viewBox: `0 0 704 ${height}`, role: "img", "aria-label": title, tabindex: 0, class: "cloudig-box-chart-svg" });
-  for (let n = lo; n <= hi + step / 2; n += step) { const pos = y(n); svg.append(svgNode("line", { x1: left, x2: right, y1: pos, y2: pos, class: "cloudig-box-chart-grid" }), svgNode("text", { x: left - 8, y: pos + 4, "text-anchor": "end" }, String(Number(n.toPrecision(10))))); }
-  for (const [i, label] of labels.entries()) svg.append(svgNode("text", { x: x(i), y: bottom + 20, "text-anchor": "middle" }, label));
+  for (let i=0; i<=Math.min(12, Math.round((hi-lo)/step)); i++) { const n=lo+i*step, pos = y(n); svg.append(svgNode("line", { x1: left, x2: right, y1: pos, y2: pos, class: "cloudig-box-chart-grid" }), svgNode("text", { x: left - 8, y: pos + 4, "text-anchor": "end" }, String(Number(n.toPrecision(10))))); }
+  const ends=Array.isArray(xAxis["endpoints"])?xAxis["endpoints"]:null;
+  const stride=Math.ceil(labels.length/8);
+  for (const [i,label] of labels.entries()) {
+    const last=i===labels.length-1;
+    if (ends ? i!==0 && !last : i%stride!==0 && !last)continue;
+    if(!ends&&stride>1&&!last&&labels.length-i-1<stride*.6)continue;
+    const tick=ends?str(ends[i===0?0:1]):label;
+    svg.append(svgNode("text",{x:x(i),y:bottom+20,"text-anchor":i===0?"start":last?"end":"middle"},tick));
+  }
   const legend = el(ctx, "div", "cloudig-box-chart-legend");
   for (const [s, numbers] of values.entries()) {
     const color = chartColor(series[s]?.["color"]) ?? chartPalette[s % chartPalette.length]!;
@@ -45,7 +58,10 @@ export function chartBox(ctx: BoxContext, input: JsonObject): HTMLElement {
       if (input["style"] === "bar") {
         const slot = (right - left) / Math.max(1, labels.length), width = slot * .72 / Math.max(1, series.length);
         svg.append(svgNode("rect", { x: left + slot * i + slot * .14 + width * s, y: Math.min(y(0), y(v)), width, height: Math.abs(y(v) - y(0)), fill: chartColor(pointColors[i]) ?? color }));
-      } else svg.append(svgNode("circle", { cx: x(i), cy: y(v), r: 3.4, fill: color, class: "cloudig-box-chart-point" }));
+      } else if(labels.length<=25) svg.append(svgNode("circle", { cx: x(i), cy: y(v), r: 3.4, fill: color, class: "cloudig-box-chart-point" }));
+    }
+    if(input["style"]==="area" && labels.length>1 && numbers.length===labels.length && numbers.every(v=>numeric(v)!==undefined)){
+      svg.append(svgNode("path",{d:path+"L"+x(labels.length-1)+","+bottom+" L"+x(0)+","+bottom+" Z",fill:color,"fill-opacity":.17}));
     }
     if (input["style"] !== "bar") svg.append(svgNode("path", { d: path, fill: "none", stroke: color, "stroke-width": 2 }));
     const key = el(ctx, "span"); key.style.setProperty("--series-color", color); key.append(el(ctx, "i"), ctx.document.createTextNode(str(series[s]?.["name"]))); legend.append(key);
@@ -121,8 +137,8 @@ export function placesListBox(ctx: BoxContext, input: JsonObject, images: readon
   const root = el(ctx, "section", "cloudig-box cloudig-box-places"), entries = list(input["places"]); let one = false, page = 0;
   const cards = entries.map((place, i) => {
     const card = el(ctx, "section", "cloudig-box-product"), name = str(place["name"]);
-    const gallery = boxImages(ctx, images.filter(image => str(image["source_id"]).startsWith(`place_${i}_`)).map(image => str(image["path"])), name);
-    if (gallery) { gallery.classList.add("cloudig-box-mosaic"); card.append(gallery); }
+    const gallery = boxImages(ctx, galleryItems(images.filter(image => str(image["source_id"]).startsWith(`place_${i}_`))), name, "strip");
+    if (gallery) card.append(gallery);
     card.append(heading(ctx, name), p(ctx, str(place["description"])));
     const tips = el(ctx, "ul", "cloudig-box-place-tips"); for (const tip of strings(place["tips"])) tips.append(el(ctx, "li", "", tip)); card.append(tips); return card;
   });

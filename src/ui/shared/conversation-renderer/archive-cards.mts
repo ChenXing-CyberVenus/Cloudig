@@ -1,8 +1,38 @@
 import type { JsonObject } from "../../../core/contracts/types.mts";
 import { boxElement as el, boxText as str, boxObject as obj, boxList as list, boxHeading as heading, boxParagraph as paragraph,
-  boxLink as link, boxLabel as label, type BoxContext } from "./box-controls.mts";
+  boxLink as link, boxLabel as label, boxImages, type BoxContext } from "./box-controls.mts";
+
+// A resolved group and a search reference can carry the same image metadata.
+// A bare search result, single image or unknown layout keeps its own renderer.
+export function savedAlbum(ctx:BoxContext, state:JsonObject, items:JsonObject[],
+  path:(item:JsonObject,index:number)=>string, labelText:string, declaredLayout?:unknown,
+  declaredRatio?:unknown):HTMLElement|undefined {
+  const layout=[state["layout"],declaredLayout].find(value=>value==="bento" || value==="carousel");
+  if(items.length<2 || (layout!=="bento" && layout!=="carousel"))return;
+  const gallery=boxImages(ctx,items.map((item,i)=>{
+    const crop=obj(item["thumbnail_crop_info"]);
+    const x=crop["center_x_percent"],y=crop["center_y_percent"];
+    return {path:path(item,i),title:str(item["title"])||str(item["attribution"])||labelText,url:str(item["url"]),
+      ...(typeof x==="number" && x>=0 && x<=1 && typeof y==="number" && y>=0 && y<=1 ? {focus:{x,y}} : {})};
+  }),labelText,layout);
+  if(gallery && layout==="carousel" && declaredRatio==null){
+    const ratio=/^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/u.exec(str(state["aspect_ratio"]));
+    if(ratio && Number(ratio[1])>0 && Number(ratio[2])>0)
+      gallery.style.setProperty("--cloudig-image-ratio",ratio[1]+" / "+ratio[2]);
+  }
+  return gallery;
+}
 
 export function searchReferenceBox(ctx: BoxContext, data: JsonObject): HTMLElement {
+  const reference=obj(data["reference"]);
+  if(reference["type"]==="image_group" || reference["type"]==="image_v2"){
+    const album=savedAlbum(ctx,reference,list(data["items"]),item=>str(item["image"]),str(reference["title"]));
+    if(album){
+      const host=el(ctx,"section","cloudig-box cloudig-dil-gallery");
+      host.append(album);
+      return host;
+    }
+  }
   const root = el(ctx, "section", "cloudig-box cloudig-search-references"), track = el(ctx, "div", "cloudig-search-reference-track");
   const news = obj(data["reference"])["type"] === "nav_list";
   root.dataset["kind"] = news ? "news" : "images";

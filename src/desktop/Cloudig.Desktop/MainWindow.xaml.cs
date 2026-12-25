@@ -19,6 +19,7 @@ namespace Cloudig.Desktop;
 
 public partial class MainWindow : Window
 {
+    private DocumentEditions? _documentEditions;
     private readonly AppLayout _layout;
     private readonly Func<Task<bool>> _prepareStorage;
     private readonly BridgePolicy _bridge = new();
@@ -34,7 +35,7 @@ public partial class MainWindow : Window
     private OptionalWorkComponents? _workComponents;
     private CoreWebView2Environment? _webViewEnvironment;
     private WebViewCacheSession? _webViewCache;
-    private readonly TaskCompletionSource _browserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource _browserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _loadingVisible = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _libraryReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _startupFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -67,8 +68,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _layout = layout;
+        _webViewLog = new WebViewLog(layout.DeviceRoot);
         _prepareStorage = prepareStorage;
-        var bookmarkAuditRoot = layout.VisualAudit is { } bookmarkAudit && bookmarkAudit.Query.Contains("interaction=bookmark-install", StringComparison.Ordinal)
+        var bookmarkAuditRoot = layout.VisualAudit is { } bookmarkAudit && (bookmarkAudit.Query.Contains("interaction=bookmark-install", StringComparison.Ordinal)
+            || bookmarkAudit.Query.Contains("interaction=bookmark-upgrade", StringComparison.Ordinal))
             ? PrepareBookmarkAuditProfile(Path.Combine(layout.DeviceRoot, Path.GetFileNameWithoutExtension(bookmarkAudit.OutputFile))) : null;
         _deviceSettings = new CloudigDeviceSettingsStore(bookmarkAuditRoot is null ? layout.BookmarkSettingsFile
             : Path.Combine(Path.GetDirectoryName(bookmarkAuditRoot)!, "bookmark-settings.json"));
@@ -139,25 +142,14 @@ public partial class MainWindow : Window
             TraceVisualAudit("storage-check-starting");
             if (!await _prepareStorage()) { StopStartupSun(); _closeAllowed = true; Close(); return; }
             TraceVisualAudit("storage-check-complete");
+            if (_layout.VisualAudit is { } upgradeAudit && upgradeAudit.Query.Contains("interaction=bookmark-upgrade", StringComparison.Ordinal))
+                await SeedBookmarkUpgradeAuditAsync(upgradeAudit);
             if (_closing) return;
             if (!Directory.Exists(_layout.WebRoot)) throw new DirectoryNotFoundException("Cloudig local interface is missing.");
-            TraceVisualAudit("webview-environment-starting");
-            // Business state lives in flat Library records and appdata, never in the browser profile.
-            // The profile stays inside the same explicit portable cache root.
-            _webViewCache = WebViewCacheSession.Create(_layout.WebViewUserDataRoot);
-            var environmentTask = CoreWebView2Environment.CreateAsync(userDataFolder: _webViewCache.ProfileRoot,
-                options: new CoreWebView2EnvironmentOptions($"{LocalFileResponses.BrowserArguments} --disk-cache-size={CloudigCachePolicy.DiskCacheBytes} --media-cache-size={CloudigCachePolicy.MediaCacheBytes}"));
-            // The Engine handshake only prepares this session's cache. Library
-            // recovery/creation remains behind the first painted loading frame.
-            await Task.WhenAll(environmentTask, PrepareEngineAsync());
-            var environment = await environmentTask;
-            _webViewEnvironment = environment;
-            environment.BrowserProcessExited += (_, _) => _browserExited.TrySetResult();
-            TraceVisualAudit("webview-environment-ready", environment.BrowserVersionString);
-            await WebView.EnsureCoreWebView2Async(environment);
-            _webViewCache.RegisterBrowser(checked((int)WebView.CoreWebView2.BrowserProcessId));
-            TraceVisualAudit("webview-core-ready");
-            if (_layout.VisualAudit is { } frameAudit && (frameAudit.Query.Contains("interaction=saved-works", StringComparison.Ordinal) || frameAudit.Query.Contains("intelligent-ui=1", StringComparison.Ordinal) || frameAudit.Query.Contains("gemini-review=1", StringComparison.Ordinal)))
+            // The transport handshake cannot open or recover the Library.
+            await Task.WhenAll(InitializeBrowserAsync(), PrepareEngineAsync());
+            if (_closing) return;
+            if (_layout.VisualAudit is { } frameAudit && (frameAudit.Query.Contains("interaction=saved-works", StringComparison.Ordinal) || frameAudit.Query.Contains("assistant-review=task-widgets",StringComparison.Ordinal) || frameAudit.Query.Contains("assistant-review=delivered-media",StringComparison.Ordinal) || frameAudit.Query.Contains("assistant-review=work-lifetime",StringComparison.Ordinal) || frameAudit.Query.Contains("assistant-review=offline-libraries",StringComparison.Ordinal) || frameAudit.Query.Contains("intelligent-ui=1", StringComparison.Ordinal) || frameAudit.Query.Contains("gemini-review=1", StringComparison.Ordinal)))
                 WebView.CoreWebView2.FrameCreated += TrackSavedWorkFrame;
             ConfigureWebView();
             ApplyViewportScale();
@@ -171,7 +163,16 @@ public partial class MainWindow : Window
 
             // Paint the one real GIF before Library recovery/index work. Web
             // commands wait for authority readiness; the loading page does not.
-            if (!await _loadingVisible.Task.WaitAsync(TimeSpan.FromSeconds(20))) throw new InvalidDataException("Cloudig loading image is unavailable.");
+            try
+            {
+                if (!await _loadingVisible.Task.WaitAsync(TimeSpan.FromSeconds(20), _stopStartup.Token))
+                    throw new InvalidDataException("Cloudig loading image is unavailable.");
+            }
+            catch (Exception error) when (error is TimeoutException or InvalidDataException)
+            {
+                if (!_closing) _webViewLog.Record(WebViewEvent.PageFailed, error: error.HResult, version: _browserBuild);
+                throw;
+            }
             TraceVisualAudit("loading-visible");
             if (_layout.VisualAudit is { } loadingAudit && (loadingAudit.Query.Contains("interaction=timezone", StringComparison.Ordinal) || loadingAudit.Query.Contains("interaction=startup", StringComparison.Ordinal)))
             {
@@ -186,6 +187,7 @@ public partial class MainWindow : Window
                     && (StartupLoading.Visibility != Visibility.Collapsed || WebView.Visibility != Visibility.Visible || _startupSun is not null))
                     throw new InvalidDataException("The startup GIF did not hand off from native to WebView.");
             }
+            if (_closing) return;
             await InitializeLibraryAsync();
             _libraryReady.TrySetResult(true);
         }
@@ -209,13 +211,20 @@ public partial class MainWindow : Window
 
     private async Task PrepareEngineAsync()
     {
+        try { await StartTransportAsync(); }
+        catch { _stopStartup.Cancel(); throw; }
+    }
+
+    private async Task StartTransportAsync()
+    {
         var libraryRoot = _layout.LibraryRoot;
         _libraryRoot = libraryRoot;
         if (libraryRoot is not null && File.Exists(_layout.NodeExecutable) && File.Exists(_layout.EngineScript))
         {
             Directory.CreateDirectory(libraryRoot);
             TraceVisualAudit("engine-starting");
-            _engine = await EngineJsonlClient.StartAsync(_layout.NodeExecutable, _layout.EngineScript, libraryRoot, cacheRoot: _layout.CacheRoot);
+            _engine = await EngineJsonlClient.StartAsync(_layout.NodeExecutable, _layout.EngineScript, libraryRoot, cacheRoot: _layout.CacheRoot,
+                cancellationToken: _stopStartup.Token, trustKey: DeviceTrust.LocalKey(libraryRoot));
             TraceVisualAudit("engine-started");
         }
     }
@@ -230,7 +239,7 @@ public partial class MainWindow : Window
                 var answer = MessageBox.Show(this, $"上次保存尚未完成，原文件与恢复材料均已保留。\n\n是：继续完成保存\n否：恢复到修改前\n取消：暂不读写资料库\n\n操作：{operation}", "采云 Cloudig · 处理未完成保存", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
                 return Task.FromResult(answer == MessageBoxResult.Yes ? RecordRecoveryChoice.Complete : answer == MessageBoxResult.No ? RecordRecoveryChoice.Rollback : RecordRecoveryChoice.Cancel);
             }, confirmRestoreSettings: () => Task.FromResult(MessageBox.Show(this,
-                "这里已有资料，但 CloudigLibrary.json 设置文件缺失。是否恢复默认设置？\n\n只重建设置文件，不改头像与昵称、时间节点、Mark 或会话。语言、主题、排序和解析选项将恢复默认。\n\nRestore default settings only? Existing identity, time, Mark and Conversation records will not be changed.",
+                "这里已有资料，但 CloudigLibrary.json 设置文件缺失。是否恢复默认设置？\n\n只重建设置文件，不改头像与昵称、时间节点、Mark 或对话。语言、主题、排序和解析选项将恢复默认。\n\nRestore default settings only? Existing identity, time, Mark and Conversation records will not be changed.",
                 "采云 Cloudig · 恢复设置", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes));
             TraceVisualAudit("library-ready", "valid");
               var preferences = await _engine.SendAsync("library.preferences.query", Json("{}"));
@@ -288,7 +297,8 @@ public partial class MainWindow : Window
                 await VerifyLicenseDocumentAsync(audit);
             if (audit.Query.Contains("interaction=bookmark-document", StringComparison.Ordinal))
                 await VerifyBookmarkDocumentAsync(audit);
-            if (audit.Query.Contains("interaction=bookmark-install", StringComparison.Ordinal))
+            if (audit.Query.Contains("interaction=bookmark-install", StringComparison.Ordinal) ||
+                audit.Query.Contains("interaction=bookmark-upgrade", StringComparison.Ordinal))
                 await VerifyBookmarkInstallAsync(audit);
             if (audit.Query.Contains("interaction=reader-row-menu", StringComparison.Ordinal))
                 await VerifyReaderMenuAsync();
@@ -324,9 +334,11 @@ public partial class MainWindow : Window
                 if (actionReadable != "true") throw new InvalidDataException("The remaining filled timeline action lost its theme text color.");
                 TraceVisualAudit("content-time-unset-passed");
             }
+            if (audit.Query.Split('&').Any(field=>field is "assistant-review=inbox-filter" or "assistant-review=trust-files" or "assistant-review=trust-folders" or "assistant-review=libraries" or "assistant-review=library-web") && audit.Query.Contains("route=archiver",StringComparison.Ordinal)) await VerifySavedCardsAsync(audit);
             if (audit.Query.Contains("fixture=real", StringComparison.Ordinal) && audit.Query.TrimStart('?').Split('&').Contains("route=conversation", StringComparer.Ordinal))
             {
-                if (audit.Query.Contains("interaction=summary-sequences", StringComparison.Ordinal)) await VerifySummarySequencesAsync(audit);
+                if (audit.Query.Contains("assistant-review=long-nav", StringComparison.Ordinal)) await VerifyLongNavigationAsync(audit);
+                else if (audit.Query.Contains("interaction=summary-sequences", StringComparison.Ordinal)) await VerifySummarySequencesAsync(audit);
                 else if (audit.Query.Contains("interaction=saved-cards", StringComparison.Ordinal)) await VerifySavedCardsAsync(audit);
                 else if (audit.Query.Contains("interaction=saved-works", StringComparison.Ordinal)) await VerifySavedWorksAsync(audit);
                 else if (audit.Query.Contains("interaction=saved-map", StringComparison.Ordinal)) await VerifySavedMapAsync(audit);
@@ -377,7 +389,8 @@ public partial class MainWindow : Window
             if (audit.Query.Contains("interaction=time-compatibility", StringComparison.Ordinal)) await VerifyTimeCompatibilityAsync(audit);
             if (audit.Query.Contains("interaction=record-compatibility", StringComparison.Ordinal)) await VerifyRecordCompatibilityAsync(audit);
             if (audit.Query.Contains("interaction=claude-parse", StringComparison.Ordinal)) await VerifyClaudeParseRoundtripAsync(audit);
-            if (audit.Query.Contains("interaction=parse-destination", StringComparison.Ordinal) || audit.Query.Contains("interaction=parse-settings-directory", StringComparison.Ordinal)) await VerifyParseDestinationAsync(audit);
+            if (audit.Query.Contains("interaction=parse-destination", StringComparison.Ordinal) || audit.Query.Contains("interaction=parse-settings-directory", StringComparison.Ordinal)
+                || audit.Query.Contains("version-guide=", StringComparison.Ordinal)) await VerifyParseDestinationAsync(audit);
             if (audit.Query.Contains("interaction=timezone", StringComparison.Ordinal)) await VerifyTimeZonePickerAsync(audit);
             if (audit.Query.Contains("interaction=info-endpoints", StringComparison.Ordinal)) await VerifyConversationEndpointStripAsync(audit);
             if (audit.Query.Contains("interaction=info-modal", StringComparison.Ordinal)) await VerifyConversationModalAsync(audit);
@@ -647,17 +660,35 @@ public partial class MainWindow : Window
                 await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new {type,x,y,button="left",buttons=type=="mousePressed"?1:0,clickCount=1}));
             await Task.Delay(220);
         }
-        await Check("(()=>{const n=[...document.querySelectorAll('.archiver-import-actions>button,.archiver-parse-actions>button')],r=n.map(n=>n.getBoundingClientRect());return n.length===5&&r.every(q=>q.width>20&&q.left>=0&&q.right<=innerWidth)&&[1,3,4].every(i=>r[i].left-r[i-1].right>=0&&r[i].left-r[i-1].right<=10&&Math.abs(r[i].top+r[i].height/2-r[i-1].top-r[i-1].height/2)<1)&&n.slice(0,2).every(n=>{const t=document.createRange();t.selectNodeContents(n);const r=n.getBoundingClientRect(),q=t.getBoundingClientRect();return q.left>=r.left+4&&q.right<=r.right-4&&q.top>=r.top&&q.bottom<=r.bottom;});})()");
+        // Adjacent edges can differ by ~0.000015 CSS px at fractional WebView scaling.
+        await Check("""
+            (() => {
+                const buttons = [...document.querySelectorAll('.archiver-import-actions>button,.archiver-parse-actions button')];
+                const bounds = buttons.map(n => n.getBoundingClientRect());
+                return buttons.length === 6 && bounds.every(r => r.width > 20 && r.left >= 0 && r.right <= innerWidth)
+                    && [1, 3, 4, 5].every(i => {
+                        const a = bounds[i-1], b = bounds[i], gap = b.left - a.right;
+                        return gap >= -0.01 && gap <= 10 && Math.abs((a.top + a.bottom - b.top - b.bottom) / 2) < 1;
+                    }) && buttons.slice(0,2).every((n,i) => {
+                        const range = document.createRange(); range.selectNodeContents(n);
+                        const r = bounds[i], t = range.getBoundingClientRect();
+                        return t.left >= r.left+4 && t.right <= r.right-4 && t.top >= r.top && t.bottom <= r.bottom;
+                    });
+            })()
+            """);
         await Click("[data-archiver-parse-settings]");
         await Check("!document.querySelector('[data-archiver-parse-settings-popover]').hidden");
+        await Check("Boolean(document.querySelector('[data-parse-setting=incremental_update]'))");
+        await using(var settingsCapture=File.Create(Path.ChangeExtension(audit.OutputFile, ".settings.png")))
+            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,settingsCapture);
         await Click("[data-parse-settings-cancel]");
         await using (var capture = File.Create(Path.ChangeExtension(audit.OutputFile, ".toolbar.png")))
             await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, capture);
-        var workflowVisible = await WebView.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('[data-highlight-source=\"import-claude\"]')?.getBoundingClientRect().width)");
         if (audit.Query.Contains("import-guide=true", StringComparison.Ordinal))
             await CaptureFeatureGuideRegionAsync(audit, "04-entry", "[data-archiver-shell-action=import-claude]", false);
-        await Click(workflowVisible == "true" ? "[data-highlight-source=\"import-claude\"]" : "[data-archiver-shell-action=\"import-claude\"]");
-        await Check("document.querySelectorAll('[data-json-index] [data-json-platform]').length===11");
+        // The workflow illustration highlights the toolbar. Exercise the actual action.
+        await Click("[data-archiver-shell-action=import-claude]");
+        await Check("document.querySelectorAll('[data-json-index] [data-json-platform]').length===15 && !!document.querySelector('[data-json-platform=muse][data-json-input=zip]')");
         await Check("document.querySelector('.archiver-json-heading h1').textContent===(document.documentElement.lang==='en'?'Import Platform Files':'导入平台文件')");
         await Check("document.querySelectorAll('.archiver-json-groups>section').length===2");
         await Check("(()=>{const b=document.querySelector('[data-json-close]'),r=b.getBoundingClientRect(),t=document.createRange();t.selectNodeContents(b);const q=t.getBoundingClientRect();return q.left>=r.left+12&&q.right<=r.right-12;})()");
@@ -678,9 +709,16 @@ public partial class MainWindow : Window
         if (audit.Query.Contains("json-guide=true", StringComparison.Ordinal)) { await VerifyPlatformImportGuideAsync(audit); return; }
         if (audit.Query.Contains("source-picker=true", StringComparison.Ordinal))
         {
-            foreach (var sourcePlatform in new[] { "chatgpt", "deepseek", "claude" })
+            foreach (var sourcePlatform in new[] { "chatgpt", "deepseek", "muse", "gemini", "claude" })
             {
-                var title = sourcePlatform == "chatgpt" ? "选择完整官方 ZIP，无需解压 / Select official ZIP exports" : sourcePlatform == "deepseek" ? "选择 DeepSeek ZIP 或旧版 JSON / Select a DeepSeek ZIP or legacy JSON" : "选择平台 JSON / Import Platform JSON";
+                var title = sourcePlatform == "chatgpt" ? "选择 ChatGPT ZIP 或对话 JSON（可多选） / Select ChatGPT ZIP or conversation JSON files" : sourcePlatform is "muse" or "gemini" ? "选择完整官方 ZIP，无需解压 / Select official ZIP exports" : sourcePlatform == "deepseek" ? "选择 DeepSeek ZIP 或旧版 JSON / Select a DeepSeek ZIP or legacy JSON" : "选择 Claude ZIP 或 JSON / Select a Claude ZIP or JSON";
+                if (sourcePlatform == "muse")
+                {
+                    await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-json-platform=muse]').scrollIntoView({block:'center'})");
+                    await Task.Delay(250);
+                    await using var card = File.Create(Path.ChangeExtension(audit.OutputFile, ".muse.png"));
+                    await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, card);
+                }
                 var owner = new System.Windows.Interop.WindowInteropHelper(this).Handle;
                 var shown = NativeSourcePickerAudit.ObserveAndCancelAsync(owner, title);
                 await Task.WhenAll(Click($"[data-json-platform=\"{sourcePlatform}\"]"), shown);
@@ -692,8 +730,76 @@ public partial class MainWindow : Window
             return;
         }
         var platform = System.Web.HttpUtility.ParseQueryString(audit.Query.TrimStart('?'))["json-platform"] ?? "index";
-        var selectedPlatform = platform == "index" ? "codex" : platform;
-        await Check($"document.querySelector('[data-json-platform=\"{selectedPlatform}\"]')!==null");
+        if (platform is "antigravity" or "codex" or "dsh" or "cline" or "sillytavern" or "kimi-code" or "claude-code")
+        {
+            if (platform=="dsh") {
+                await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-json-platform=dsh]').scrollIntoView({block:'center'})");
+                await Task.Delay(200);
+                await Check("(()=>{const img=document.querySelector('[data-json-platform=dsh] > img'),s=getComputedStyle(img);return img.naturalWidth>0&&s.paddingLeft==='0px'&&s.backgroundColor==='rgb(16, 37, 76)'})()");
+                await using var iconCapture=File.Create(Path.ChangeExtension(audit.OutputFile,".dsh-icon.png"));
+                await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,iconCapture);
+            }
+            await Click($"[data-json-platform='{platform}']");
+            for (var attempt = 0; attempt < 300; attempt++)
+            {
+                if (await WebView.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('[data-ag-session]') || /No local conversations|未找到本机对话/.test(document.querySelector('.ag-session-list')?.textContent || ''))") == "true") break;
+                await Task.Delay(100);
+            }
+            await Check("Boolean(document.querySelector('[data-ag-session]') || document.querySelector('.local-session-empty')) && !document.querySelector('.local-session-tools input[type=search]').disabled");
+            await Check("(()=>{const h=document.querySelector('[data-json-index]'),b=h.getBoundingClientRect();return b.top>=0 && b.bottom<=innerHeight+1 && h.scrollWidth<=h.clientWidth+1 && [...h.querySelectorAll('footer button:not([hidden])')].every(n=>n.getBoundingClientRect().bottom<=b.bottom+1)})()");
+            if (await WebView.CoreWebView2.ExecuteScriptAsync("!!document.querySelector('[data-ag-session] input:not(:disabled)')")=="true") {
+                await Click("[data-ag-session] input:not(:disabled)");
+                await Check("!document.querySelector('.local-session-footer .cloudig-button').disabled");
+                if (audit.Query.Split('&').Contains("assistant-review=agent-import") && platform is "antigravity" or "codex") {
+                    await Check("document.querySelector('.session-back').getBoundingClientRect().height>=38");
+                    await WebView.CoreWebView2.ExecuteScriptAsync("""
+                        (()=>{const t=document.querySelector('[data-inbox-target]');t.value='Inbox/Reading/Saved';t.dispatchEvent(new Event('change',{bubbles:true}));})()
+                        """);
+                    await Check("document.querySelector('[data-inbox-target]').value==='Inbox/Reading/Saved'");
+                    await using(var shot=File.Create(Path.ChangeExtension(audit.OutputFile,".choices.png")))
+                        await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                    await Click(".local-session-footer .cloudig-button");
+                    var phaseCount=0;
+                    for(var i=0;i<400;i++){
+                        string phase=await WebView.CoreWebView2.ExecuteScriptAsync("""
+                          (()=>{const bar=document.querySelector('.local-session-progress:not([hidden])');
+                            if(!bar)return 'done';
+                            if(bar.clientHeight<3||bar.getBoundingClientRect().bottom>innerHeight)return 'invisible';
+                            return bar.hasAttribute('value')?'measured':'waiting'})()
+                          """);
+                        if(phase=="\"invisible\"")throw new InvalidDataException("Local session progress is clipped");
+                        if(phase=="\"done\"")break;
+                        if(phase=="\"measured\""&&phaseCount++==0){
+                            await using var shot=File.Create(Path.ChangeExtension(audit.OutputFile,".progress.png"));
+                            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        }
+                        await Task.Delay(80);
+                    }
+                    await Check("!!document.querySelector('.local-session-badge[data-status=imported]')&&document.querySelector('.local-session-progress').hidden");
+                    if(phaseCount==0)throw new InvalidDataException("No measured import progress");
+                    await Check("document.querySelector('.session-path')?.textContent.startsWith('Inbox/Reading/Saved/')&&!!document.querySelector('.session-locate')");
+                    await using(var result=File.Create(Path.ChangeExtension(audit.OutputFile,".result.png")))
+                        await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,result);
+                    await Click(".session-show-import");
+                    await Check("!!document.querySelector('[data-just-imported][data-selected=false] .archiver-import-locate')&&!document.querySelector('[data-json-index]')");
+                    TraceVisualAudit("agent-import-passed",phaseCount.ToString());
+                }
+                if (platform == "sillytavern" && _libraryRoot != null &&
+                    File.Exists(Path.Combine(Path.GetDirectoryName(audit.OutputFile)!, "local-sessions","Morning clouds.jsonl"))) {
+                    await Check("document.querySelectorAll('[data-ag-session]').length===2");
+                    await Click(".local-session-tools label input");
+                    await Check("document.querySelectorAll('[data-ag-session] input:checked').length===2");
+                    await Click(".local-session-footer .cloudig-button");
+                    for(var i=0;i<120;i++){
+                        if(await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.local-session-badge[data-status=imported]').length")=="2")break;
+                        await Task.Delay(100);
+                    }
+                    await Check("document.querySelectorAll('.local-session-badge[data-status=imported]').length===2 && document.querySelectorAll('[data-ag-session]').length===2");
+                    TraceVisualAudit("agent-multi-import-passed","two test conversations, list remains open");
+                }
+            }
+        }
+        else await Check("!!document.querySelector('[data-json-platform=codex]')");
         TraceVisualAudit("platform-json-pointer-passed", JsonSerializer.Serialize(new { platform, agent_sources_available = true, official_preview_removed = true }));
     }
 
@@ -745,6 +851,18 @@ public partial class MainWindow : Window
         {
             if (await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-page=reader]').dataset.catalogCollapsed==='true'") == "true")
                 await ClickAsync("[data-reader-catalog-toggle=expand]");
+            if (round == 0 && audit.Query.Contains("assistant-review=arrival-times", StringComparison.Ordinal))
+            {
+                await ClickAsync("[data-reader-time-field]");
+                await WaitAsync("document.querySelector('.reader-time-field-choices input:checked')?.value==='json_modified'");
+                await using (var image = File.Create(Path.ChangeExtension(audit.OutputFile, ".reader-times.png")))
+                    await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
+                await ClickAsync(".reader-time-field-choices input[value=last_parsed_at] + span");
+                await ClickAsync(".reader-time-field-popover .cloudig-button-filled");
+                await WaitAsync("/Last parsed|最后解析时间/.test(document.querySelector('[data-reader-time-field]')?.title)");
+                await WaitAsync("!!document.querySelector('.reader-row-open')");
+                TraceVisualAudit("reader-last-parsed-passed", "default=file_modified_at");
+            }
             var capability = await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('.reader-row-open')?.dataset.archiveCapability ?? null");
             if (capability == "null") throw new InvalidDataException("The real Reader catalog is empty");
             var started = Stopwatch.GetTimestamp();
@@ -861,6 +979,10 @@ public partial class MainWindow : Window
         await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type="mouseMoved", x=point.RootElement.GetProperty("x").GetDouble(), y=point.RootElement.GetProperty("y").GetDouble() }));
         var hover = await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{const r=document.querySelector('.reader-list-row'),p=[...r.querySelectorAll('.reader-row-hover-paper')].filter(n=>getComputedStyle(n).display==='block'),theme=document.documentElement.dataset.theme==='star-night'?'StarNight':'Dawn';return {hover:r.matches(':hover'),paper:p.length===1&&p[0].src.includes(theme),corner:r.querySelector('.reader-row-hover-corner').getBoundingClientRect().width};})()");
         using var hoverFacts = JsonDocument.Parse(hover);
+        if(await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{const b=document.querySelector('.reader-row-menu');return b.querySelector('svg path')!==null&&b.title===(document.documentElement.lang==='en'?'Edit and manage':'编辑与管理')})()")!="true")
+            throw new InvalidDataException("Missing pen or menu name.");
+        await using(var pen=File.Create(Path.ChangeExtension(_layout.VisualAudit!.OutputFile,".pen.png")))
+            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,pen);
         if(!hoverFacts.RootElement.GetProperty("hover").GetBoolean() || !hoverFacts.RootElement.GetProperty("paper").GetBoolean() || Math.Abs(hoverFacts.RootElement.GetProperty("corner").GetDouble()-40)>.05)
             throw new InvalidOperationException($"Reader hover paper or enlarged corner is missing: {hover}");
         raw = await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{const r=document.querySelector('.reader-row-menu').getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2};})()");
@@ -927,6 +1049,10 @@ public partial class MainWindow : Window
         }
         const string capturedRow = "(()=>{const rows=[...document.querySelectorAll('.archiver-source-row')],r=rows.find(n=>n.querySelector('.archiver-source-file').textContent==='conversations.json');return rows.length===4&&!!r&&/^20[2-9][0-9]-[0-9]{2}-[0-9]{2}/.test(r.children[2].textContent.trim());})()";
         await Wait(capturedRow);
+        await Click("[data-source-time-field]");
+        await Wait("document.querySelector('.archiver-filter-popover input:checked')?.value==='imported_at'");
+        await Click(".archiver-filter-popover input[value=source_captured_at] + span");
+        await Click(".archiver-filter-popover footer .cloudig-button-filled");
         await Wait("document.querySelector('.archiver-source-file').textContent==='conversations.json'");
         await Click("[data-source-sort]");
         await Wait("document.querySelector('.archiver-source-file').textContent==='Older.json'"); await Wait(capturedRow);
@@ -938,6 +1064,82 @@ public partial class MainWindow : Window
         await using (var image = File.Create(Path.ChangeExtension(audit.OutputFile, ".claude-container.png"))) await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
         await Click("[data-claude-return]"); await Wait(capturedRow);
         TraceVisualAudit("source-capture-time-pointer-passed", "capture-column=true;creation-fallback=true;sort=asc;raw-mtime-preserved=true;claude-capture=true");
+    }
+
+    // Runs only on an isolated acceptance copy. Check DOM identity, not merely the count.
+    private async Task VerifyLongNavigationAsync(VisualAuditOptions audit)
+    {
+        async Task Wait(string expression, string failure)
+        {
+            for (int i=0;i<240;i++) {
+                if (await WebView.CoreWebView2.ExecuteScriptAsync(expression) == "true") return;
+                await Task.Delay(50);
+            }
+            throw new InvalidDataException(failure);
+        }
+        async Task Capture(string name) {
+            await using var stream = File.Create(Path.ChangeExtension(audit.OutputFile, "."+name+".png"));
+            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
+        }
+        await Wait("!!document.querySelector('.reader-navigation-item button')","No navigable messages");
+        var initial = await WebView.CoreWebView2.ExecuteScriptAsync("""
+            (() => {
+              const pane=document.querySelector('[data-reader-navigation-list]');
+              window.__navCheck={pane,first:pane.firstElementChild,body:document.querySelector('[data-reader-conversation-scroll]')};
+              return {rows:pane.childElementCount,total:Number(pane.firstElementChild.getAttribute('aria-setsize')),height:pane.clientHeight};
+            })()
+            """);
+        using var state=JsonDocument.Parse(initial);
+        int total=state.RootElement.GetProperty("total").GetInt32(), rows=state.RootElement.GetProperty("rows").GetInt32(), pages=1;
+        if (total<100 || rows<1 || state.RootElement.GetProperty("height").GetInt32()<=0)
+            throw new InvalidDataException("Navigation is not visible or the fixture is too small: "+initial);
+        var timer=Stopwatch.StartNew();
+        while(rows<total) {
+            await WebView.CoreWebView2.ExecuteScriptAsync("""
+                (() => {
+                  const t=window.__navCheck,p=t.pane;
+                  t.before=p.childElementCount;t.bodyTop=t.body.scrollTop;
+                  p.scrollTop=p.scrollHeight-p.clientHeight-65;
+                  t.top=p.scrollTop;t.anchor=p.children[t.before-7];t.y=t.anchor.getBoundingClientRect().top;
+                })()
+                """);
+            await Wait("window.__navCheck.pane.childElementCount>window.__navCheck.before","Navigation page stalled");
+            await Task.Delay(115);
+            var progress=await WebView.CoreWebView2.ExecuteScriptAsync("""
+                (()=>{const t=window.__navCheck,p=t.pane;return {
+                  stable:t.first===p.firstElementChild&&t.anchor.isConnected&&Math.abs(t.top-p.scrollTop)<2&&Math.abs(t.y-t.anchor.getBoundingClientRect().top)<2,
+                  top:p.scrollTop,prior:t.top,rows:p.childElementCount,bodyDelta:t.body.scrollTop-t.bodyTop};})()
+                """);
+            using var next=JsonDocument.Parse(progress);
+            if (!next.RootElement.GetProperty("stable").GetBoolean()) throw new InvalidDataException("Navigation moved on append: "+progress);
+            rows=next.RootElement.GetProperty("rows").GetInt32();pages++;
+            TraceVisualAudit("navigation-append-stable",progress);
+            if (pages==2 || rows==total) await Capture("append-"+rows);
+        }
+        if(rows!=total) throw new InvalidDataException("Navigation count mismatch");
+        var elapsed=timer.ElapsedMilliseconds;
+        // Exercise the real button after eight page boundaries, and the short historic fixture too.
+        var point=await WebView.CoreWebView2.ExecuteScriptAsync("""
+            (()=>{const t=window.__navCheck,p=t.pane;
+              const el=p.children[Math.min(3011,p.childElementCount-15)];
+              p.scrollTop=el.offsetTop-p.clientHeight/2;
+              const b=el.querySelector(".reader-navigation-copy"),r=b.getBoundingClientRect();
+              if(!el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))throw Error("Navigation target obstructed");
+              t.target=el.dataset.anchor;t.row=el;
+              return {x:r.left+r.width/2,y:r.top+r.height/2};})()
+            """);
+        await Task.Delay(120);
+        using var coord=JsonDocument.Parse(point);
+        foreach (var type in new[] { "mouseMoved","mousePressed","mouseReleased" })
+            await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new {type,x=coord.RootElement.GetProperty("x").GetDouble(),y=coord.RootElement.GetProperty("y").GetDouble(),button="left",buttons=type=="mousePressed"?1:0,clickCount=1}));
+        await Wait("!!document.getElementById(window.__navCheck.target) && window.__navCheck.first===window.__navCheck.pane.firstElementChild","Jump lost the message or rebuilt the navigation");
+        await Task.Delay(520);
+        await Capture("jump");
+        await WebView.CoreWebView2.ExecuteScriptAsync("window.__navCheck.pane.scrollTop=0");
+        await Task.Delay(150);
+        await WebView.CoreWebView2.ExecuteScriptAsync("window.__navCheck.body.scrollTop+=Math.min(600,window.__navCheck.body.clientHeight)");
+        await Wait("window.__navCheck.pane.scrollTop>0 && window.__navCheck.pane.querySelector('[data-current=true]')!==null","Body scroll did not restore following");
+        TraceVisualAudit("long-navigation-passed",JsonSerializer.Serialize(new{total,rows,pages,elapsed}));
     }
 
     private async Task VerifyArchiveColumnAlignmentAsync(VisualAuditOptions audit)
@@ -952,10 +1154,108 @@ public partial class MainWindow : Window
             foreach (var type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
                 await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type, x=p.RootElement.GetProperty("x").GetDouble(), y=p.RootElement.GetProperty("y").GetDouble(), button="left", buttons=type=="mousePressed"?1:0, clickCount=1 }));
         }
+        if (audit.Query.Contains("assistant-review=source-rename", StringComparison.Ordinal))
+        {
+            const string selector = ".archiver-source-row:has(.archiver-source-file[title='视觉校验']) [data-source-rename]";
+            var raw=await WebView.CoreWebView2.ExecuteScriptAsync("""
+                (()=>{const n=document.querySelector(".archiver-source-row:has(.archiver-source-file[title='视觉校验']) [data-source-rename]"),r=n.getBoundingClientRect();
+                return {x:r.x+r.width/2,y:r.y+r.height/2,hidden:getComputedStyle(n).opacity==="0"};})()
+                """);
+            using var hover=JsonDocument.Parse(raw);
+            if(!hover.RootElement.GetProperty("hidden").GetBoolean())throw new InvalidDataException("Pencil was visible before hover");
+            await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type="mouseMoved",x=hover.RootElement.GetProperty("x").GetDouble(),y=hover.RootElement.GetProperty("y").GetDouble()}));
+            await Task.Delay(200);
+            await using (var hovered=File.Create(Path.ChangeExtension(audit.OutputFile,".hover.png")))
+                await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,hovered);
+            await Click(selector);
+            await Task.Delay(150);
+            await using (var editor = File.Create(Path.ChangeExtension(audit.OutputFile, ".rename.png")))
+                await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,editor);
+            await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.insertText", JsonSerializer.Serialize(new { text = "Reading notes 01" }));
+            await Click("[data-source-rename-form] button[type=submit]");
+            for(int i=0;i<150;i++) {
+                if(await WebView.CoreWebView2.ExecuteScriptAsync("!!document.querySelector(\".archiver-source-row:has([data-status=complete]) .archiver-source-file[title='Reading notes 01']\")")=="true") break;
+                if(i==149) throw new InvalidDataException("Source rename did not preserve the parsed row");
+                await Task.Delay(60);
+            }
+            TraceVisualAudit("source-rename-passed","html;complete");
+        }
+        if (audit.Query.Contains("assistant-review=source-sort", StringComparison.Ordinal))
+        {
+            async Task CheckOrder(string icon, string first, string tag)
+            {
+                var expression = $$"""
+                    (() => {
+                      const rows = [...document.querySelectorAll('.archiver-source-file')].map(el => el.title);
+                      const image = document.querySelector('[data-source-sort] img');
+                      // Compare the entire numbered cohort. ICU may place the Chinese
+                      // control filename before or after Latin labels on this machine.
+                      const batch = rows.filter(name => name.startsWith("Batch-"));
+                      if (rows.length !== 134 || !image.complete || !image.naturalWidth || !image.src.endsWith('{{icon}}.svg') || batch[0] !== '{{first}}') return null;
+                      return batch;
+                    })()
+                    """;
+                for (var i=0; i<140; i++)
+                {
+                    var json = await WebView.CoreWebView2.ExecuteScriptAsync(expression);
+                    if (json != "null") {
+                        var expected = Enumerable.Range(0,132).Select(n => "Batch-" + (icon=="Button-Name-Flower" ? n : icon=="Button-Time-Clock" ? (n+131)%132 : (262-n)%132).ToString("D3") + ".json");
+                        if (!expected.SequenceEqual(JsonSerializer.Deserialize<string[]>(json)!)) throw new InvalidDataException("Source order failed: " + tag);
+                        await using var shot = File.Create(Path.ChangeExtension(audit.OutputFile, "." + tag + ".png"));
+                        await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, shot);
+                        return;
+                    }
+                    await Task.Delay(50);
+                }
+                throw new InvalidDataException("Source sort not applied: " + tag);
+            }
+            await CheckOrder("Button-Time-Tea", "Batch-130.json", "latest");
+            await Click("[data-source-sort]");
+            await CheckOrder("Button-Time-Clock", "Batch-131.json", "earliest");
+            await Click("[data-source-sort]");
+            await CheckOrder("Button-Name-Flower", "Batch-000.json", "filename");
+            await Click("[data-source-sort]");
+            await CheckOrder("Button-Time-Tea", "Batch-130.json", "latest-again");
+            await Click("[data-source-name-sort]");
+            await CheckOrder("Button-Name-Flower", "Batch-000.json", "filename-header");
+            await Click("[data-source-name-sort]");
+            await CheckOrder("Button-Time-Tea", "Batch-130.json", "restored");
+            TraceVisualAudit("source-sort-passed", "134 rows; 3 icon choices; filename header; round trip");
+        }
+        if (audit.Query.Contains("assistant-review=arrival-times", StringComparison.Ordinal))
+        {
+            await Click("[data-source-time-field]");
+            if (await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('.archiver-filter-popover input:checked')?.value==='imported_at' && document.querySelector('[data-page=archiver]').dataset.selectedArchiveTimeField==='last_parsed_at'") != "true")
+                throw new InvalidDataException("Unexpected default time fields");
+            await using (var image = File.Create(Path.ChangeExtension(audit.OutputFile, ".source-times.png")))
+                await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
+            await Click(".archiver-filter-popover input[value=source_captured_at] + span");
+            await Click(".archiver-filter-popover footer .cloudig-button-filled");
+            for (var i=0; i<100; i++)
+            {
+                if (await WebView.CoreWebView2.ExecuteScriptAsync("/Captured|采集时间/.test(document.querySelector('[data-source-time-field]').textContent)") == "true") break;
+                if (i==99) throw new InvalidDataException("Source capture time selection failed");
+                await Task.Delay(50);
+            }
+            await Click("[data-source-time-field]");
+            await Click(".archiver-filter-popover input[value=imported_at] + span");
+            await Click(".archiver-filter-popover footer .cloudig-button-filled");
+            for (var i=0; i<100; i++)
+            {
+                if (await WebView.CoreWebView2.ExecuteScriptAsync("/Added|入库时间/.test(document.querySelector('[data-source-time-field]').textContent)") == "true") break;
+                if (i==99) throw new InvalidDataException("Source arrival time selection failed");
+                await Task.Delay(50);
+            }
+        }
         var cases = new List<JsonElement>();
-        foreach (var field in new[] { "json_created", "json_modified", "content_start" })
+        foreach (var field in new[] { "json_created", "json_modified", "content_start", "last_parsed_at" })
         {
             await Click("[data-archive-time-field]");
+            if (field == "last_parsed_at" && audit.Query.Contains("assistant-review=arrival-times", StringComparison.Ordinal))
+            {
+                await using var menu = File.Create(Path.ChangeExtension(audit.OutputFile, ".archive-times.png"));
+                await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, menu);
+            }
             await Click($".archiver-filter-popover input[value={field}] + span");
             await Click(".archiver-filter-popover footer .cloudig-button-filled");
             for (var i=0; i<100; i++)
@@ -980,6 +1280,8 @@ public partial class MainWindow : Window
                     (()=>[...document.querySelectorAll('.archiver-list-card')].map(card=>{
                       const body=card.querySelector('.archiver-list-body'),head=card.querySelector('.archiver-column-header'),row=body?.querySelector('.archiver-list-row');
                       if(!row)return null;
+                      const labels=Array.from(head.children,n=>{const text=document.createRange();text.selectNodeContents(n);return text.getBoundingClientRect()});
+                      if(labels.slice(1).some((r,i)=>r.left<labels[i].right-1)) throw Error("Overlapping Archiver column headings");
                       const delta=()=>[1,2,3].map(i=>head.children[i].getBoundingClientRect().left-row.children[i].getBoundingClientRect().left);
                       const fixed=delta(),prior=card.style.getPropertyValue('--archiver-list-gutter');
                       card.style.setProperty('--archiver-list-gutter','0px');const old=delta();card.style.setProperty('--archiver-list-gutter',prior);
@@ -997,7 +1299,7 @@ public partial class MainWindow : Window
             }
         }
         await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile, ".column-alignment.json"), JsonSerializer.Serialize(cases, new JsonSerializerOptions { WriteIndented=true }) + "\n", new UTF8Encoding(false));
-        TraceVisualAudit("archive-column-alignment-passed", "first-parsed/file-modified/content;native-pointer;scroll/no-scroll;source+archive");
+        TraceVisualAudit("archive-column-alignment-passed", "first-parsed/file-modified/content/last-parsed;native-pointer;scroll/no-scroll;source+archive");
     }
 
     private async Task VerifyArchiveInformationAsync(VisualAuditOptions audit)
@@ -1135,14 +1437,16 @@ public partial class MainWindow : Window
             await ClickAsync("[data-source-select-all]");
             await WaitAsync("document.querySelectorAll('.archiver-source-row[data-selected=true]').length===2");
             await WaitAsync("""
-                (()=>{const sel=['[data-source-delete]','[data-archiver-parse-settings]','[data-archiver-parse-all]'];
-                const [a,b,c]=sel.map(s=>document.querySelector(s).getBoundingClientRect());
-                return a.right<=b.left && b.right<=c.left && Math.abs(a.top+a.height/2-c.top-c.height/2)<2 &&
+                (()=>{const sel=['[data-trust-batch=source]','[data-source-delete]','[data-archiver-parse-settings]','[data-archiver-parse-all]'];
+                const [trust,a,b,c]=sel.map(s=>document.querySelector(s).getBoundingClientRect());
+                // Adjacent edges can differ by a fraction of a layout unit at fractional DPI.
+                const before=(left,right)=>left.right<=right.left+1/64;
+                return before(trust,a) && Math.abs(trust.top-a.top)<2 && before(a,b) && before(b,c) && Math.abs(a.top+a.height/2-c.top-c.height/2)<2 &&
                   sel.every(s=>{const n=document.querySelector(s),r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))});})()
                 """);
             await Capture("source-toolbar");
             await ClickAsync("[data-source-delete]");
-            await WaitAsync("!!document.querySelector('.cloudig-dialog-danger') && /还有 1 篇会话未解析|Unparsed conversations: 1/.test(document.querySelector('.cloudig-dialog-danger').innerText)");
+            await WaitAsync("!!document.querySelector('.cloudig-dialog-danger') && /还有 1 篇对话未解析|Unparsed conversations: 1/.test(document.querySelector('.cloudig-dialog-danger').innerText)");
             await Capture("source-confirm");
             await ClickAsync(".cloudig-dialog-danger footer .cloudig-button-filled");
             await WaitAsync("document.querySelectorAll('.archiver-source-row').length===0 && !document.querySelector('[data-delete-progress]')");
@@ -1214,8 +1518,17 @@ public partial class MainWindow : Window
         var target = Path.Combine(library, "Conversations");
         var expected = Directory.GetFiles(Path.Combine(library, "Inbox"), "*.html").Length;
         if(expected == 0 || Directory.GetFiles(target, "*.json").Length != 0) throw new InvalidDataException("Parse timing must start with unparsed inputs.");
+        async Task Click(string selector)
+        {
+            var raw = await WebView.CoreWebView2.ExecuteScriptAsync($$"""
+                (()=>{const n=document.querySelector({{JsonSerializer.Serialize(selector)}}),r=n.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,hit:n.contains(document.elementFromPoint(x,y))};})()
+                """);
+            using var p = JsonDocument.Parse(raw); if (!p.RootElement.GetProperty("hit").GetBoolean()) throw new InvalidDataException("Capture-time control obstructed: " + selector);
+            foreach (var type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
+                await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new { type, x = p.RootElement.GetProperty("x").GetDouble(), y = p.RootElement.GetProperty("y").GetDouble(), button = "left", buttons = type == "mousePressed" ? 1 : 0, clickCount = 1 }));
+        }
         var timer = System.Diagnostics.Stopwatch.StartNew();
-        await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-archiver-parse-all]').click()");
+        await Click("[data-archiver-parse-all]");
         for(var i=0;i<50;i++)
         {
             if(await WebView.CoreWebView2.ExecuteScriptAsync($"document.querySelectorAll('.cloudig-dialog-list li').length==={expected}")=="true")break;
@@ -1224,7 +1537,20 @@ public partial class MainWindow : Window
         if(await WebView.CoreWebView2.ExecuteScriptAsync($"document.querySelectorAll('.cloudig-dialog-list li').length==={expected}")!="true")throw new InvalidDataException("Batch scope confirmation did not show all source files.");
         var confirmationMs = timer.Elapsed.TotalMilliseconds;
         if(Directory.GetFiles(target, "*.json").Length!=0)throw new InvalidDataException("Parsing began before confirmation.");
-        await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('.cloudig-dialog footer .cloudig-button-filled').click()");
+        var partial = audit.Query.Split('&').Contains("partial-batch=1") && expected > 1;
+        if (partial)
+        {
+            await Click(".cloudig-parse-selection button");
+            if (await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('.cloudig-dialog footer .cloudig-button-filled').disabled")!="true") throw new InvalidDataException("Empty batch was enabled.");
+            await Click(".cloudig-parse-selection input");
+            await Click(".cloudig-dialog-list input");
+            if (await WebView.CoreWebView2.ExecuteScriptAsync($"document.querySelectorAll('.cloudig-dialog-list input:checked').length==={expected-1}&&document.querySelector('.cloudig-parse-selection input').indeterminate")!="true") throw new InvalidDataException("Partial batch selection is incorrect.");
+            await Task.Delay(150);
+            await using var proof=File.Create(Path.ChangeExtension(audit.OutputFile,".partial.png"));
+            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,proof);
+            expected--;
+        }
+        await Click(".cloudig-dialog footer .cloudig-button-filled");
         timer.Restart();
         double? progressMs=null;
         var complete=false;
@@ -1243,6 +1569,24 @@ public partial class MainWindow : Window
         }
         if(!complete)throw new InvalidDataException("Real WPF batch did not finish all archives within the finite timing run.");
         var parsedMs = timer.Elapsed.TotalMilliseconds;
+        if(partial)
+        {
+            var remaining=await _engine!.SendAsync("archiver.parse.plan",Json("{\"sources\":[],\"one_click\":true}"));
+            if(remaining.GetProperty("total").GetInt32()!=1)throw new InvalidDataException("Deselected file was incorrectly consumed.");
+            TraceVisualAudit("parse-status-passed",$"completed={expected};pending=1;next_parse=1;partial=true");
+            await Click("[data-archiver-parse-all]");
+            for(var i=0;i<80 && await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.cloudig-dialog-list li').length===1")!="true";i++)await Task.Delay(100);
+            if(await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.cloudig-dialog-list li').length===1")!="true")throw new InvalidDataException("The outstanding source should be the only item.");
+            await Click(".cloudig-dialog footer .cloudig-button-filled");
+            expected++;
+            for(var i=0;i<200;i++)
+            {
+                if (Directory.GetFiles(target,"*.json").Length==expected &&
+                    await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-archiver-progress]').hidden")=="true") break;
+                await Task.Delay(100);
+            }
+            parsedMs=timer.Elapsed.TotalMilliseconds;
+        }
         var allCompleted = $"document.querySelectorAll('[data-source-list] [data-status=complete]').length==={expected} && !document.querySelector('[data-source-list] [data-status=pending]')";
         for (var refresh = 0; refresh < 2; refresh++)
         {
@@ -1265,6 +1609,9 @@ public partial class MainWindow : Window
         await using(var capture=File.Create(Path.ChangeExtension(audit.OutputFile,".empty-scope-settings.png")))await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,capture);
         await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-parse-settings-cancel]').click();document.querySelector('[data-archiver-parse-settings]').click()");
         if(await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('.archiver-empty-parse-notice').hidden&&document.querySelector('.archiver-empty-parse-notice').getBoundingClientRect().height===0")!="true")throw new InvalidDataException("The previous empty-scope warning leaked into ordinary settings");
+        // Verify the normal toolbar after the popover, which can intentionally cover
+        // the initiating control on short screens, has been dismissed.
+        await Click("[data-parse-settings-cancel]");
         TraceVisualAudit("parse-status-passed", $"completed={expected};pending=0;next_parse=0;refresh=true");
         await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile,".parse-batch-timing.json"),JsonSerializer.Serialize(new { layer="real-wpf-button-to-refreshed-ui", selected=expected, created=Directory.GetFiles(target,"*.json").Length, completed_statuses=expected, pending_statuses=0, next_parse=0, confirmation_ms=confirmationMs, first_progress_ms=progressMs, confirmed_to_refreshed_ms=parsedMs, user_library_touched=false },new JsonSerializerOptions { WriteIndented=true }));
     }
@@ -1924,6 +2271,29 @@ public partial class MainWindow : Window
         return chromeRoot;
     }
 
+    private async Task SeedBookmarkUpgradeAuditAsync(VisualAuditOptions audit)
+    {
+        _bookmarkAuditState = BookmarkBrowserState.Closed;
+        await _bookmarks.InstallAsync("light", ["chatgpt","claude","gemini","doubao","grok"]);
+        await _bookmarks.InstallAsync("full", ["chatgpt"]);
+        var path = Path.Combine(_layout.DeviceRoot, Path.GetFileNameWithoutExtension(audit.OutputFile), "BookmarkAudit", "User Data", "Default", "Bookmarks");
+        var document = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+        var folder = document["roots"]!["bookmark_bar"]!["children"]!.AsArray().Single(n => (string?)n?["name"] == "采云 Cloudig")!;
+        foreach (var node in folder["children"]!.AsArray()) {
+            var meta = node!["meta_info"]!.AsObject();
+            var script = "javascript:old-"+(string)meta["cloudig_id"]!;
+            node["url"] = script;
+            meta.Remove("cloudig_script_hash");
+            meta["cloudig_sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script)));
+            meta["cloudig_version"] = "0.0.1-light";
+        }
+        var checksum = Cloudig.Bookmarks.ChromeBookmarkChecksums.Compute(document);
+        document["checksum"]=checksum.Md5; document["checksum_sha256"]=checksum.Sha256;
+        await File.WriteAllTextAsync(path,document.ToJsonString());
+        if (audit.Query.Contains("bookmark-automatic=1",StringComparison.Ordinal))
+            await _bookmarks.SaveInstallMethodAsync("light",true,autoUpdateBookmarks:true);
+    }
+
     private async Task VerifyBookmarkInstallAsync(VisualAuditOptions audit)
     {
         var results = new List<JsonElement>();
@@ -1947,6 +2317,28 @@ public partial class MainWindow : Window
             foreach(var type in new[]{"mousePressed","mouseReleased"})
                 await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type,x=point.RootElement.GetProperty("x").GetDouble(),y=point.RootElement.GetProperty("y").GetDouble(),button="left",clickCount=1}));
         }
+        if (audit.Query.Contains("interaction=bookmark-upgrade",StringComparison.Ordinal))
+        {
+            var automatic = audit.Query.Contains("bookmark-automatic=1",StringComparison.Ordinal);
+            var later = audit.Query.Contains("bookmark-later=1",StringComparison.Ordinal);
+            if (!automatic) {
+                await WaitFor("document.querySelectorAll('.bookmark-upgrade[open] li').length===5 && !document.querySelector('.bookmark-upgrade input').checked");
+                if ((await _bookmarks.QueryAsync("light")).Platforms.Count(p=>p.Status=="outdated")!=5)
+                    throw new InvalidDataException("Bookmarks were changed before confirmation.");
+                await using (var preview=File.Create(Path.ChangeExtension(audit.OutputFile,".upgrade.png")))
+                    await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,preview);
+                await Click(".bookmark-upgrade input + span");
+                await Click(".bookmark-upgrade footer button:"+(later?"first":"last")+"-child");
+                await WaitFor("!document.querySelector('.bookmark-upgrade')");
+            }
+            if(!later) await WaitFor("document.querySelector('.cloudig-notice')?.textContent.includes('6')===true");
+            var setting=await _deviceSettings.LoadAsync();
+            var remaining=(await _bookmarks.ReviewUpgradeAsync()).Platforms.Count;
+            if (setting.AllowLiveInstall || setting.AutoUpdateBookmarks==later || remaining!=(later?6:0))
+                throw new InvalidDataException("Startup preference or outstanding updates differ from the user's choice.");
+            TraceVisualAudit("bookmark-upgrade-passed",$"automatic={automatic},later={later},remaining={remaining}");
+            return;
+        }
         if (audit.Width <= 1320)
         {
             var raw = await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{const r=document.querySelector('[data-archiver-bookmark-expand]').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()");
@@ -1958,17 +2350,37 @@ public partial class MainWindow : Window
         await WaitFor("!document.querySelector('[data-bookmark-install-all]').disabled && document.querySelector('[data-bookmark-pin-tip]').hidden");
         await Click("[data-bookmark-target-settings]");
         await WaitFor("document.querySelector('.archiver-bookmark-method input[value=closed]').checked");
+        await WaitFor("!document.querySelector('[data-bookmark-auto-update]').checked");
+        await Click("[data-bookmark-auto-update] + span");
         await Click(".archiver-bookmark-method input[value=auto] + span");
         await Click("[data-bookmark-target-save]");
         await WaitFor("!document.querySelector('[data-bookmark-pin-tip]').hidden && !document.querySelector('.archiver-page').dataset.bookmarkBusy");
         await WaitFor("!document.querySelector('.cloudig-notice-layer')");
         await Click("[data-bookmark-target-settings]");
         await WaitFor("document.querySelector('.archiver-bookmark-method input[value=auto]').checked");
+        await WaitFor("document.querySelector('[data-bookmark-auto-update]').checked");
+        await Click("[data-bookmark-auto-update] + span");
         await Click(".archiver-bookmark-method input[value=closed] + span");
         await Click("[data-bookmark-target-save]");
         await WaitFor("document.querySelector('[data-bookmark-target-popover]').hidden && !document.querySelector('.archiver-page').dataset.bookmarkBusy");
-        if ((await _deviceSettings.LoadAsync()).AllowLiveInstall)
+        if ((await _deviceSettings.LoadAsync()).AllowLiveInstall || (await _deviceSettings.LoadAsync()).AutoUpdateBookmarks)
             throw new InvalidOperationException("Bookmark install method was not persisted before the retry audit");
+        // A refresh completes on the host while the user is still looking
+        // at the previous Archiver list. Use the actual Muse row and pointer.
+        _bookmarkAuditState=BookmarkBrowserState.Closed;
+        await _bookmarks.QueryAsync("light");
+        await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.cloudig-notice-layer').forEach(n=>n.remove())");
+        await Click("[data-bookmark-platform='muse'][data-bookmark-operation='install']");
+        await WaitFor("!!document.querySelector('[data-bookmark-platform=muse][data-bookmark-operation=remove]') && !document.querySelector('.archiver-page').dataset.bookmarkBusy");
+        var afterMuse=await _bookmarks.QueryAsync("light");
+        if (!afterMuse.Platforms.Single(p=>p.Id=="muse").Status.Equals("current", StringComparison.Ordinal) ||
+            afterMuse.Platforms.Any(p=>p.Id!="muse" && p.InstalledVersion.Length>0))
+            throw new InvalidDataException("A refreshed single-install must install only Muse.");
+        await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.cloudig-notice-layer').forEach(n=>n.remove());document.querySelector('[data-bookmark-platform=muse]').scrollIntoView({block:'center'})");
+        await Task.Delay(150);
+        await using(var screenshot=File.Create(Path.ChangeExtension(audit.OutputFile,".muse-installed.png")))
+            await WebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,screenshot);
+        TraceVisualAudit("bookmark-refreshed-muse-install-passed");
         foreach (var selector in new[] { "[data-bookmark-platform='chatgpt'][data-bookmark-operation='install']", "[data-bookmark-install-all]" })
         {
             _bookmarkAuditState=BookmarkBrowserState.Open;
@@ -2022,6 +2434,9 @@ public partial class MainWindow : Window
         }
         var file = Path.Combine(_layout.DeviceRoot, Path.GetFileNameWithoutExtension(audit.OutputFile), "BookmarkAudit", "User Data", "Default", "Bookmarks");
         var contents = await File.ReadAllTextAsync(file);
+        var installed=await _bookmarks.QueryAsync("light");
+        if(!installed.Platforms.Any(p=>p.Id=="muse") || installed.Platforms.Any(p=>p.InstalledVersion!=p.Version))
+            throw new InvalidDataException("The full installation did not cover all packaged platforms.");
         if (!contents.Contains("https://example.com/keep", StringComparison.Ordinal) || !contents.Contains("javascript:", StringComparison.Ordinal))
             throw new InvalidOperationException("Isolated bookmark install did not preserve unrelated content or write bookmarklets.");
         var gearRaw = await WebView.CoreWebView2.ExecuteScriptAsync("(()=>{document.querySelectorAll('.cloudig-notice-layer').forEach(n=>n.remove());const b=document.querySelector('[data-bookmark-target-settings]');b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:b.contains(document.elementFromPoint(x,y))};})()");
@@ -2349,7 +2764,14 @@ public partial class MainWindow : Window
                 archiver_archive_header: "[data-page='archiver'] .archiver-archive-columns",
                 archiver_library_address: "[data-page='archiver'] .archiver-library-address",
                 archiver_topbar_actions: "[data-page='archiver'] .archiver-topbar-actions",
-                archiver_new_directory: "[data-archive-directory-new]",
+                archiver_manage_inbox: "[data-source-directory-manage]",
+                archiver_open_inbox: "[data-archiver-shell-action='open-inbox']",
+                archiver_open_conversations: "[data-archiver-shell-action='open-conversations']",
+                archiver_inbox_filter: "[data-source-directory]",
+                archiver_source_sort: "[data-source-sort]",
+                archiver_file_actions: ".archiver-file-actions",
+                archiver_trust_source: "[data-trust-batch='source']",
+                archiver_trust_archive: "[data-trust-batch='archive']",
                 archiver_manage_directories: "[data-archive-directory-manage]",
                 archiver_selected_actions: "[data-page='archiver'] [data-archive-selected-actions]",
                 archiver_export_action: "[data-archive-action='export']",
@@ -2398,7 +2820,7 @@ public partial class MainWindow : Window
                   client_width: node.clientWidth, client_height: node.clientHeight,
                   scroll_width: node.scrollWidth, scroll_height: node.scrollHeight
                 };
-                if (node.closest('.archiver-command-line')) {
+                if (node.closest('.archiver-command-line,.archiver-folder-actions')) {
                   const style = getComputedStyle(node);
                   Object.assign(geometry[name], { color: style.color, opacity: style.opacity, font_size: style.fontSize, disabled: node.matches(':disabled') });
                 }
@@ -2592,6 +3014,7 @@ public partial class MainWindow : Window
         core.NavigationStarting += OnNavigationStarting;
         core.FrameNavigationStarting += (_, args) => { if (!_bridge.IsAllowedFrameNavigation(args.Uri)) args.Cancel = true; };
         core.NewWindowRequested += OnNewWindowRequested;
+        core.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
         core.ProcessFailed += (_, args) => TraceVisualAudit(
             "webview-process-failed",
             $"kind={args.ProcessFailedKind};reason={args.Reason};exit={args.ExitCode};process={args.ProcessDescription}");
@@ -2608,36 +3031,16 @@ public partial class MainWindow : Window
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        TraceVisualAudit("navigation-starting", e.Uri);
+        TraceVisualAudit("navigation-starting", _bridge.IsAllowedTopLevelNavigation(e.Uri) ? e.Uri : "external");
         if (_bridge.IsAllowedTopLevelNavigation(e.Uri)) return;
         e.Cancel = true;
-        if (e.IsUserInitiated && BridgePolicy.IsExternalHttp(e.Uri)) OpenExternal(e.Uri);
+        if (e.IsUserInitiated) _ = RequestBrowserAsync(e.Uri);
     }
 
     private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        if (e.IsUserInitiated && BridgePolicy.IsExternalHttp(e.Uri)) OpenExternal(e.Uri);
-    }
-
-    private bool OpenExternal(string value, bool showFailure = true)
-    {
-        if (_layout.VisualAudit?.Query.Contains("interaction=bookmark-document", StringComparison.Ordinal) == true)
-        {
-            if (!BridgePolicy.IsExternalHttp(value)) return false;
-            _bookmarkDocumentExternalRequests.Add(value);
-            TraceVisualAudit("example-browser-launch-plan", value);
-            return true; // Observe the real UI/bridge request, without opening browser tabs during an offscreen audit.
-        }
-        var opened = ExternalBrowserLauncher.TryOpen(value);
-        if (!opened && showFailure)
-        {
-            TraceVisualAudit("external-open-failed");
-            if (_layout.VisualAudit is null) MessageBox.Show(this,
-                "无法打开默认浏览器。请检查 Windows 的默认浏览器设置后重试。\n\nCould not open the default browser. Check Windows default browser settings and retry.",
-                "采云 Cloudig", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        return opened;
+        if (e.IsUserInitiated) _ = RequestBrowserAsync(e.Uri);
     }
 
     private async Task VerifyParseDestinationAsync(VisualAuditOptions audit)
@@ -2691,6 +3094,52 @@ public partial class MainWindow : Window
         var sourceBefore = Snapshot(Path.Combine(library, "Inbox")); var settingsBefore = Settings();
         var suffix = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(audit.OutputFile)))[..6];
         await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-archiver-workflow-close]')?.click()");
+        var query = System.Web.HttpUtility.ParseQueryString(audit.Query.TrimStart('?'));
+        if (query.Get("version-guide") is string action)
+        {
+            var container = query.Get("route") == "claude";
+            var marks = Path.Combine(library, "Marks");
+            var original = Snapshot(conversations); var edits = Snapshot(marks);
+            if (original.Count != 1 || edits.Count != 1) throw new InvalidDataException("Missing original or edit.");
+            await ClickAsync(container ? "[data-claude-one-click]" : "[data-archiver-parse-all]");
+            await WaitAsync("!!document.querySelector('.cloudig-dialog [data-parse-directory]')");
+            await ClickAsync(".cloudig-dialog footer .cloudig-button-filled");
+            const string guide = "dialog.cloudig-version-guide[open]";
+            await WaitAsync($"!!document.querySelector('{guide}')");
+            await CaptureAsync(".guide");
+            var hits = await WebView.CoreWebView2.ExecuteScriptAsync("""
+                [...document.querySelectorAll('dialog.cloudig-version-guide button')].map(b=>{
+                  const r=b.getBoundingClientRect(), at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+                  return {button:b.textContent,events:getComputedStyle(b).pointerEvents,hit:b.contains(at)};
+                })
+                """);
+            TraceVisualAudit("version-guide-buttons", hits);
+            using var buttons = JsonDocument.Parse(hits);
+            if (buttons.RootElement.GetArrayLength()!=2 || buttons.RootElement.EnumerateArray().Any(b=>!b.GetProperty("hit").GetBoolean()))
+                throw new InvalidDataException("Version guide buttons obstructed: "+hits);
+            if (action == "escape") {
+                foreach (var type in new[] { "keyDown", "keyUp" })
+                    await WebView.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", JsonSerializer.Serialize(new { type, key="Escape", code="Escape", windowsVirtualKeyCode=27, nativeVirtualKeyCode=27 }));
+            } else await ClickAsync(guide + (action=="settings" ? " .cloudig-button-filled" : " .cloudig-button-outline"));
+            await WaitAsync("!document.querySelector('.cloudig-version-guide')");
+            var panel = container ? "[data-claude-settings-popover]" : "[data-archiver-parse-settings-popover]";
+            if (action == "settings") {
+                var toggle = container ? "[data-claude-setting=incremental_update]" : "[data-parse-setting=incremental_update]";
+                await WaitAsync($"!document.querySelector('{panel}').hidden && document.activeElement.matches('{toggle}') && !document.activeElement.checked");
+                await CaptureAsync(".settings");
+                await ClickAsync(container ? "[data-claude-settings-cancel]" : "[data-parse-settings-cancel]");
+            }
+            await WaitAsync($"document.querySelector('{panel}').hidden");
+            await ClickAsync(container ? "[data-claude-settings]" : "[data-archiver-parse-settings]");
+            await WaitAsync($"!document.querySelector('{panel}').hidden");
+            await ClickAsync(container ? "[data-claude-settings-cancel]" : "[data-parse-settings-cancel]");
+            Same(sourceBefore,Path.Combine(library,"Inbox")); Same(edits,marks);
+            var saved=Snapshot(conversations);
+            if (saved.Count!=2 || original.Any(p=>!saved.TryGetValue(p.Key,out var hash)||hash!=p.Value) || settingsBefore!=Settings())
+                throw new InvalidDataException("Version guide changed previously saved data or preferences.");
+            TraceVisualAudit("version-guide-pointer-passed",$"container={container},action={action},copies=2,mark_unchanged=true");
+            return;
+        }
         foreach (var flow in new[] { "html", "claude" })
         {
             if (flow == "claude") { await ClickAsync("[data-source-claude]"); await WaitAsync("document.querySelector('.app-root').dataset.route==='archiver/claude'&&!!document.querySelector('[data-claude-extract]')"); }
@@ -3044,11 +3493,16 @@ public partial class MainWindow : Window
         if (request.Command == "shell.openExternal")
         {
             var url = request.Payload.TryGetProperty("url", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-            if (!BridgePolicy.IsExternalHttp(url)) PostError(request, "CLOUDIG_EXTERNAL_URL_INVALID", "外部链接无效");
+            var scoped = request.Payload.TryGetProperty("view", out var view);
+            TraceVisualAudit(scoped ? "reader-external-request" : "application-external-request");
+            if (!BridgePolicy.IsExternalHttp(url) || (scoped && view.ValueKind != JsonValueKind.String))
+                PostError(request, "CLOUDIG_EXTERNAL_URL_INVALID", "外部链接无效 / Invalid external link");
             else
             {
-                if (OpenExternal(url!, showFailure: false)) PostResponse(request, true, Json("{\"opened\":true}"));
-                else PostError(request, "CLOUDIG_EXTERNAL_OPEN_FAILED", "Could not open the default browser.");
+                var result = await RequestBrowserAsync(url!, scoped ? view.GetString() : null, reportFailure: false);
+                if (result == BrowserResult.Failed)
+                    PostError(request, "CLOUDIG_EXTERNAL_OPEN_FAILED", "无法打开默认浏览器 / Could not open the default browser.");
+                else PostResponse(request, true, BookmarkJson(new { opened = result == BrowserResult.Opened }));
             }
             return;
         }
@@ -3109,19 +3563,21 @@ public partial class MainWindow : Window
                 ExactProperties(request.Payload);
                 result = await QueryUpdateAsync(request.Command == "shell.checkStartupUpdate", cancellation.Token);
             }
+            else if (request.Command == "shell.workLibraries") result = await WorkLibrariesAsync(request.Payload,cancellation.Token);
             else if (request.Command == "shell.update.prepare") result = await PrepareUpdateAsync(request, cancellation.Token);
             else if (request.Command == "shell.update.install") result = ScheduleUpdate(request.Payload);
             else if (request.Command == "shell.example.download")
             {
                 ExactProperties(request.Payload, "example", "format");
                 TraceVisualAudit("example-download-start", request.Payload.GetRawText());
-                var downloaded = await Task.Run(() => new ExampleDownloadClient().DownloadAsync(Path.Combine(_layout.WebRoot, "pages", "document", "content", "examples.json"), _libraryRoot!, RequiredString(request.Payload, "example"), RequiredString(request.Payload, "format"),
+                var downloaded = await Task.Run(() => new ExampleDownloadClient(_publicationAuditHttp).DownloadAsync(_documentEditions?.CatalogFile() ?? Path.Combine(_layout.WebRoot, "pages", "document", "content", "examples.json"), _libraryRoot!, RequiredString(request.Payload, "example"), RequiredString(request.Payload, "format"),
                     progress => Dispatcher.BeginInvoke(() => PostEvent(request, JsonSerializer.SerializeToElement(new { phase = "downloading", bytes = progress.Bytes, total = progress.Total }))), cancellation.Token), cancellation.Token);
                 result = JsonSerializer.SerializeToElement(new { saved = true, existing = downloaded.Existing, path = Path.GetRelativePath(_libraryRoot!, downloaded.Path).Replace('\\', '/') });
                 TraceVisualAudit("example-download-complete", result.GetRawText());
             }
             else if (request.Command == "shell.recycleArchive") result = await RecycleArchiveAsync(request.Payload, cancellation.Token);
             else if (request.Command == "shell.recycleSource") result = await RecycleSourceAsync(request.Payload, cancellation.Token);
+            else if (request.Command == "shell.pickAgentDirectory") result = await PickAgentDirectoryAsync(request.Payload, cancellation.Token);
             else if (request.Command == "shell.pickSource") result = await PickSourcesAsync(request, request.Payload, cancellation.Token);
             else if (request.Command == "shell.pickIdentityAvatar") result = await PickIdentityAvatarAsync(request.Payload, cancellation.Token);
             else if (request.Command == "shell.discardIdentityAvatar") result = await DiscardIdentityAvatarAsync(request.Payload, cancellation.Token);
@@ -3162,7 +3618,7 @@ public partial class MainWindow : Window
         {
             PostError(request, "CLOUDIG_CANCELLED", "操作已取消");
         }
-        catch (Exception error) when (request.Command == "shell.example.download" && error is IOException or InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException or System.Net.Http.HttpRequestException or UnauthorizedAccessException)
+        catch (Exception error) when (request.Command == "shell.example.download" && error is FormatException or OverflowException or IOException or InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException or System.Net.Http.HttpRequestException or UnauthorizedAccessException)
         {
             TraceVisualAudit("example-download-failed", error.Message);
             PostError(request, "CLOUDIG_EXAMPLE_DOWNLOAD_FAILED", "范例下载未完成；请检查网络及docs目录。同名本地文件不会被覆盖。 / Example download did not complete. Check your connection and docs folder; existing files are preserved.");
@@ -3268,19 +3724,42 @@ public partial class MainWindow : Window
         if (viewRoot is not null) Directory.CreateDirectory(viewRoot);
         _localFiles?.Dispose();
         _localFiles = new LocalFileResponses(_layout.WebRoot, viewRoot);
+        if (_layout.VisualAudit?.Query.Contains("interaction=bookmark-document",StringComparison.Ordinal)==true)
+            _publicationAuditHttp=new(new StagedSite(Path.GetFullPath(Path.Combine(_layout.WebRoot,"../../../../v1-document-site-live"))));
+        if (_libraryRoot is not null) _documentEditions = new DocumentEditions(_layout.WebRoot, _libraryRoot, _publicationAuditHttp);
         _workComponents ??= new OptionalWorkComponents(Path.GetDirectoryName(_layout.WebRoot)!, _layout.CacheRoot,
-            _layout.VisualAudit?.Query.Contains("work-offline=1", StringComparison.Ordinal) == true ? new System.Net.Http.HttpClient(new OfflineWorkAuditHttp()) : null);
+            _layout.VisualAudit?.Query.Contains("work-offline=1", StringComparison.Ordinal) == true ? new System.Net.Http.HttpClient(new OfflineWorkAuditHttp()) : null,
+            device:_libraryRoot is null ? null : Path.Combine(_libraryRoot,"appdata","device"),
+            key:_libraryRoot is null ? null : DeviceTrust.LocalKey(_libraryRoot));
         WebView.CoreWebView2.AddWebResourceRequestedFilter("https://cloudig.local/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         WebView.CoreWebView2.AddWebResourceRequestedFilter("https://cloudig-runtime.local/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+        WebView.CoreWebView2.AddWebResourceRequestedFilter("https://*.cloudig-work.invalid/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         WebView.CoreWebView2.AddWebResourceRequestedFilter("https://cloudig-work.invalid/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         WebView.CoreWebView2.AddWebResourceRequestedFilter("https://cloudig-map.local/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         WebView.CoreWebView2.WebResourceRequested += async (_, args) =>
         {
+            if (args.Request.Uri.StartsWith(DocumentEditions.Prefix, StringComparison.Ordinal) && _documentEditions is { } editions)
+            {
+                using var deferred = args.GetDeferral();
+                var env = WebView.CoreWebView2.Environment;
+                var permitted = args.Request.Headers.Contains("X-Cloudig-Documents") &&
+                    args.Request.Headers.GetHeader("X-Cloudig-Documents") == "1" &&
+                    args.Request.Headers.Contains("Origin") && args.Request.Headers.GetHeader("Origin") == "https://cloudig.local";
+                var uri = args.Request.Uri; var method = args.Request.Method;
+                var edition = await Task.Run(() => editions.OpenAsync(uri, method, permitted));
+                if (_resourcesClosed) { edition.Content?.Dispose(); return; }
+                args.Response = env.CreateWebResourceResponse(edition.Content, edition.Status, edition.Reason, edition.Headers);
+                return;
+            }
             if (OptionalWorkComponents.Handles(args.Request.Uri) && _workComponents is { } components)
             {
                 using var deferral = args.GetDeferral();
                 var environment = WebView.CoreWebView2.Environment;
-                var optional = await components.OpenAsync(args.Request.Uri, args.Request.Method);
+                // A cross-origin work frame cannot send this non-simple header.
+                var install = args.Request.Method == "POST" && args.Request.Headers.Contains("X-Cloudig-Install") &&
+                    (args.Request.Headers.GetHeader("X-Cloudig-Install") is "1" or "session") &&
+                    args.Request.Headers.Contains("Origin") && args.Request.Headers.GetHeader("Origin") == "https://cloudig.local";
+                var optional = await components.OpenAsync(args.Request.Uri, args.Request.Method, install, install && args.Request.Headers.GetHeader("X-Cloudig-Install") == "session");
                 if (_resourcesClosed) { optional.Content?.Dispose(); return; }
                 args.Response = environment.CreateWebResourceResponse(optional.Content, optional.Status, optional.Reason, optional.Headers);
                 return;
@@ -3310,7 +3789,19 @@ public partial class MainWindow : Window
         {
             var payload = request.Payload;
             JsonElement result;
-            if (request.Command == "shell.bookmarks.query")
+            if (request.Command == "shell.bookmarks.reviewUpgrade")
+            {
+                ExactProperties(payload);
+                result = BookmarkJson(await Task.Run(() => _bookmarks.ReviewUpgradeAsync(cancellation.Token), cancellation.Token));
+            }
+            else if (request.Command == "shell.bookmarks.applyUpgrade")
+            {
+                ExactProperties(payload, "review", "remember");
+                var review = RequiredString(payload, "review");
+                var remember = RequiredBoolean(payload, "remember");
+                result = BookmarkJson(await Task.Run(() => _bookmarks.ApplyUpgradeAsync(review, remember, cancellation.Token), cancellation.Token));
+            }
+            else if (request.Command == "shell.bookmarks.query")
             {
                 ExactProperties(payload, "profile");
                 // Bookmark discovery/parsing/checksums contain synchronous work.
@@ -3327,21 +3818,21 @@ public partial class MainWindow : Window
             }
             else if (request.Command == "shell.bookmarks.target.save")
             {
+                var automatic = RequiredBoolean(payload,"auto_update_bookmarks");
+                var closed = RequiredBoolean(payload,"require_chrome_closed");
                 if (payload.TryGetProperty("store", out _))
                 {
-                    bool hasMethod = payload.TryGetProperty("require_chrome_closed", out _);
-                    if (hasMethod) ExactProperties(payload, "folder_name", "parent", "place_first", "profile", "require_chrome_closed", "store");
-                    else ExactProperties(payload, "folder_name", "parent", "place_first", "profile", "store");
+                    ExactProperties(payload, "auto_update_bookmarks", "folder_name", "parent", "place_first", "profile", "require_chrome_closed", "store");
                     result = BookmarkJson(await _bookmarks.SaveTargetAsync(
                         RequiredString(payload, "profile"), RequiredString(payload, "store"), RequiredString(payload, "parent"),
                         RequiredString(payload, "folder_name"), RequiredBoolean(payload, "place_first"), cancellation.Token,
-                        hasMethod ? RequiredBoolean(payload, "require_chrome_closed") : null));
+                        closed, automatic));
                 }
                 else
                 {
-                    ExactProperties(payload, "profile", "require_chrome_closed");
+                    ExactProperties(payload, "auto_update_bookmarks", "profile", "require_chrome_closed");
                     result = BookmarkJson(await _bookmarks.SaveInstallMethodAsync(
-                        RequiredString(payload, "profile"), RequiredBoolean(payload, "require_chrome_closed"), cancellation.Token));
+                        RequiredString(payload, "profile"), closed, cancellation.Token, automatic));
                 }
             }
             else if (request.Command == "shell.bookmarks.copy")
@@ -3430,11 +3921,41 @@ public partial class MainWindow : Window
             throw new BookmarkCapabilityException("CLOUDIG_BOOKMARK_REQUEST_INVALID", $"Bookmark request requires {property}.");
         }
         var result = value.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() : null).ToArray();
-        if (result.Length is < 1 or > 12 || result.Any(string.IsNullOrWhiteSpace))
+        if (result.Length == 0 || result.Any(string.IsNullOrWhiteSpace) || result.Distinct(StringComparer.Ordinal).Count() != result.Length)
         {
             throw new BookmarkCapabilityException("CLOUDIG_BOOKMARK_REQUEST_INVALID", "Bookmark platform selection is invalid.");
         }
         return result.Select(item => item!).ToArray();
+    }
+
+    private async Task<JsonElement> PickAgentDirectoryAsync(JsonElement payload, CancellationToken token)
+    {
+        if (_libraryRoot is null) throw new InvalidOperationException("Library is unavailable.");
+        var platform = payload.GetProperty("platform").GetString();
+        if (platform is not ("codex" or "claude-code" or "cline" or "kimi-code" or "sillytavern" or "dsh" or "antigravity"))
+            throw new InvalidDataException("Unknown Agent Tool.");
+        string? directory = null;
+        if (!payload.GetProperty("reset").GetBoolean())
+        {
+            var dialog = new OpenFolderDialog { Title = "选择本机对话目录 / Select the local sessions folder", Multiselect = false };
+            if (dialog.ShowDialog(this) != true) return Json("{\"cancelled\":true}");
+            directory = Path.GetFullPath(dialog.FolderName);
+            if (directory == Path.GetPathRoot(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("请选择具体对话目录 / Select a sessions directory.");
+        }
+        var folder = Path.Combine(_libraryRoot, "appdata", "device");
+        if ((File.GetAttributes(Path.GetDirectoryName(folder)!) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+        Directory.CreateDirectory(folder);
+        if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+        var target = Path.Combine(folder, "agent-" + platform + ".json");
+        var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(new { directory }), token);
+            File.Move(temp, target, true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+        return Json("{\"cancelled\":false}");
     }
 
     private async Task<JsonElement> PickSourcesAsync(WebBridgeRequest request, JsonElement payload, CancellationToken cancellationToken)
@@ -3448,9 +3969,12 @@ public partial class MainWindow : Window
         var kind = kindValue.GetString();
         var platform = payload.TryGetProperty("platform", out var platformValue) && platformValue.ValueKind == JsonValueKind.String ? platformValue.GetString() : null;
         if (kind != "platform_json" && properties.Length != 1) throw new InvalidDataException("Unexpected source platform selection.");
-        if (kind == "platform_json" && platform is not ("claude" or "deepseek" or "grok" or "qwen" or "mistral" or "chatgpt" or "cline" or "sillytavern" or "kimi-code" or "claude-code" or "codex")) throw new InvalidDataException("Unsupported platform file source.");
-        var zippedExport = kind == "platform_json" && platform is "grok" or "mistral" or "chatgpt";
+        if (kind == "platform_json" && platform is not ("claude" or "gemini" or "deepseek" or "grok" or "qwen" or "mistral" or "chatgpt" or "muse" or "cline" or "sillytavern" or "kimi-code" or "claude-code" or "codex" or "dsh" or "antigravity")) throw new InvalidDataException("Unsupported platform file source.");
+        var chatGptExport = kind == "platform_json" && platform == "chatgpt";
+        var zippedExport = kind == "platform_json" && platform is "grok" or "mistral" or "chatgpt" or "muse" or "gemini";
+        var claudeExport = kind == "platform_json" && platform == "claude";
         var deepSeekExport = kind == "platform_json" && platform == "deepseek";
+        var sessionExport = kind == "platform_json" && platform is "antigravity" or "dsh";
         var agentJsonl = kind == "platform_json" && platform is "sillytavern" or "kimi-code" or "claude-code" or "codex";
         var dialog = new OpenFileDialog
         {
@@ -3458,8 +3982,8 @@ public partial class MainWindow : Window
             CheckPathExists = true,
             Multiselect = true,
             RestoreDirectory = true,
-            Title = deepSeekExport ? "选择 DeepSeek ZIP 或旧版 JSON / Select a DeepSeek ZIP or legacy JSON" : zippedExport ? "选择完整官方 ZIP，无需解压 / Select official ZIP exports" : agentJsonl ? "选择 Agent Tool JSONL / Import Agent Tool JSONL" : kind is "claude_json" or "platform_json" ? "选择平台 JSON / Import Platform JSON" : "选择采云书签 HTML",
-            Filter = deepSeekExport ? "DeepSeek ZIP / JSON (*.zip;*.json)|*.zip;*.json" : zippedExport ? "Official export ZIP (*.zip)|*.zip" : agentJsonl ? "Agent Tool JSONL (*.jsonl;*.jsonl.zst)|*.jsonl;*.jsonl.zst" : kind is "claude_json" or "platform_json" ? "Platform JSON (*.json)|*.json" : "采云书签 HTML (*.html)|*.html"
+            Title = chatGptExport ? "选择 ChatGPT ZIP 或对话 JSON（可多选） / Select ChatGPT ZIP or conversation JSON files" : sessionExport ? "选择对话文件 / Choose session files" : claudeExport ? "选择 Claude ZIP 或 JSON / Select a Claude ZIP or JSON" : deepSeekExport ? "选择 DeepSeek ZIP 或旧版 JSON / Select a DeepSeek ZIP or legacy JSON" : zippedExport ? "选择完整官方 ZIP，无需解压 / Select official ZIP exports" : agentJsonl ? "选择 Agent Tool JSONL / Import Agent Tool JSONL" : kind is "claude_json" or "platform_json" ? "选择平台 JSON / Import Platform JSON" : "选择采云书签 HTML",
+            Filter = chatGptExport ? "ChatGPT ZIP / JSON (*.zip;*.json)|*.zip;*.json" : sessionExport ? (platform == "dsh" ? "DeepSeek Harness (*.zip;*.jsonl;*.jsonl.zstd)|*.zip;*.jsonl;*.jsonl.zstd" : "Antigravity (*.jsonl;*.zip)|*.jsonl;*.zip") : claudeExport ? "Claude ZIP / JSON (*.zip;*.json)|*.zip;*.json" : deepSeekExport ? "DeepSeek ZIP / JSON (*.zip;*.json)|*.zip;*.json" : zippedExport ? "Official export ZIP (*.zip)|*.zip" : agentJsonl ? "Agent Tool JSONL (*.jsonl;*.jsonl.zst)|*.jsonl;*.jsonl.zst" : kind is "claude_json" or "platform_json" ? "Platform JSON (*.json)|*.json" : "采云书签 HTML (*.html)|*.html"
         };
         if (kind is not ("html" or "claude_json" or "platform_json")) throw new InvalidDataException("Source picker kind is invalid.");
         TraceVisualAudit("source-picker-request", JsonSerializer.Serialize(new { kind, platform, title = dialog.Title, filter = dialog.Filter }));
@@ -3483,10 +4007,10 @@ public partial class MainWindow : Window
                         phase = "import-staging",
                         file = new { index = currentIndex, total = dialog.FileNames.Length },
                         bytes = new { completed, total }
-                    }))));
+                    }))), chatGptExport);
                 _pickerTokens.TryAdd(picker, 0);
                 staged.Add(result);
-                if (zippedExport || deepSeekExport)
+                if (zippedExport || deepSeekExport || (claudeExport || sessionExport) && Path.GetExtension(dialog.FileNames[index]).Equals(".zip", StringComparison.OrdinalIgnoreCase))
                 {
                     var companions = await _engine.SendAsync("source.assets.plan", JsonSerializer.SerializeToElement(new { picker }), cancellationToken);
                     if (companions.GetProperty("platform").GetString() != platform) throw new InvalidDataException("文件与所选平台不符，请从对应平台入口导入。 / The selected file belongs to a different platform.");
@@ -3631,6 +4155,18 @@ public partial class MainWindow : Window
     {
         if (_libraryRoot is null) throw new InvalidOperationException("Library is unavailable.");
         var properties = payload.EnumerateObject().ToArray();
+        if (payload.TryGetProperty("file", out var imported))
+        {
+            ExactProperties(payload, "folder", "file");
+            if (RequiredString(payload,"folder")!="inbox" || imported.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException("Invalid Inbox file.");
+            var selected=SystemLogRevealBoundary.ResolveInboxFile(_libraryRoot,imported.GetString());
+            var reveal=new ProcessStartInfo("explorer.exe"){UseShellExecute=false};
+            reveal.ArgumentList.Add("/select,");
+            reveal.ArgumentList.Add(selected);
+            Process.Start(reveal);
+            return Json("{\"located\":true}");
+        }
         if (properties.Length != 1 || properties[0].Name != "folder" || properties[0].Value.ValueKind != JsonValueKind.String)
         {
             throw new InvalidDataException("Managed folder request is invalid.");
@@ -3684,11 +4220,13 @@ public partial class MainWindow : Window
         var recycled = false;
         try
         {
+            TraceVisualAudit("source-recycle-verifying");
             var target = await ArchiveRecycleBoundary.VerifyExactFileAsync(_libraryRoot, file.GetProperty("path").GetString()!,
                 file.GetProperty("bytes").GetInt64(), file.GetProperty("sha256").GetString()!, cancellationToken, inboxSource: true);
             await Task.Run(() => FileSystem.DeleteFile(target, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin), cancellationToken);
             if (File.Exists(target)) throw new IOException("Windows did not recycle the selected source file.");
             recycled = true;
+            TraceVisualAudit("source-recycle-complete");
             return JsonSerializer.SerializeToElement(new { status = "recycled" });
         }
         finally
@@ -3707,6 +4245,7 @@ public partial class MainWindow : Window
         }
         var archive = properties[0].Value.GetString();
         if (string.IsNullOrEmpty(archive)) throw new InvalidDataException("Recycle archive capability is invalid.");
+        TraceVisualAudit("archive-recycle-preparing");
         var plan = await _engine.SendAsync(
             "reader.archive.recycle.plan",
             JsonSerializer.SerializeToElement(new { archive }),
@@ -3723,6 +4262,7 @@ public partial class MainWindow : Window
         try
         {
             var started = await _engine.SendAsync("reader.archive.recycle.begin", JsonSerializer.SerializeToElement(new { plan = planToken }), cancellationToken);
+            TraceVisualAudit("archive-recycle-verifying");
             await ArchiveRecycleBoundary.RecycleFilesAsync(_libraryRoot, started.GetProperty("files"),
                 (target, token) => Task.Run(() => FileSystem.DeleteFile(target, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin), token), cancellationToken);
             var result = await _engine.SendAsync(
@@ -3730,6 +4270,7 @@ public partial class MainWindow : Window
                 JsonSerializer.SerializeToElement(new { plan = planToken }),
                 cancellationToken);
             completed = true;
+            TraceVisualAudit("archive-recycle-complete");
             return result;
         }
         finally
@@ -3901,15 +4442,21 @@ public partial class MainWindow : Window
     {
         if (_closeAllowed) return;
         e.Cancel = true;
-        if (_closing || _exitPromptOpen) return;
+        if (_closing || _exitPromptOpen || _externalPromptOpen) return;
         bool accepted;
         _exitPromptOpen=true;
-        try { accepted=new ExitConfirmation(this,_surfaceTheme=="star-night",_surfaceLanguage=="en",_layout.VisualAudit is not null).ShowDialog()==true; }
+        try { accepted=_startupExit || new ExitConfirmation(this,_surfaceTheme=="star-night",_surfaceLanguage=="en",_layout.VisualAudit is not null).ShowDialog()==true; }
         finally { _exitPromptOpen=false; }
         if (!accepted) return;
         _closing = true;
         Hide();
+        if (!_startupFinished.Task.IsCompleted && _webViewCache is not null && !_webViewCache.Registered)
+            _webViewLog.Record(WebViewEvent.StartupCancelled, version: _browserBuild);
+        _stopStartup.Cancel();
         _loadingVisible.TrySetResult(false);
+        // Let WPF unwind the first Closing event even when recovery failed
+        // before a browser or engine was created.
+        await Dispatcher.Yield(DispatcherPriority.Background);
         await _startupFinished.Task;
         await ShutdownResourcesAsync();
         _closeAllowed = true;
@@ -3918,6 +4465,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _stopStartup.Dispose();
         StopStartupSun();
         if (_engine is not null && !string.IsNullOrEmpty(_engine.RuntimeRoot))
         {
@@ -3951,23 +4499,9 @@ public partial class MainWindow : Window
         WebView.Dispose();
         _localFiles?.Dispose();
         _localFiles = null;
-        if (_webViewEnvironment is not null)
-        {
-            try { await _browserExited.Task.WaitAsync(TimeSpan.FromSeconds(8)); }
-            catch (TimeoutException) { TraceVisualAudit("cache-retained", "WebView process has not exited; no deletion"); }
-        }
+        var retirement = RetireBrowserAsync();
         if (_engine is not null) await _engine.DisposeAsync();
-        try
-        {
-            if (_webViewCache is not null)
-            {
-                var size = _webViewCache.Footprint();
-                TraceVisualAudit("cache-profile-footprint", $"files={size.Files};bytes={size.Bytes}");
-                if (_webViewCache.RemoveAfterExit()) TraceVisualAudit("cache-profile-removed");
-            }
-        }
-        catch (IOException error) { TraceVisualAudit("cache-retained", error.Message); }
-        catch (UnauthorizedAccessException error) { TraceVisualAudit("cache-retained", error.Message); }
+        await retirement;
     }
 
     private void StopStartupSun()

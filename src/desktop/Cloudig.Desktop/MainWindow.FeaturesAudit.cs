@@ -27,7 +27,9 @@ public partial class MainWindow
         await Pointer(fromWelcome?"[data-action=open-docs]":"[data-doc-topic=archive]");await Wait(ready);await Wait(images);
         if(fromWelcome){await Check("Boolean(document.querySelector('[data-page=archiver] .feature-document'))&&!document.querySelector('[data-page=reader]')","Welcome documentation must open inside Archiver");before=await WebView.CoreWebView2.ExecuteScriptAsync(sidebarGeometry);}
         await Check(geometry,"Feature guide overflow, fixed bar or body typography failed");await Capture("opening");
-        await Wait(usefulZoom);await Check("document.querySelector('[data-feature-figure=\"01-welcome\"] .feature-zoom').hidden","Unscaled welcome crop still has a meaningless zoom button");
+        // The welcome illustration now includes the footer. Test its actual gain at this viewport.
+        await Wait(usefulZoom);
+        await Check("Boolean(document.querySelector('[data-feature-figure=\"01-welcome\"] .feature-zoom'))", "Missing welcome illustration zoom control");
         if(audit.Width>1440){
             var smaller=audit with {Width=1440,Height=900};
             await MatchVisualAuditViewportAsync(smaller);await WaitForVisualAuditReadyAsync(smaller);await Wait(usefulZoom);
@@ -37,7 +39,18 @@ public partial class MainWindow
         await Pointer("[data-standard-menu=important]");await Check("[...document.querySelectorAll('[data-feature-section][data-infovalue=important]')].every(n=>n.querySelector(':scope>.standard-section-body').hidden)","Feature category did not fold");
         await Pointer("[data-standard-menu=all]");await Pointer(".standard-nav-panel a[href='#features-6-1']");await Wait(images);await Check("document.activeElement.id==='features-6-1'&&!document.activeElement.closest('[hidden]')","TOC failed to reveal a folded parent");await Check(geometry,"Time instructions overflowed");await Capture("content-time");
         await Wait(usefulZoom);await Pointer("[data-feature-figure='10-content-time-edit'] .feature-zoom");await Check("Boolean(document.querySelector('[data-feature-figure=\"10-content-time-edit\"].feature-enlarged'))","Inline crop enlargement failed");await Wait(usefulZoom);await Check(geometry,"Enlarged screenshot escaped the document");await Capture("enlarged-detail");await Pointer("[data-feature-figure='10-content-time-edit'] .feature-zoom");await Wait(usefulZoom);
-        await Pointer("[data-standard-menu=all]");await Pointer(".standard-nav-panel a[href='#features-3-4']");await Wait(images);await Capture("parse-settings");
+        await Pointer("[data-standard-menu=all]");await Pointer(".standard-nav-panel a[href='#features-3-4']");await Wait(images);
+        await Check("""
+            (() => {
+                const headers = document.querySelectorAll('#features-3-4 th');
+                return headers.length > 0 && [...headers].every(th => {
+                    const text = document.createRange();
+                    text.selectNodeContents(th);
+                    return text.getClientRects().length === 1 && th.scrollWidth <= th.clientWidth + 1;
+                });
+            })()
+            """, "Short parse table headings wrap or overflow");
+        await Capture("parse-settings");
         await Pointer("[data-standard-menu=all]");await Pointer(".standard-nav-panel a[href='#features-3-2']");await Wait(images);
         await Check("(()=>{const n=document.querySelector('#features-3-2-body');return ['ChatGPT','Claude','DeepSeek','Qwen','Mistral','Grok','Cline','SillyTavern','Kimi Code','Claude Code','Codex','JSONL.ZST'].every(t=>n.textContent.includes(t))&&!/导入Claude JSON|Import Claude JSON/.test(n.textContent)})()","Platform import guide omitted supported formats or retained the retired entry");
         await Check(geometry,"Platform format table overflowed");await Capture("platform-import");

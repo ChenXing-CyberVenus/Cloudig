@@ -18,8 +18,10 @@ export function readMediaCues(source: string): MediaCue[] {
 }
 
 type MediaOptions = Readonly<{
+  offlineOnly?:boolean;
   document: Document; source: string; language: "zh" | "en"; signal: AbortSignal;
-  resolve: (url: string) => string | undefined;
+  resolve: (url: string, videoIndex?: number) => string | undefined;
+  playbackCopy?: (urls: readonly string[], videoIndex:number) => string | undefined;
   readFile: (path: string, signal: AbortSignal) => Promise<InteractiveFile | undefined>;
   openExternal?: (url: string) => void;
   openPreview?: (path: string) => void;
@@ -48,6 +50,7 @@ export function savedMediaBox(options: MediaOptions): HTMLElement {
   const root = document.createElement("div"); root.className = "cloudig-media-box";
   const urls: string[] = [], players: HTMLMediaElement[] = [], cleanups: (() => void)[] = [];
   const player = (original: Element): HTMLElement => {
+    const videoIndex=original.localName==="video"?Array.from<Element>(parsed.querySelectorAll("video")).indexOf(original):-1;
     const wrap = document.createElement("div"), media = document.createElement(original.localName as "video" | "audio");
     wrap.className = "cloudig-media-player"; wrap.dataset["mediaKind"] = original.localName; media.controls = true; media.preload = "none";
     const stage = document.createElement("div"); stage.className = "cloudig-music-stage";
@@ -61,7 +64,7 @@ export function savedMediaBox(options: MediaOptions): HTMLElement {
     players.push(media);
     const sources = [...(original.getAttribute("src") ? [{url:original.getAttribute("src")!,type:original.getAttribute("type")??""}] : []),
       ...[...original.querySelectorAll("source[src]")].map(n=>({url:n.getAttribute("src")!,type:n.getAttribute("type")??""}))];
-    const remote = sources.flatMap(s=>{const url=webUrl(s.url);return url?[{...s,url}]:[];});
+    const remote = options.offlineOnly ? [] : sources.flatMap(s=>{const url=webUrl(s.url);return url?[{...s,url}]:[];});
     const status = document.createElement("span"); status.className = "cloudig-media-status"; status.setAttribute("role","status");
     const controls = document.createElement("div"); controls.className = "cloudig-media-actions";
     const online = document.createElement("button"); online.type="button"; online.className="cloudig-box-button cloudig-media-play"; online.textContent=en?"Play online":"联网播放"; online.hidden=true;
@@ -153,11 +156,32 @@ export function savedMediaBox(options: MediaOptions): HTMLElement {
         } catch { /* A missing cover must not prevent audio/video playback. */ }
       }
       let local=0;
+      const tried=new Set<string>();
+      const loadLocal=async(path:string)=>{
+        if(tried.has(path)||signal.aborted)return;
+        tried.add(path);
+        try{
+          const file=await options.readFile(path,signal);
+          if(signal.aborted||!file||!/^(?:video|audio)\//u.test(file.mime))return;
+          const url=document.defaultView!.URL.createObjectURL(new Blob([file.bytes],{type:file.mime}));
+          urls.push(url);appendSource(url,file.mime);nativePath??=path;local++;
+        }catch{/* An absent alternative must not block the next saved source. */}
+      };
       for(const s of sources){
-        const path=options.resolve(s.url);
-        if(path){const file=await options.readFile(path,signal);if(signal.aborted)return;if(file&&/^(?:video|audio)\//u.test(file.mime)){
-          const url=document.defaultView!.URL.createObjectURL(new Blob([file.bytes],{type:file.mime}));urls.push(url);appendSource(url,file.mime);nativePath??=path;local++;
-        }}else if(/^data:(?:video|audio)\/[\w.+-]+(?:;[^,]*)?,/iu.test(s.url)){appendSource(s.url,s.type);local++;}
+        const path=options.resolve(s.url,videoIndex);
+        if(path)await loadLocal(path);
+        else if(/^data:(?:video|audio)\/[\w.+-]+(?:;[^,]*)?,/iu.test(s.url)){appendSource(s.url,s.type);local++;}
+      }
+      if(!local&&videoIndex>=0){
+        const copy=options.playbackCopy?.(sources.map(s=>s.url),videoIndex);
+        if(copy){
+          await loadLocal(copy);
+          if(local){
+            wrap.dataset["playbackCopy"]="true";
+            const badge=document.createElement("small");badge.className="cloudig-box-muted";
+            badge.textContent=en?"Offline playback copy":"离线播放副本";wrap.append(badge);
+          }
+        }
       }
       if(signal.aborted)return;
       if(local){wrap.dataset["mode"]="offline";media.preload="metadata";loading();media.load();}

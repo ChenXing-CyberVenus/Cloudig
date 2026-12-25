@@ -10,7 +10,7 @@ import { parse } from "parse5";
 
 import { currentBookmarkletBuildTargets } from "./build-current-bookmarklets.mjs";
 import { bookmarkSetVersion } from "./bookmarklet-targets.mjs";
-import { pendingBookmarkletTestTargets } from "./refresh-bookmarklet-test-set.mjs";
+import { productBookmarkReview, variantCount } from "./bookmark-package-policy.mjs";
 
 export const V1_RELEASE_PREFLIGHT_REPORT = "cloudig/v1-release-preflight-report/1.0.0";
 
@@ -33,7 +33,7 @@ export function assertOfflineShell(html) {
   let dependencies = html;
   for (const { startOffset, endOffset } of anchorHrefs.sort((a, b) => b.startOffset - a.startOffset)) dependencies = dependencies.slice(0, startOffset) + dependencies.slice(endOffset);
   if (/manager[\\/]/iu.test(dependencies)) throw new Error("Packaged shell must not depend on the legacy manager directory");
-  const localOrigins = new Set(["https://cloudig-runtime.local", "https://cloudig-work.invalid", "https://cloudig-map.local"]);
+  const localOrigins = new Set(["https://cloudig-runtime.local", "https://cloudig-work.invalid", "https://*.cloudig-work.invalid", "https://cloudig-map.local"]);
   for (const [raw] of dependencies.matchAll(/https?:\/\/[^\s"'<>;]+/giu)) {
     const url = new URL(raw);
     if (!localOrigins.has(url.origin) || url.username || url.password) throw new Error(`Packaged shell has a remote dependency: ${raw}`);
@@ -117,7 +117,7 @@ export function hashInputs(root, inputs, { excludeNativeBuildOutputs = false } =
 export function currentBookmarkBuild(provenance, facts) {
   return ["current", "reused-accepted"].includes(provenance?.bookmarks?.mode)
     && facts?.set === facts?.current_set && facts?.set === provenance.bookmarks.set
-    && facts?.variants === 32 && facts?.current_variants === 32
+    && facts?.variants === variantCount && facts?.current_variants === variantCount
     && Array.isArray(facts?.pending) && facts.pending.length === 0;
 }
 
@@ -277,11 +277,11 @@ function currentBookmarkFacts(root, packageRoot, errors, blockers) {
       if (packaged.equals(source)) currentVerified += 1;
     }
   }
-  const pending = pendingBookmarkletTestTargets.map((target) => ({ id: target.id, version: target.version }));
+  const {pending, waived} = productBookmarkReview(root);
   if (pending.length > 0) blockers.push("bookmarklet-user-acceptance-pending");
-  if (verified !== 32 || manifest.variant_count !== 32) errors.push({ id: "bookmark-count", message: `expected 32 packaged variants, verified ${verified}` });
-  if (currentVerified !== 32) blockers.push("packaged-bookmark-bytes-not-current");
-  return { set: manifest.bookmark_set_version, current_set: bookmarkSetVersion, variants: verified, current_variants: currentVerified, pending };
+  if (verified !== variantCount || manifest.variant_count !== variantCount) errors.push({ id: "bookmark-count", message: `expected ${variantCount} packaged variants, verified ${verified}` });
+  if (currentVerified !== variantCount) blockers.push("packaged-bookmark-bytes-not-current");
+  return { set: manifest.bookmark_set_version, current_set: bookmarkSetVersion, variants: verified, current_variants: currentVerified, pending, waived };
 }
 
 function optionalJson(root, relative, expectedSchema, blocker, blockers, errors) {
@@ -312,6 +312,7 @@ export function runV1ReleasePreflight({ root = defaultRoot, specPath = defaultSp
   if (!source.clean) blockers.push("working-tree-not-clean");
   const contracts = hashInputs(root, spec.contract_inputs);
   const licenseText = readFileSync(resolveInside(root, "LICENSE"), "utf8");
+  if (createHash("sha256").update(licenseText).digest("hex") !== spec.license_sha256) errors.push({ id: "project-license", message: "LICENSE differs from the approved bilingual ChenXing Edition" });
   for (const line of spec.license_required_lines) {
     if (!licenseText.includes(line)) errors.push({ id: "project-license", message: `LICENSE is missing required line: ${line}` });
   }

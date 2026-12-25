@@ -1,5 +1,7 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { commitRecords, readStoredRecord, recordFileIdentity, resolveRecordPath, withRecordSnapshot, type RecordChange, type RecordFileIdentity } from "../storage/record-store.mts";
+import { TrustBook } from "./file-trust.mts";
+import { createManagedDirectory, renameTrust } from "./trust-directories.mts";
 import { safeWindowsLeaf, chooseNoReplaceLeaf } from "../storage/names.mts";
 import { confinedRelativePath } from "../../core/records/layout.mts";
 import { readRecordCatalog, uniqueConversation, uniqueMark } from "./record-catalog.mts";
@@ -13,13 +15,8 @@ export async function assertRecordDirectory(root: string, directory: RecordDirec
   if (!directory.name) throw new TypeError("The Conversation root is not a user directory");
   if (!sameIdentity(await recordFileIdentity(root, directoryPath(directory.name), "directory"), directory.identity)) throw new TypeError("Selected directory was replaced; refresh the list");
 }
-export async function createRecordDirectory(root: string, name: string, signal?: AbortSignal): Promise<void> {
-  safeWindowsLeaf(name, "directory name");
-  await withRecordSnapshot(root, async () => {
-    await readStoredRecord(root, "library", "CloudigLibrary.json");
-    signal?.throwIfAborted();
-    await mkdir(await resolveRecordPath(root, directoryPath(name)), { recursive: false });
-  });
+export async function createRecordDirectory(root: string, name: string, signal?: AbortSignal, level?: unknown, at=new Date().toISOString()): Promise<void> {
+  return createManagedDirectory(root,"Conversations",name,level,at,signal);
 }
 async function directorySettings(root: string, from: string, to: string, timestamp: string, preserveSuffix = true) {
   const library = await readStoredRecord(root, "library", "CloudigLibrary.json"), settings = library.value["settings"] as JsonObject, output = String(settings["default_output_directory"]);
@@ -28,6 +25,7 @@ async function directorySettings(root: string, from: string, to: string, timesta
     settings["default_output_directory"] = `${to}${preserveSuffix ? output.slice(from.length) : ""}`; library.value["edited_at"] = timestamp;
     changes.push({ action: "write", kind: "library", path: "CloudigLibrary.json", expected: library.sha256, value: library.value });
   }
+  await renameTrust(root,from,preserveSuffix?to:undefined,timestamp,changes);
   return { changes, reads: changes.length ? [] : [{ path: "CloudigLibrary.json", expected: library.sha256 }] };
 }
 export async function renameRecordDirectory(root: string, selected: RecordDirectory, name: string, timestamp: string, signal?: AbortSignal) {
@@ -64,10 +62,13 @@ export async function moveRecordConversation(root: string, selected: RecordConve
     if (selected.path.split("/").slice(0, -1).join("/") === parent) return { unchanged: true as const };
     const target = `${parent}/${chooseNoReplaceLeaf(filename, new Set(await readdir(await resolveRecordPath(root, parent))))}`;
     const parentIdentity = await recordFileIdentity(root, parent, "directory");
-    return { unchanged: false as const, target, identity, parent, parentIdentity, reads: mark ? [{ path: mark.path, expected: mark.sha256 }] : [] };
+    const book=await TrustBook.read(root);
+    const level=await book.observe({path:selected.path,sha256:selected.conversationSha});
+    book.rows.delete(selected.path);book.set({path:target,sha256:selected.conversationSha},level);
+    return { unchanged: false as const, target, identity, parent, parentIdentity, grant:book.change(), reads: mark ? [{ path: mark.path, expected: mark.sha256 }] : [] };
   });
   if (plan.unchanged) return { status: "unchanged", path: selected.path, maintenanceWarnings: [] };
-  const saved = await commitRecords(root, [], { ...(signal ? { signal } : {}), reads: plan.reads, relocations: [{ from: selected.path, to: plan.target, kind: "file", identity: plan.identity, sha256: selected.conversationSha }],
+  const saved = await commitRecords(root, [plan.grant], { ...(signal ? { signal } : {}), reads: plan.reads, relocations: [{ from: selected.path, to: plan.target, kind: "file", identity: plan.identity, sha256: selected.conversationSha }],
     preflight: async () => { await selectedRecord(root, selected); if (!sameIdentity(await recordFileIdentity(root, plan.parent, "directory"), plan.parentIdentity)) throw new TypeError("Destination directory changed"); } });
   return { status: "moved", path: plan.target, maintenanceWarnings: [...(saved?.maintenanceWarnings ?? [])] };
 }

@@ -52,7 +52,7 @@ export function renderTaskList(host: HTMLElement, input: JsonObject, options: Ta
       if (meta.childElementCount) body.append(meta);
       if (str(task["prompt"])) body.append(el("h4","cloudig-schedule-prompt-label",label("任务指令","Task instructions")),options.richText(str(task["prompt"])));
       link(body, task["url"], label("在原平台查看","View on original platform"), "cloudig-task-source");
-      link(body, task["conversation_url"], label("原会话","Original conversation"), "cloudig-schedule-conversation");
+      link(body, task["conversation_url"], label("原对话","Original conversation"), "cloudig-schedule-conversation");
       if (isJsonObject(task["source_task"])) {
         const raw = el("details","cloudig-schedule-settings"), rawSummary = el("summary","cloudig-fold-title",label("原始设置","Original settings")), rawBody = el("div","cloudig-fold-body");
         raw.append(rawSummary,rawBody);body.append(raw);

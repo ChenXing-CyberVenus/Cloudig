@@ -33,7 +33,7 @@ public partial class MainWindow
         await Check("[...document.querySelector('[data-doc-topic=bookmark]').closest('ul').querySelectorAll('[data-doc-topic]')].map(n=>n.dataset.docTopic).join(',')==='bookmark,archive,platforms,json,roadmap,license'", "Documentation sidebar order changed");
         await Pointer("[data-doc-topic=bookmark]");
         await Wait("Boolean(document.querySelector('[data-platform-directory]'))");
-        await Check("!document.querySelector('[data-platform-directory]').open&&document.querySelector('[data-platform-directory] tbody').children.length===12", "Official directory must start collapsed without losing entries");
+        await Check("!document.querySelector('[data-platform-directory]').open&&document.querySelector('[data-platform-directory] tbody').children.length===13", "Official directory must start collapsed without losing entries");
         await Scroll("[data-platform-directory]");
         await Capture("directory-closed");
         await Pointer("[data-platform-directory] > summary");

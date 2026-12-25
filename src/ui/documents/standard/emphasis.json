@@ -3,6 +3,7 @@
     "accent": [
       "简洁和可恢复",
       "造意义火箭，但不搞虚空飞机",
+      "意义是云，而非混沌，但界限并非分明。",
       "节点之间的映射，构成了意义的结构",
       "序数是注意力在意义间流动",
       "复制即备份，移走即搬家",
@@ -16,8 +17,9 @@
     "bold": [
       "所有程序与用户内容存放在采云文件夹内",
       "所有重要上限设为常数成表",
+      "意志是可自反意义系统",
       "包含自身的全部原生信息",
-      "信息与映射的价值排序规则",
+      "信息与映射的排序规则",
       "与其他节点的关系",
       "动手前先退出采云",
       "没有特定距离的序数轴",
@@ -40,6 +42,7 @@
     "accent": [
       "simplicity and recoverability",
       "Build Meaning Rockets, not Void Airplanes",
+      "Meaning is a cloud, not chaos, yet its boundaries are not sharp.",
       "The mappings between nodes make up the structure of meaning",
       "The Ordinal is attention flowing between meanings",
       "Copy the folder and you have a backup; move the folder and you have moved house",
@@ -48,8 +51,9 @@
     "bold": [
       "every other program and user content lives inside the Cloudig folder",
       "All important limits are constants, kept in a table",
+      "Will is a meaning system capable of self-reflexivity",
       "contains all of its own native information",
-      "the rule that orders the value of information and of mappings",
+      "the rule that orders information and mappings",
       "relations to other nodes",
       "Quit Cloudig before doing either",
       "an ordinal axis with no fixed distances",
@@ -57,7 +61,7 @@
       "Having no references does not authorize automatic deletion",
       "Descending order does not reverse the group order",
       "old values do not overwrite the new file",
-      "Clearing parse records or System Log deletes only those records, not sources or Conversations"
+      "Clearing entries for missing source files or clearing the System Log deletes only those records, not sources or Conversations"
     ]
   }
 }

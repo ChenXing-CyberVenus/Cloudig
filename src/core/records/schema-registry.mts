@@ -2,11 +2,20 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import common from "./schemas/common.schema.json" with { type: "json" };
 import library from "./schemas/library.schema.json" with { type: "json" };
 import identity from "./schemas/identity.schema.json" with { type: "json" };
+import identitySettings100 from "./schemas/compat/identity-settings-1.0.0.schema.json" with { type: "json" };
 import identitySettings from "./schemas/identity-settings.schema.json" with { type: "json" };
 import conversation from "./schemas/conversation.schema.json" with { type: "json" };
 import conversation100 from "./schemas/compat/conversation-1.0.0.schema.json" with { type: "json" };
 import conversation101 from "./schemas/compat/conversation-1.0.1.schema.json" with { type: "json" };
 import conversation102 from "./schemas/compat/conversation-1.0.2.schema.json" with { type: "json" };
+import style from "./schemas/style.schema.json" with { type: "json" };
+import conversation104 from "./schemas/compat/conversation-1.0.4.schema.json" with { type: "json" };
+import library107 from "./schemas/compat/library-1.0.7.schema.json" with { type: "json" };
+import library106 from "./schemas/compat/library-1.0.6.schema.json" with { type: "json" };
+import library105 from "./schemas/compat/library-1.0.5.schema.json" with { type: "json" };
+import conversation103 from "./schemas/compat/conversation-1.0.3.schema.json" with { type: "json" };
+import library104 from "./schemas/compat/library-1.0.4.schema.json" with { type: "json" };
+import library103 from "./schemas/compat/library-1.0.3.schema.json" with { type: "json" };
 import library102 from "./schemas/compat/library-1.0.2.schema.json" with { type: "json" };
 import library100 from "./schemas/compat/library-1.0.0.schema.json" with { type: "json" };
 import library101 from "./schemas/compat/library-1.0.1.schema.json" with { type: "json" };
@@ -23,8 +32,8 @@ export const CLOUDIG_STANDARD = library.properties.cloudig_standard.const;
 export const CONVERSATION_SCHEMA = conversation.properties.schema.const;
 export const LEGACY_CONVERSATION_SCHEMA = conversation100.properties.schema.const;
 export const LIBRARY_SCHEMA = library.properties.schema.const;
-const compatibilitySchemas = { conversation: [conversation100, conversation101, conversation102], library: [library100, library101, library102] };
-const schemasFor = (kind: RecordKind) => [recordSchemas[kind], ...(kind === "conversation" || kind === "library" ? compatibilitySchemas[kind] : [])];
+const compatibilitySchemas = { identitySettings: [identitySettings100], conversation: [conversation100, conversation101, conversation102, conversation103, conversation104], library: [library100, library101, library102, library103, library104, library105, library106, library107] };
+const schemasFor = (kind: RecordKind) => [recordSchemas[kind], ...(kind === "conversation" || kind === "library" || kind === "identitySettings" ? compatibilitySchemas[kind] : [])];
 const declaredSchema = (value: unknown): unknown => value && typeof value === "object" && !Array.isArray(value) ? (value as JsonObject)["schema"] : undefined;
 const schemaFor = (kind: RecordKind, value: unknown) => schemasFor(kind).find(schema => schema.properties.schema.const === declaredSchema(value));
 export const supportsConversationSchema = (value: unknown): boolean => schemasFor("conversation").some(schema => schema.properties.schema.const === value);
@@ -41,8 +50,9 @@ export function recordSchemaIssue(kind: RecordKind, value: JsonObject) {
 }
 const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: false, coerceTypes: false, useDefaults: false, removeAdditional: false });
 ajv.addSchema(common);
+ajv.addSchema(style);
 for (const schema of Object.values(recordSchemas)) ajv.addSchema(schema);
-for (const schema of [...compatibilitySchemas.conversation, ...compatibilitySchemas.library]) ajv.addSchema(schema);
+for (const schema of [...compatibilitySchemas.conversation, ...compatibilitySchemas.library, ...compatibilitySchemas.identitySettings]) ajv.addSchema(schema);
 // Reader-only projection: the actual body was streamed and is validated by
 // byte/hash evidence, not replaced with dummy Base64 or a second record format.
 const conversationProjections = new Map([conversation, ...compatibilitySchemas.conversation].map(schema => {

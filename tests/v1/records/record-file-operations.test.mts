@@ -63,7 +63,14 @@ test("move/archive/restore keep exact source formatting, UUID, mtime and Mark wh
   cap = rows(await query(engine, true))[0]!["capability"]!; const restored = await request("reader.archive.restore", { archive: cap }); assert.equal(restored["path"], "Conversations/source (2).json");
   assert.deepEqual(await readFile(path.join(root, String(restored["path"]))), c.bytes); assert.deepEqual(await readFile(path.join(root, markFile)), markBytes);
   const catalog = await withRecordSnapshot(root, () => readRecordCatalog(root)); assert.equal(catalog.conversations.filter(v => v.header["conversation_id"] === c.value["conversation_id"]).length, 1); assert.equal(catalog.marks.length, 1);
-  const recoveries = await readdir(path.join(root, "appdata/recovery")); for (const id of recoveries) assert.deepEqual(await readdir(path.join(root, "appdata/recovery", id, "before")), [], "moving a large JSON must not duplicate its bytes into recovery snapshots");
+  const recoveries = await readdir(path.join(root, "appdata/recovery")); for (const id of recoveries) {
+    const before=path.join(root,"appdata/recovery",id,"before");
+    for(const file of await readdir(before)){
+      const prior=JSON.parse(await readFile(path.join(before,file),"utf8"));
+      assert.deepEqual(Object.keys(prior).sort(),["files","folders","version"],"a move may back up only the small trust registry");
+      assert.ok(Object.values(prior.files as Record<string,{sha:string}>).some(row=>row.sha===createHash("sha256").update(c.bytes).digest("hex")));
+    }
+  }
 }));
 
 test("replaced directory handles and externally changed Conversation bytes cannot move unrelated content", async () => temporary(async (root, engine) => {

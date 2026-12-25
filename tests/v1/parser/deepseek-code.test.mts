@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import { CONVERSATION_SCHEMA } from "../../../src/core/records/schema-registry.mts";
 import test from "node:test";
@@ -22,7 +23,7 @@ test("DeepSeek source-owned programs replace their exact fence in place, keeping
   const record = assembleConversationRecord({ parsed: { draft, adapter: deepSeekLightAdapter.manifest, sourceFingerprint: { bytes: 1, sha256: "a".repeat(64) }, systemLogErrors: [] },
     facts: { messages: facts }, parserVersion: "1.1.39", timestamp: "2026-10-21T00:00:00.000Z" });
   assert.equal(record["schema"], CONVERSATION_SCHEMA);
-  const content = ((record["messages"] as JsonObject)["items"] as JsonObject[])[0]!["content"] as JsonObject[];
+  const content = (messageDefinitions(record))[0]!["content"] as JsonObject[];
   assert.deepEqual(content.map(b => b["type"]), ["reasoning", "markdown", "window", "markdown"]);
   assert.equal(((content[0]!["content"] as JsonObject[])[1]!)["type"], "box");
   assert.equal(content[2]!["title"], "Two waves");

@@ -1,3 +1,6 @@
+import { grokCardData, grokPages, grokSnapshot, pageFiles, voiceBlocks } from "./grok-bot.mts";
+import { WorkResources } from "./work-resources.mts";
+import { emojiGroups } from "./source-marks.mts";
 import { mapSequential, type AdapterManifest, type AdapterParseContext, type SourceAdapter } from "../../app/parser/adapter.mts";
 import { canonicalizeJcs } from "../../core/contracts/deterministic-json.mts";
 import type { JsonObject, JsonValue } from "../../core/contracts/types.mts";
@@ -279,6 +282,42 @@ class GrokResourcePool {
     }
     const resource = this.#create(merged, limitations);
     return imageLike(merged) ? { type: "image", resource } : { type: "attachment", resource };
+  }
+
+  botImages(owner:string,limitations:JsonObject[],html:string){
+    const result:{id:string;url:string;alt:string;key:string|undefined}[]=[];
+    const saved=this.#reading.filter(i=>!i.used&&i.value.messageId===owner);
+    const glyphs=new Set(html.match(/background-image:\s*url\((?:&quot;|["'])?(data:image\/[\w.+-]+;base64,[\w+/=]+)/giu)?.map(s=>s.slice(s.indexOf("data:image/")))??[]);
+    for(const entry of this.#raw){
+      const value=entry.value;
+      if(!values(value["owner_ids"]).includes(owner)||!imageLike(value))continue;
+      const size=nonNegativeInteger(value["thumbnail_size"]), alt=sourceText(value["alt"])??"";
+      const exact=sourceText(value["data_url"]);
+      const candidates=saved.filter(i=>!i.used&&(exact?i.value.dataUrl===exact:
+        (!alt||i.value.alt===alt)&&size!==undefined&&Buffer.byteLength(i.value.dataUrl.split(",")[1]??"","base64")===size));
+      const urls=new Set(candidates.map(i=>i.value.dataUrl));
+      if(!exact&&value["glyph_variants"])for(const url of glyphs)if(Buffer.byteLength(url.split(",")[1]??"","base64")===size)urls.add(url);
+      const data=exact??(urls.size===1?[...urls][0]:undefined);
+      if(!data&&urls.size>1&&alt){
+        // Equal thumbnail sizes cannot identify URLs. The album name can
+        // still identify a set; do not attribute either URL to one picture.
+        const group=this.#raw.filter(x=>!x.used&&x.value["alt"]===alt&&x.value["thumbnail_size"]===size&&values(x.value["owner_ids"]).includes(owner));
+        if(group.length===urls.size&&group.every(x=>x.value["album_photo"]===true)){
+          for(const url of urls){
+            const id=this.#create({is_image:true,alt,data_url:url},limitations);
+            result.push({id,url:"",alt,key:undefined});
+          }
+          for(const x of group){x.used=true;result.push({id:"",url:"",alt,key:resourceKey(x.value)});}
+          for(const c of candidates)c.used=true;
+        }
+      }
+      if(!data)continue;
+      for(const candidate of candidates)if(candidate.value.dataUrl===data)candidate.used=true;
+      const id=this.#create({...value,data_url:data},limitations);
+      entry.used=true;
+      result.push({id,url:sourceText(value["original_path"]??value["resolved_source_reference"])??"",alt,key:resourceKey(value)});
+    }
+    return result;
   }
 
   addRemainingImages(owner: string, limitations: JsonObject[]): JsonObject[] {
@@ -638,12 +677,25 @@ function orderedTreeItems(items: readonly JsonObject[], limitations: JsonObject[
   return result;
 }
 
+function listByEntry(raw:JsonValue|undefined){
+  const entries=new Map<string,JsonObject[]>();
+  for(const [index,v] of values(raw).entries()){
+    const entry=object(v),id=sourceText(entry?.["entryId"]);
+    if(!entry||!id)continue;
+    const current=entries.get(id)??[];
+    current.push({...entry,index}); entries.set(id,current);
+  }
+  return entries;
+}
 async function parseGrok(context: AdapterParseContext, profile: Profile, payloadName: string): Promise<JsonObject> {
   const bot = object(context.payload["bot"]), isBot = bot?.["format"] === "osis.grok.bot-timeline/v1";
+  const botRecords=new Map(values(bot?.["records"]).map(v=>object(v)).map(row=>[sourceText(row?.["id"]),object(row?.["raw"])]));
   const botEntries = new Map(values(bot?.["projections"]).flatMap(v => { const e = object(v), id = sourceText(e?.["entryId"]); return e && id ? [[id, e] as const] : []; }));
   if (isBot && profile === "tree") profile = "full"; // BOT's Tree download is explicitly a linear timeline; Light stays Light.
   const limitations: JsonObject[] = [];
   const resources = new GrokResourcePool(context.payload, context.reading?.images ?? []);
+  const works=new WorkResources(resources.values);
+  const pages=listByEntry(bot?.["pages"]),voices=listByEntry(bot?.["voice_memos"]);
   const sources = new GrokSourcePool();
   const mermaid = new MermaidPool(context.reading?.mermaid ?? []);
   const reading = new Map((context.reading?.fragments ?? []).map(fragment => [fragment.messageId, fragment.html]));
@@ -689,24 +741,36 @@ async function parseGrok(context: AdapterParseContext, profile: Profile, payload
           : aggregateThoughtBlocks(item)
       : [];
     const process = restoreCapturedProcess(rawProcess, reading.get(owner) ?? "", "thinking");
-    const attachments = values(item["attachments"]).map((raw) => {
+    const cards=isBot?grokCardData(botRecords.get(owner)??{}):[];
+    const photos=cards.length?resources.botImages(owner,limitations,reading.get(owner)??""):[];
+    const claimed=new Set(photos.flatMap(x=>x.key?[x.key]:[]));
+    const attachments = values(item["attachments"]).filter(raw=>!claimed.has(resourceKey(object(raw)??{})??"")).map((raw) => {
       const attachment = object(raw);
       if (!attachment) throw new TypeError("Grok attachment occurrence is not an object");
       return resources.addOccurrence(attachment, owner, limitations);
     });
     const panelClass = item["role"] === "user" ? "user-bubble" : "assistant-content";
-    const excluded = [...(item["role"] === "user" ? [] : ["thinking", "answer-sources", "assistant-model", "grok-response-model"]), ...(isBot ? ["bot-time"] : [])];
+    const reply=isBot?sourceText(item["reply_to"]):undefined;
+    const target=reply&&reply!==owner&&botEntries.has(reply)?reply:undefined;
+    const excluded = [...(target?["cg-quote"]:[]),...(item["role"] === "user" ? [] : ["thinking", "answer-sources", "assistant-model", "grok-response-model"]), ...(isBot ? ["bot-time"] : [])];
     const textPanel = capturedTextPanel(reading.get(owner), panelClass, undefined, excluded);
-    const captured: readonly JsonObject[] | undefined = textPanel ? [{ type: "html", html: textPanel }]
+    const originals=(pages.get(owner)??[]).filter(p=>sourceText(p["bundleJsonText"]));
+    const preview=grokPages(reading.get(owner)??"",originals,works,excluded);
+    const captured: readonly JsonObject[] | undefined = preview??(textPanel ? [{ type: "html", html: textPanel }]
       : capturedPanelWithMermaid(reading.get(owner), panelClass, excluded)?.map(part => {
         if ("html" in part) return { type: "html", html: part.html };
         const record = mermaid.take(owners, part.mermaid);
         return { type: "diagram", format: "mermaid", source: part.mermaid, ...(record ? { rendered: resources.addDiagram(record.dataUrl) } : {}) };
-      });
+      }));
     const body = botEntry && ["widget", "connector"].includes(String(botEntry["kind"]))
       ? { blocks: [{ type: "box", source: `grok.com_bot_${botEntry["kind"]}`, format: "structured", title: sourceText(botEntry["prompt"] ?? botEntry["connector"]) ?? "Grok BOT", data: { entry: botEntry } }] as JsonObject[], links: [] as string[] }
       : projectBody(item, owners, mermaid, resources, captured);
     messageSourceIds.push(...sources.addAll(capturedReferences(reading.get(owner) ?? "", "grok-image").filter(source => !body.links.includes(String(source["url"])))));
+    if(isBot){
+      if(!preview)for(const page of originals)for(const file of pageFiles(page,works))body.blocks.push({type:"attachment",resource:file["resource"]!});
+      if(cards.length)body.blocks.push(grokSnapshot(cards,photos.filter(p=>p.id)));
+      body.blocks.unshift(...voiceBlocks(voices.get(owner)??[],works));
+    }
     const remainingImages = resources.addRemainingImages(owner, limitations);
     const unclaimed = resources.addUnclaimedForOwner(owner, limitations);
     const content = item["role"] === "user"
@@ -731,8 +795,18 @@ async function parseGrok(context: AdapterParseContext, profile: Profile, payload
     const previous = index > 0 ? items[index - 1]! : undefined;
     const previousId = sourceText(previous?.["response_id"]) ?? (sourceText(previous?.["source_id"]) ? responseId(sourceText(previous?.["source_id"])!) ?? sourceText(previous?.["source_id"]) : undefined) ?? `grok-message-${index - 1}`;
     const recordParent = profile === "tree" ? (parent ? parentRaw : undefined) : index > 0 ? previousId : undefined;
-    context.record?.message(index, { id: recordId, ...(recordParent ? { parent: recordParent } : {}), role, ...(model ? { model } : {}) });
+    const botId=sourceText(bot?.["agent_id"]), botRecord=botRecords.get(sourceId);
+    const marks=emojiGroups(values(botRecord?.["reactions"]).map(v=>{
+      const x=object(v), by=sourceText(x?.["by"]), symbol=sourceText(x?.["emoji"])??"";
+      return {symbol,...(by==="me"?{author:{identity:"me",role:"user"}}:by&&by===botId?{author:{identity:by,role:"assistant"}}:{})};
+    }));
+    const sender=isBot?(role==="user"?"me":role==="assistant"?botId:undefined):undefined;
+    const metadata=object(bot?.["metadata"]);
+    const agentName=sender && role==="assistant" && sender===metadata?.["agentId"] ? sourceText(metadata?.["name"])?.trim() : undefined;
+    context.record?.message(index, { id: recordId, ...(sender?{sourceId:sender}:{}), ...(agentName?{name:agentName}:{}), ...(recordParent ? { parent: recordParent } : {}), role, ...(model ? { model } : {}) });
     const message: JsonObject = {
+      ...(marks.length?{marks}:{}),
+      ...(target?{refs:[{kind:"reply_to",id:target}]}:{}),
       ...(profile === "tree" ? { id: `m${index + 1}`, ...(parent ? { parent } : {}) } : {}),
       role,
       ...(role === "other" ? { name: sourceText(item["role"]) ?? "Grok" } : {}),
@@ -802,11 +876,11 @@ async function parseGrok(context: AdapterParseContext, profile: Profile, payload
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
   return {
     id,
-    version: "3.0.10",
+    version: id === "grok-all-branches-v1" ? "3.0.13" : "3.0.15",
     family: "grok",
     routes: [{ format: "exporter-html", platform: "grok", payload, profile }],
-    target: "cloudig/conversation/1.0.2",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
+    target: "cloudig/conversation/1.0.5",
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", ...(id === "grok-all-branches-v1" ? [] : ["3.0.13","3.0.14"])].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
   };
 }
 

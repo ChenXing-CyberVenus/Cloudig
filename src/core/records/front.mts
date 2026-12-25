@@ -2,10 +2,12 @@ import type { JsonObject } from "../contracts/types.mts";
 import presets from "./front-presets.json" with { type: "json" };
 
 // Agent Tool sources are source-local platform families, not additions to the
-// user's twelve-platform identity settings.  Keep their fixed fallback Fronts
+// user's web platform identity settings. Keep their fixed fallback Fronts
 // here so existing settings stay closed while Conversation identity remains
 // resolvable for imported Agent JSON/JSONL.
 const AGENT_FRONTS: Readonly<Record<string, JsonObject>> = {
+  dsh: { schema: "cloudig/identity/1.0.0", names: [{ name: "DeepSeek Harness", claimers: [{ name: "DeepSeek" }] }], kind: { world: "terran", subject: "ai" }, role: "assistant", display_name: 1 },
+  antigravity: { schema: "cloudig/identity/1.0.0", names: [{ name: "Antigravity", claimers: [{ name: "Google" }] }], kind: { world: "terran", subject: "ai" }, role: "assistant", display_name: 1 },
   cline: { schema: "cloudig/identity/1.0.0", names: [{ name: "Cline", claimers: [{ name: "Cline" }] }], kind: { world: "terran", subject: "ai" }, role: "assistant", display_name: 1 },
   sillytavern: { schema: "cloudig/identity/1.0.0", names: [{ name: "SillyTavern", claimers: [{ name: "SillyTavern" }] }], kind: { world: "terran", subject: "ai" }, role: "assistant", display_name: 1 },
   "kimi-code": { schema: "cloudig/identity/1.0.0", names: [{ name: "Kimi Code", claimers: [{ name: "月之暗面" }] }], kind: { world: "terran", subject: "ai" }, role: "assistant", display_name: 1 },
@@ -24,8 +26,11 @@ export function isAgentInstanceSourceId(sourceId: string | undefined): boolean {
   return typeof sourceId === "string" && sourceId.startsWith("agent-thread:");
 }
 
+export const webPlatformPresets = new Map(presets.presets.flatMap(p =>
+  p.usage === "platform_fallback" && "platform" in p && "front_id" in p ? [[p.platform, p] as const] : []));
+
 export function findPlatformFront(platform: string): JsonObject | undefined {
-  const found = presets.presets.find(p => p.usage === "platform_fallback" && "platform" in p && p.platform === platform);
+  const found = webPlatformPresets.get(platform);
   return found ? structuredClone(found.identity) as JsonObject : Object.hasOwn(AGENT_FRONTS, platform) ? structuredClone(AGENT_FRONTS[platform]) : undefined;
 }
 

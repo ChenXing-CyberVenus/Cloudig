@@ -69,6 +69,7 @@ export function mountParseTarget({ language, directories, initialDirectory, onCr
   const updateNote = () => {
     note.textContent = mode === "settings"
       ? english ? "Save settings to use this default. Created directories remain if you cancel." : "保存设置后作为默认目录；取消设置不会删除已创建的目录。"
+      : !changed ? (english ? "New archives go here. Existing archives stay in place unless you choose a different folder." : "新档案存入此目录。未另选目录时，已有档案在原处更新。")
       : english ? "For this run only. New and updated archives use this directory; updated archives keep their IDs and Marks." : "仅本次使用；新建与更新的档案均保存到此目录，更新时编号与Mark不变。";
   };
   const initial = initialDirectory === "Conversations" ? "root" : directories.find(d => "Conversations/" + d.name === initialDirectory)?.capability;

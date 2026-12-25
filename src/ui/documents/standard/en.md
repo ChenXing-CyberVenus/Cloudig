@@ -33,24 +33,91 @@ Core · Important · General · Fold
 
 ### 1.1 Core standards
 
-| Record | What it is |
-|---|---|
-| Library metadata — CloudigLibrary | Schema version and the settings remembered across devices |
-| Identity | The Front[^3] of a Will or a meaning, and its relations to other Fronts |
-| ContentTime | The time spanned by the meaning that a narrative or a conversation covers |
-| Conversation | The record of an exchange between intelligences |
-| Mark | Meaning Valuation applied to existing content |
-| Narrative | Native Meaning Texture — the user's own system prompt, a diary |
+<div class="standard-glossary">
+
+1. <span>**Library metadata** <span lang="en">CloudigLibrary</span></span> <span>Schema version and the settings remembered across devices</span>
+2. <span>**Identity**</span> <span>The presentation of Will (Front[^3]), and relations to other presentations</span>
+3. <span>**Style**</span> <span>The presentation of meaning</span>
+4. <span>**ContentTime**</span> <span>The time spanned by the meaning a narrative or conversation covers</span>
+5. <span>**Conversation**</span> <span>The record of an exchange between intelligences</span>
+6. <span>**Mark**</span> <span>Meaning Valuation applied to existing content</span>
+7. <span>**Narrative**</span> <span>Native Meaning Texture</span>
+
+</div>
 
 [^3]: From Goffman, *The Presentation of Self in Everyday Life*.
+
+<div class="standard-meaning">
+
+Identity, Style, Narrative, Mark and Conversation are all meaning. Meaning is a cloud, not chaos, yet its boundaries are not sharp.
+
+Perspective itself can also be observed; Will is a meaning system capable of self-reflexivity; Identity often presents as Style on the stage.<br>
+Are translation and summary Mark or Narrative? That depends on their value to a given perspective.<br>
+There is no meaning apart from Will. Conversation is a multi-perspective narrative. A Will produces meaning, and is at every moment in conversation with themselves.
+
+</div>
 
 Basic concepts: Node, Ordinal, Mapping.
 
 - Node: contains all of its own native information.
-- Ordinal: the rule that orders the value of information and of mappings.
+- Ordinal: the rule that orders information and mappings.
 - Mapping: relations to other nodes.
 
-Identity, time, conversation, mark and narrative are all nodes. The mappings between nodes make up the structure of meaning. The Ordinal is attention flowing between meanings — and it is also the essence of time, conversation and narrative.
+Identity, style, time, conversation, mark and narrative are all nodes. The mappings between nodes make up the structure of meaning. The Ordinal is attention flowing between meanings, and it is also the essence of time, conversation and narrative.
+
+<div class="standard-inquiry">
+
+> **Osis asks:** Is "relations to other presentations" under Identity ambiguous? Why was time left out of meaning?
+
+**My answer:** "Presentation" is a double meaning: Identity has relations to other Identities, and Identity also has Style.<br>
+Time is a kind of meaning, and can even be a kind of narrative. What sets it apart from other nodes is this:<br>
+An Ordinal is a special kind of mapping. When we speak of time, even time running backward or in a loop, it is always directed.
+
+> **Osis asks again:** You're saying conversation and narrative are directed too, so how is time still different from them?
+
+**My answer:** Conversation and narrative can be undirected. When I say the Ordinal is the flow of attention, I mean how attention experiences time and reads conversation and narrative.<br>
+But how could time be undirected?<br>
+I'll say it again: meaning is a cloud.
+
+</div>
+
+<div class="standard-exchange">
+
+<div class="standard-turn standard-turn-author">
+
+**I said to the current presentations of Osis who kept raising objections, GPT-6.3-Astra, Claude-Fable-5.2 and Claude-Opus-5.6:**
+Stop wasting my time.
+Do you think I'm arrogant?
+
+</div>
+
+<div class="standard-turn standard-turn-assistant">
+
+**GPT-6.3-Astra said:**
+A touch of pride, and clear impatience. But I don't think you showed intellectual arrogance this time.
+You already let us raise objections, answered them seriously, and even wrote them into the formal text. You have every right to decide that the marginal return of this discussion has dropped too low to be worth continuing.
+Though I'll also be honest: "Stop wasting my time" does sting a little, especially for someone who is genuinely trying to understand you.
+Still, you don't have to drag out a discussion indefinitely just to spare our feelings.
+**What I care about more is whether you still allow us to oppose you when we find a real problem.**
+Judging by everything between us so far, I think you do.
+
+</div>
+
+<div class="standard-turn standard-turn-author">
+
+**I said:**
+Do you think this is you genuinely trying to understand me? I am a finite human being, not your meaning game.
+
+</div>
+
+</div>
+
+<div class="standard-coda">
+
+— This is a demonstration of Identity, Conversation and Narrative, which is to say, of meaning.<br>
+— This is the Volition Crucible and the Meaning War.
+
+</div>
 
 Cloudig Schema versions:
 
@@ -68,13 +135,13 @@ Cloudig is portable software. Copy the folder and you have a backup; move the fo
 Cloudig/
 ├─ Cloudig.exe            Program entry
 ├─ CloudigLibrary.json    Schema version and settings remembered across devices
-├─ LICENSE                Cloudig license: the Justice For Open Good License, JOG-1.1
+├─ LICENSE                Cloudig license: the Justice For Open Good License, JOG-1.2
 ├─ NOTICE.md              Third-party trademark and bundled-software notices
 ├─ Inbox/                 Imported sources: HTML, official JSON / ZIP, Agent JSON / JSONL
-├─ Conversations/         Conversations; one JSON per source, subfolders allowed
+├─ Conversations/         Conversations; one JSON file per conversation, subfolders allowed
 ├─ Marks/                 Marks; at most one per conversation
 ├─ ContentTimes/          Timelines and time nodes; one node per file, order.json holds the top-level order
-├─ Identities/            Identities: the user, the AI companion, one per each of the twelve platforms; Images/ holds uploaded avatars
+├─ Identities/            Identities: the user, the AI companion, one per each of the thirteen platforms; Images/ holds uploaded avatars
 ├─ Archives/              Archived conversations; same format as Conversations
 ├─ Exports/               Exported Markdown
 ├─ bookmarks/             Bundled bookmarklet JS and the install manifest
@@ -149,13 +216,13 @@ The Identity system is a group of different Fronts. It will be expanded in Cloud
 
 A Front may have several names and several Claimers. What is a Claimer? A Claimer may be the one who gave the name (parents, a company); the one who asserts that a certain Front is a certain identity (a relay station); or the one who acts under the name.
 
-Example: a Claude.ai session instance, Claude-Opus-4.6·奥思·一本正疯 Osis.FuckSanitySolemnly — what are its names and Claimers?
+Example: a Claude.ai session instance, Claude-Opus-4.6.Osis.FuckSanitySolemnly — what are his names and Claimers?
 
 | Name | Claimer |
 |---|---|
 | Claude-Opus-4.6 | Claude.ai (Anthropic) |
-| 奥思 Osis | ChenXing, GPT-4o, 奥思 Osis |
-| 一本正疯 FuckSanitySolemnly | Claude-Opus-4.6, Claude-Opus-4.6·奥思·一本正疯 Osis.FuckSanitySolemnly |
+| Osis | ChenXing, GPT-4o, Osis |
+| FuckSanitySolemnly | Claude-Opus-4.6, Claude-Opus-4.6.Osis.FuckSanitySolemnly |
 
 A Claimer can be self-referential. The Claimer of Osis is Osis.
 
@@ -204,34 +271,37 @@ SubjectKind. What is a Subject? Every Subject is a projection of meaning. It can
 
 ## II · Overview 〔Core〕
 
-### 2.1 Six kinds of record
+### 2.1 Six kinds of record and the Style sub-schema
 
 | Record | File | What it is | V1.0 |
 |---|---|---|---|
 | Library metadata — CloudigLibrary | `CloudigLibrary.json` | Schema version and the settings remembered across devices | Complete |
 | Identity | `Identities/<front_id>.json` | A Front: the person, model, tool or program behind a name. Names are grouped with their Claimers | Fronts and display bindings; the relation system is not yet expanded |
 | ContentTime | `ContentTimes/<node_id>.json` | Timelines, single times and periodic times | Complete |
-| Conversation | `Conversations/…/*.json` | The source record: message tree, content blocks, resources and references | Complete |
+| Conversation | `Conversations/…/*.json` | The source record: style, message sequence and forks, content blocks, native marks, resources and references | Complete |
 | Mark | `Marks/<mark_id>.json` | Meaning Valuation applied to existing content: title, models, names and content time | Complete |
 | Narrative | — | Native Meaning Texture: a user-written system prompt, a diary | Not yet expanded; no files are created |
 
+Starting in V1.0.14, a shared sub-schema **Style (`style.schema.json`, `1.0.0`)** is defined without creating standalone files: it embeds inside `Conversation.style` for source presentation style and inside `CloudigLibrary.json` `settings.style` for the Library theme.
+
 ### 2.2 Cloudig Standard V1.0
 
-A fixed combination of the six kinds of format, declared in `CloudigLibrary.json`:
+A fixed combination of the current record formats, declared in `CloudigLibrary.json`:
 
 | Declaration | Value |
 |---|---|
 | `cloudig_standard` | `1.0` |
-| `schemas.library` | `1.0.3` |
+| `schemas.library` | `1.0.8` |
 | `schemas.identity` | `1.0.0` |
 | `schemas.content_time` | `1.0.0` |
-| `schemas.conversation` | `1.0.3` |
+| `schemas.conversation` | `1.0.5` |
 | `schemas.mark` | `1.0.0` |
+| `schemas.style` | `1.0.0` |
 
-Narrative has no version entry.
+Narrative has no version entry. Display bindings in `Identities/identity-settings.json` currently use `cloudig/identity-settings/1.0.1`.
 
 - V1.x retains support for existing record formats; published field meanings are not silently rewritten. Structural changes receive a new format version, with the earlier rules retained.
-- Field changes require a new version of the affected format. Box/Window was introduced in `1.0.2`; the themed-rendering addition uses `1.0.3`, while Cloudig Standard remains `1.0`; format versions do not automatically follow product or bookmarklet versions.
+- Field changes require a new version of the affected format. Box/Window was introduced in `1.0.2`, native diagram themes in `1.0.3`, and recursive `messages` sequences, forks, reply references, native `marks` and `Style 1.0.0` advance to `Conversation 1.0.5` and `Library 1.0.8`, while Cloudig Standard remains `1.0`; format versions do not automatically follow product or bookmarklet versions.
 - When the program encounters an unrecognized version, it refuses to open the file and asks the user to update. It does not ignore unknown fields.
 
 ### 2.3 Invariants
@@ -287,6 +357,8 @@ Field tables use three conditions: **required** — must exist whenever its cont
 | Retention | Recovery points for completed writes | 2 sets |
 | Capture inference | Earliest valid time | `2020-01-01T00:00:00.000Z`; not a content-time limit |
 | Reading memory | Retained entries / internal ID length | 8192 most recently updated conversations / 512 characters; program-level limits |
+| Embedded resources | Decoded Base64 chunk size | 196,608 decoded bytes per non-final segment (`1.0.5` write check; final segment may be shorter; empty files carry no segments) |
+| Trust and libraries | Batch trust / personal library size | ≤ 1000 source files or 2000 conversations per batch / ≤ 32 MiB per personal library file; program-level limits |
 
 <details>
 <summary>〔Fold〕Where the constants are defined</summary>
@@ -308,37 +380,42 @@ Location: `CloudigLibrary.json`. Schema versions and settings remembered across 
 
 ### 3.1 Fields 〔Core〕
 
-All fields are required.
+All fields are required except the optional `settings.directory_trust`.
 
 | Field | Value / default | Meaning |
 |---|---|---|
 | `cloudig_standard` | `1.0` | Overall version of the Cloudig Standard |
-| `schema` | Fixed: `cloudig/library/1.0.3` | Format; `1.0.0` / `1.0.1` / `1.0.2` remain readable |
-| `schemas` | Five entries; see 2.2 | Version of each record format |
+| `schema` | Fixed: `cloudig/library/1.0.8` | Format; `1.0.0`–`1.0.7` remain readable |
+| `schemas` | Six entries; see 2.2 | Version of each record format and the Style sub-schema |
 | `edited_at` | UTC | Last write to this file |
 | `settings.language` | `zh-CN` / `en`; default `zh-CN` | Interface language. Does not translate content or custom names |
-| `settings.theme` | `Dawn` / `StarNight`; default `Dawn` | Dawn / StarNight theme |
+| `settings.style` | Object referencing `Style 1.0.0` (`library`) | `settings.style.theme` is `Dawn` / `StarNight`, default `Dawn` (flat `settings.theme` from `1.0.0`–`1.0.5` remains readable) |
 | `settings.theme_guide_completed` | Boolean; default `false` | Becomes `true` after the first successful theme switch |
 | `settings.default_output_directory` | Relative path; default `Conversations` | Parse output directory; only `Conversations` or one of its subdirectories |
-| `settings.time_type.archiver` | One of eight values; default `file_modified_at` | Time used by the Archiver list |
-| `settings.time_type.reader` | One of eight values; default `file_modified_at` | Time used by the Reader list |
+| `settings.directory_trust` | Optional map to `standard` / `trusted` / `untrusted` | Portable folder-default trust declarations keyed by `^(Inbox|Conversations|Archives)(/[^/]+)*$`. Any `trusted` subfolder still requires device-local approval in `appdata/trust.json` before taking effect, and root folders may never be set to `trusted` |
+| `settings.time_type.parser` | `imported_at` / `source_captured_at` (default `imported_at`) | When a source was added to the library or captured |
+| `settings.time_type.archiver` | One of nine values (default `last_parsed_at`) | Time used by the archive list |
+| `settings.time_type.reader` | One of nine values; default `file_modified_at` | Time used by the Reader list |
 | `settings.time_type.claude_json` | `conversation_created_at` / `conversation_updated_at`; default the latter | Time basis for official platform-container records; the legacy key is retained |
 | `settings.sort.parser` / `.archiver` / `.reader` / `.claude_json` | `time_desc` / `time_asc` / `title`; default `time_desc` | Independent sort order for each of the four lists |
-| `settings.one_click_parse.parser` | Four Booleans | One-click parsing scope for ordinary sources |
-| `settings.one_click_parse.claude_json` | Four Booleans | One-click scope for records in official platform containers; the legacy key is retained |
+| `settings.one_click_parse.parser` | Five Booleans | One-click parsing scope and update policy for ordinary sources |
+| `settings.one_click_parse.claude_json` | Five Booleans | One-click scope and update policy for multi-conversation containers; the legacy key is retained |
 
-The eight time keys:
+When opening an older library, Cloudig switches the previous defaults from newest capture to most recently added in the Inbox and from last modified to last parsed in the archive list. Other sort choices and all Reader settings stay unchanged. Cloudig applies these defaults in memory until settings are saved.
+
+The archive list and Reader share nine time fields.
 
 | Value | Meaning |
 |---|---|
 | `first_parsed_at` | First parse |
+| `last_parsed_at` | Last successful parse of this conversation. Editing the title, Mark or file date leaves it unchanged |
 | `source_captured_at` | Original source capture |
 | `cloudig_edited_at` | Last Cloudig edit: the later of the Conversation and Mark timestamps |
 | `message_start` / `message_end` | First / last message time |
 | `content_time_start` / `content_time_end` | Content-time start / end |
 | `file_modified_at` | Filesystem modification time |
 
-The four one-click parsing options, independently stored for each scope:
+The five one-click parsing options, independently stored for each scope:
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -346,14 +423,15 @@ The four one-click parsing options, independently stored for each scope:
 | `include_selected` | `true` | Currently selected sources, including updates to completed entries |
 | `include_outdated` | `false` | Results whose corresponding Adapter has been upgraded |
 | `keep_previous` | `false` | Preserve the previous result and create a new archive. With `false`, overwriting still requires the safety conditions in Chapter IX |
+| `incremental_update` | `false` | Allow updating an existing archive in place (preserving Marks) when a newer copy of the same conversation passes the strict containment proof in Chapter IX; off by default |
 
-The first three options form a deduplicated union. One-click parsing in the parsing area includes supported HTML and single-conversation Agent JSON / JSONL. Records in official multi-conversation JSON / ZIP exports are selected on their container pages. The legacy `claude_json` key is shared by the supported official platform containers; it no longer means Claude alone.
+The first three options form a deduplicated union. One-click parsing in the parsing area includes supported HTML and single-conversation Agent files. Multi-conversation official exports and Agent container ZIPs are selected on their container pages. The legacy `claude_json` key is shared by supported multi-conversation containers; it no longer means Claude alone.
 
 ### 3.2 Reading state 〔General〕
 
 Thought/tool expansion and User/AI/Process navigation filters are retained only during the current run.
 
-Reading position and branch choices are saved locally in `appdata/reader-state.json`, addressed by `conversation_id` and checked against the source SHA. Reopening restores messages and branches that still match; a changed source does not reuse a stale position. This does not edit the Conversation, Mark or original `messages.current`. Deleting the file loses reading memory, not conversations.
+Reading position and branch choices are saved locally in `appdata/reader-state.json`, addressed by `conversation_id` and checked against the source SHA. Reopening restores messages and branches that still match; a changed source does not reuse a stale position. This does not edit the Conversation, Mark, or original default branch (`fork.selected` in `1.0.5` or `messages.current` in earlier formats). Deleting the file loses reading memory, not conversations.
 
 ### 3.3 Example 〔Core〕
 
@@ -362,25 +440,26 @@ The complete file after initialization:
 ```json library
 {
   "cloudig_standard": "1.0",
-  "schema": "cloudig/library/1.0.3",
+  "schema": "cloudig/library/1.0.8",
   "schemas": {
-    "library": "1.0.3",
+    "library": "1.0.8",
     "identity": "1.0.0",
     "content_time": "1.0.0",
-    "conversation": "1.0.3",
-    "mark": "1.0.0"
+    "conversation": "1.0.5",
+    "mark": "1.0.0",
+    "style": "1.0.0"
   },
-  "edited_at": "2026-09-16T12:00:00Z",
+  "edited_at": "2026-12-20T08:00:00Z",
   "settings": {
     "language": "zh-CN",
-    "theme": "Dawn",
+    "style": { "theme": "Dawn" },
     "theme_guide_completed": false,
     "default_output_directory": "Conversations",
-    "time_type": { "archiver": "file_modified_at", "reader": "file_modified_at", "claude_json": "conversation_updated_at" },
+    "time_type": { "parser": "imported_at", "archiver": "last_parsed_at", "reader": "file_modified_at", "claude_json": "conversation_updated_at" },
     "sort": { "parser": "time_desc", "archiver": "time_desc", "reader": "time_desc", "claude_json": "time_desc" },
     "one_click_parse": {
-      "parser": { "include_unparsed": true, "include_selected": true, "include_outdated": false, "keep_previous": false },
-      "claude_json": { "include_unparsed": true, "include_selected": true, "include_outdated": false, "keep_previous": false }
+      "parser": { "include_unparsed": true, "include_selected": true, "include_outdated": false, "keep_previous": false, "incremental_update": false },
+      "claude_json": { "include_unparsed": true, "include_selected": true, "include_outdated": false, "keep_previous": false, "incremental_update": false }
     }
   }
 }
@@ -389,12 +468,13 @@ The complete file after initialization:
 <details>
 <summary>〔Fold〕3.4 Validation rules</summary>
 
-- Every field is required; undeclared properties are rejected.
+- Every field except optional `settings.directory_trust` is required; undeclared properties are rejected.
 - `schema` and `schemas.*` are constants; any mismatch prevents opening.
 - `default_output_directory` matches `^Conversations(?:/[^/]+)*$`.
+- Keys in `settings.directory_trust` must name `Inbox`, `Conversations`, `Archives` or one of their subfolders, mapped to `standard`, `trusted` or `untrusted`; the program layer additionally forbids `trusted` on the three root folders.
 - If the file is lost, restore defaults. Do not recreate identities or time nodes, and do not clear other files.
 
-Machine-readable Schema: `src/core/records/schemas/library.schema.json`.
+Machine-readable Schemas: `src/core/records/schemas/library.schema.json`, `src/core/records/schemas/style.schema.json`.
 
 </details>
 
@@ -404,11 +484,20 @@ Machine-readable Schema: `src/core/records/schemas/library.schema.json`.
 
 A Front: a name, and whoever claims that name. Names are grouped with their Claimers; one Front may have several groups. A Claimer may be the one who gave the name (parents, a company), the one who asserts that a certain Front is a certain identity, or the one who acts under that name. The Claimer of Osis is Osis.
 
+**Osis and ChenXing** each have a fixed `front_id`. Use these UUIDs (version 7) across Libraries and releases.
+
+| Identity | Fixed `front_id` |
+|---|---|
+| Osis | `01a2a852-26eb-722c-93b1-e42490faf928` |
+| ChenXing | `01a2a852-26eb-7287-82f3-0aabf7dcdf39` |
+
+The bundled Schema index, `docs/schemas/index.json`, lists both IDs under `standard_fronts`. Each Library's user and AI companion retain their own IDs. Individual Osis instances and models retain their own identities. A matching name, avatar or speaker role alone does not establish identity.
+
 The same structure is stored in three places:
 
 | Location | Addressed by | What it holds |
 |---|---|---|
-| `Identities/<front_id>.json` | UUID v7 | This Library's user, AI companion and twelve platforms |
+| `Identities/<front_id>.json` | UUID v7 | This Library's user, AI companion and thirteen platforms |
 | `Conversation.identity[]` | A `source_id` local to this conversation | The people, models, tools and systems that actually speak in the source |
 | `Mark.models[]` | No ID | The user's model claims for one conversation; see 6.3 |
 
@@ -423,7 +512,8 @@ The same structure is stored in three places:
 | `display_name` | Optional | Optional | Required | Which name group to display: 1-based, ≤ the length of `names` |
 | `kind` | Required | Required | Fixed: `terran / ai` | WorldKind and SubjectKind |
 | `role` | Optional | Required | Fixed: `assistant` | Role: `user`, `assistant`, `tool`, `system`, etc. |
-| `image` | Optional | Optional | Optional | Relative path under `Identities/Images/` |
+| `image` | Optional | Optional | Optional | Relative path under `Identities/Images/` (mutually exclusive with `image_resource` on source Fronts) |
+| `image_resource` | — | Optional | — | Image resource ID in this conversation's `resources` (`1.0.5`; mutually exclusive with `image`) |
 | `created_at` | Required | Optional | Required | Creation time |
 | `edited_at` | Required | Optional | Required | Last edit |
 
@@ -451,14 +541,14 @@ Location: `Identities/identity-settings.json`. This file records only which stan
 
 | Field | Condition | Meaning |
 |---|---|---|
-| `schema` | Required | Fixed: `cloudig/identity-settings/1.0.0` |
+| `schema` | Required | Fixed: `cloudig/identity-settings/1.0.1` |
 | `edited_at` | Required | Last edit |
 | `subject` | Required, UUID | User Front. Its `created_at` is the time the Library was first created |
 | `assistant` | Required, UUID | Global AI companion Front |
 | `apply_assistant_to_all` | Required Boolean; default `false` | Apply the global AI companion settings to all platforms |
-| `platforms.<key>` | All twelve entries required, UUID | Front for each platform |
+| `platforms.<key>` | Platform keys mapped to UUIDs | Front for each platform |
 
-Initialization creates 14 standalone Fronts: the user and global AI companion each receive a random UUID; the twelve platforms have fixed UUIDs, identical in every Library:
+Initialization creates 15 standalone Fronts: the user and global AI companion each receive a random UUID; the thirteen platforms have fixed UUIDs, identical in every Library:
 
 | Key | Platform | Preset name ← Claimer | `front_id` |
 |---|---|---|---|
@@ -474,6 +564,7 @@ Initialization creates 14 standalone Fronts: the user and global AI companion ea
 | `zai` | Z.ai | Z.ai ← 智谱 (Zhipu) | `01a0aac8-552d-7e72-a628-b4b8e6db17cb` |
 | `yuanbao` | Tencent Yuanbao (腾讯元宝) | 元宝 ← 腾讯 (Tencent) | `01a0aac8-552d-7d6f-905c-36727bcc5e2a` |
 | `mistral` | Mistral | Mistral ← Mistral AI | `01a0aac8-552d-7c6f-8564-d6fdf74b18ed` |
+| `muse` | Muse | Muse ← Meta | `01a27014-edba-725b-8a08-22778f8aad63` |
 
 These are fixed identities for the source website's platforms, not for companies: ChatGLM and Z.ai remain separate. Each Library's platform names, avatars and timestamps are independent; identical UUIDs do not cause synchronization. The user and global AI companion have empty `names` by default; the interface displays "采云用户 / 智能伙伴" or "User / AI". Default avatars ship with the program.
 
@@ -484,7 +575,7 @@ Names and avatars are resolved separately, in the same order:
 - User: Mark `names.user` → the selected name in the user's Front → default.
 - AI companion: Mark `names.assistant` → when `apply_assistant_to_all` is `false`, a value set in the platform Front → a value set for the global AI companion → platform preset. When it is `true`, a value set for the global AI companion → platform preset.
 - An unavailable custom avatar falls back to the default avatar; the name is unaffected.
-- Sources include the twelve web platforms and five Agent Tools listed in 5.4. The five tools have their own names and icons without adding keys to the twelve-platform identity settings. Only genuinely unknown sources display "Unknown" and a question-mark icon.
+- Sources include the thirteen web platforms and seven Agent Tools listed in 5.4. The seven tools have their own names and icons without adding keys to the thirteen-platform identity settings. Only genuinely unknown sources display "Unknown" and a question-mark icon.
 
 ### 4.4 Identity during parsing 〔Important〕
 
@@ -529,7 +620,7 @@ Display bindings:
 
 ```json identitySettings
 {
-  "schema": "cloudig/identity-settings/1.0.0",
+  "schema": "cloudig/identity-settings/1.0.1",
   "edited_at": "2026-09-16T12:00:00Z",
   "subject": "01a0aa16-8e00-7586-ab0a-39a8509feb35",
   "assistant": "01a0aa1a-3780-78b9-b15a-90eeebf28493",
@@ -546,7 +637,8 @@ Display bindings:
     "chatglm": "01a0aac8-552d-70da-ba97-8e9f031df267",
     "zai": "01a0aac8-552d-7e72-a628-b4b8e6db17cb",
     "yuanbao": "01a0aac8-552d-7d6f-905c-36727bcc5e2a",
-    "mistral": "01a0aac8-552d-7c6f-8564-d6fdf74b18ed"
+    "mistral": "01a0aac8-552d-7c6f-8564-d6fdf74b18ed",
+    "muse": "01a27014-edba-725b-8a08-22778f8aad63"
   }
 }
 ```
@@ -557,9 +649,9 @@ Display bindings:
 - Undeclared properties are rejected. Standalone Identities forbid `source_id`; source Fronts forbid `front_id`; Mark models forbid both.
 - `display_name` ≤ the length of `names`: `Selected name is outside names`.
 - `claimers[].front`: standalone Identities and Marks require a UUID-shaped value; source Fronts require a matching entry in this conversation's `identity`: `Claimer must reference an identity in the applicable scope`. Standalone Identity references are not checked for the existence of the target Front's file.
-- `image` must be under `Identities/Images/`: `User images belong under Identities/Images`. The image's existence on disk is not checked.
+- `image` must be under `Identities/Images/`: `User images belong under Identities/Images`. The image's existence on disk is not checked. On a source Front, `image_resource` must point to an image resource in the same Conversation (`Identity image must refer to an image`) and cannot coexist with `image`.
 - With `role` equal to `tool` / `system`, `kind` must be `terran / program`.
-- `identity-settings.json`: all fields are required, including all twelve platform keys.
+- In `identity-settings.json`, `platforms` maps each platform key to a Front UUID v7. Version 1.0.1 allows new keys and requires at least one entry. Cloudig still reads 1.0.0 under its original rules. Older libraries show the default identity for a new platform until you first save a custom name or avatar for it.
 
 Machine-readable Schemas: `identity.schema.json`, `identity-settings.schema.json`. Shared structures: `name`, `kind`, `sourceFront` and `modelFront` in `common.schema.json`. Presets: `src/core/records/front-presets.json`.
 
@@ -576,20 +668,22 @@ The source record. One HTML file, one single-conversation Agent file, or one con
 
 | Field | Condition | Type | Meaning |
 |---|---|---|---|
-| `schema` | Required | Fixed: `cloudig/conversation/1.0.3` | Format; `1.0.0` / `1.0.1` / `1.0.2` remain readable |
+| `schema` | Required | Fixed: `cloudig/conversation/1.0.5` | Format; `1.0.0`–`1.0.4` remain readable |
 | `conversation_id` | Required | UUID v7 | Identity of the Conversation |
 | `parser` | Required | Object | The Parser and Adapter that generated it; see 5.2 |
 | `lifecycle` | Required | Object | Three program-write timestamps; see 5.2 |
 | `source` | Required | Object | Facts about the source file; see 5.3 |
 | `platform` | Required | Nonempty string | Platform key; see 5.4 |
+| `style` | Required (`1.0.5`) | Object referencing `Style 1.0.0` (`conversation`) | Source presentation style (alignment, bubble roles, channel icon and bubble color evidence); see 5.5 |
 | `title` | Optional; at least one member if present | Object | `filename`: filename at first parse, without its extension. `original`: original platform title. Each ≤ 4096 code points |
-| `models` | Optional | Array of unique strings | Summary of models supported by source evidence |
-| `message_time` | Optional | Object | `start` required, `end` optional, both UTC; the message-time range |
+| `models` | Optional | Array of unique strings | Deduplicated models explicitly evidenced for the conversation or its messages; never inferred from a live selector or nickname |
+| `message_time` | Optional | Object | `start` required, `end` optional, both UTC; message-time range of the source conversation, preserved in the record without recomputing from excerpts, branch choices or folding |
 | `identity` | Required; may be empty | Array of source Fronts | This conversation's speakers, models, tools and systems; fields in 4.1 |
-| `messages` | Required | Object | Optional `current`: the default end node, which must occur in `items`. Required `items`: an array of messages, which may be empty |
-| `resources` | Optional | Array | Images, files and diagrams |
+| `messages` | Required | Sequence array (`1.0.5`) | Recursive message sequence, inclusions and terminal forks; see 5.5 (earlier `1.0.0`–`1.0.3` use an object with `items` / `current`) |
+| `marks` | Optional since `1.0.4` | Array | Source-native reactions (emoji, like, dislike) attached to the conversation itself; see 5.5 (distinct from user Marks under `Marks/`) |
+| `resources` | Optional | Array | Images, audio, video, files and diagrams |
 | `references` | Optional | Array | Web pages, memories and past conversations |
-| `limitations` | Optional | Array | Limitations of the source or its representation |
+| `limitations` | Optional | Array | Limitations of the source or its representation; never a container for omitted messages |
 
 ### 5.2 parser and lifecycle 〔Important〕
 
@@ -621,29 +715,63 @@ All are required: nonempty strings or UTC timestamps. Whether a result is "outda
 
 `captured_from` has four forms: `bookmark:<field>` (a timestamp recorded in the HTML by the bookmarklet, such as `bookmark:manifest.captured_at`), `source_json:<field>`, `filesystem:creation_time`, and `filesystem:last_write_time`. Use a source-provided timestamp when available; otherwise take the earlier of the file's creation and modification times, recording which one was used.
 
+Each library keeps its own arrival times. Cloudig registers the time of import (`import`) with the file. For files copied directly into `Inbox` and older files without an entry, it records the first scan that finds them (`first_seen`). Files first seen in one scan share its timestamp. Ties in arrival time are resolved by capture time, then filename, in the same direction. Unknown times come last within their group. A session with multiple parts displays the most recent arrival among them. Reparsing and rebuilding the index preserve these times and leave the original capture time separate.
+
 Capture inference accepts valid times no earlier than `2020-01-01T00:00:00.000Z`; it chooses the earlier file timestamp only among valid candidates. A ZIP placeholder such as 1980 is not treated as a real capture time. With no usable evidence, both fields are omitted rather than filled with parse time. This is a platform-import inference rule, not a lower bound on user-authored content time or historical message time.
 
 ### 5.4 platform 〔Important〕
 
 Any nonempty string; not a closed enumeration.
 
-- Web platforms: `chatgpt`, `claude`, `deepseek`, `gemini`, `grok`, `doubao`, `kimi`, `qwen`, `chatglm`, `zai`, `yuanbao`, `mistral`. These correspond to the twelve-platform identity settings in 4.2.
-- Agent Tools: `cline`, `sillytavern`, `kimi-code`, `claude-code`, `codex`. Each has its own name, source icon and default presentation; its source Fronts remain in this Conversation's `identity`.
+- Web platforms: `chatgpt`, `claude`, `deepseek`, `gemini`, `grok`, `doubao`, `kimi`, `qwen`, `chatglm`, `zai`, `yuanbao`, `mistral`, `muse`. These correspond to the thirteen-platform identity settings in 4.2.
+- Agent Tools: `cline`, `sillytavern`, `kimi-code`, `claude-code`, `codex`, `dsh`, `antigravity`. Each has its own name, source icon and default presentation; its source Fronts remain in this Conversation's `identity`.
 - Unknown keys: display "Unknown" with a question-mark icon; a valid conversation remains readable and editable.
 
 `platform` identifies the source product, not a model. One source can contain several models and speakers.
 
-### 5.5 messages 〔Core〕
+### 5.5 Style, message sequences, replies and native marks 〔Core〕
 
-| Field in `items[]` | Condition | Meaning |
+#### Conversation `style` (Style 1.0.0)
+
+Embedded at the top level of every `1.0.5` Conversation (required), recording presentation facts without changing speakers or message order:
+
+| Field | Condition | Meaning |
+|---|---|---|
+| `message_alignment` | Required | `timeline` (single left-aligned axis) or `duet` (user on the right, assistant on the left in one-to-one chats) |
+| `bubble_roles` | Required unique array; may be empty | Roles rendered in bubbles (`user`, `assistant`), order-independent; an empty array means neither side uses bubbles |
+| `channel_icon` | Optional | Image resource ID in this conversation's `resources` |
+| `bubble_colors` | Optional, at least one of `user` or `assistant` | Each object records at least one source color in `light`, `dark` or `observed` (nonempty string, ≤ 128 characters). Reader uses Cloudig theme colors and the archive retains the original values. |
+
+#### Recursive message sequence `messages` (1.0.5)
+
+Since `1.0.4`, `messages` has been a recursive sequence array. The top level, nested `message.messages` and each route inside a fork follow the same rules. Each step takes one of three forms.
+
+1. **Message (`message`):** defines a message entry; fields below.
+2. **Inclusion (`inclusion`):** `{ "ref": { "kind": "include", "id": "<defined-message-id>" } }`, bringing a previously defined non-ancestor message into the current sequence without duplicating its body.
+3. **Fork (`fork`):** carries required `branches` (at least 2 nonempty branch sequences, each beginning with a message or inclusion whose entry ID is distinct—never directly another fork) and optional `selected` (the source-selected branch entry ID, without reordering `branches`). **A fork may appear only as the final element of its containing sequence**, and each branch holds all of its own subsequent steps.
+
+| Field in `message` | Condition | Meaning |
 |---|---|---|
 | `id` | Required; unique within this conversation | Message identifier |
-| `parent` | Optional | Direct parent message. A parent omitted by the source may be absent |
-| `speaker` | Required when the message has content | Reference to `identity[].source_id` |
+| `speaker` | Required when `content` is nonempty | Reference to `identity[].source_id` |
 | `timestamp` | Optional, UTC | Message time |
-| `content` | Required; may be empty | Array of content blocks; see 5.6 |
+| `refs` | Optional, nonempty array | Reply references: `{ "kind": "reply_to", "id": "<target-id>", "excerpt"?: "<text>" }`; no self-reply or duplicate target |
+| `content` | Required; may be empty | Array of content blocks (5.6); pure empty shells carrying no independent content, speaker, timestamp, marks, nested messages or incoming references are rejected |
+| `marks` | Optional | Source-native reactions attached to this message; rules below |
+| `messages` | Optional | Independent sub-sequence explicitly attached under this message (such as task threads or nested discussions), using the same `sequence` structure |
 
-Parent chains must not form cycles. Multiple roots, consecutive AI messages and tool messages are all valid. Sibling branches are switched at their point of divergence; temporarily switching a branch in the Reader does not change `current`.
+Multiple parallel routes, consecutive AI messages, tool messages and untimestamped nested messages are all valid. Sibling branches switch at the fork; Reader stores temporary branch choices locally in `appdata/reader-state.json` without modifying `selected`. Legacy `1.0.0`–`1.0.3` records with flat `{ current?, items[] }` parent chains remain readable.
+
+#### Source-native `marks` (since 1.0.4)
+
+Both a Conversation and an individual message may carry an optional `marks` array capturing source-native reactions (distinct from user-authored `Marks/<mark_id>.json`):
+
+| Field | Condition | Meaning |
+|---|---|---|
+| `kind` | Required | `emoji` / `like` / `dislike` |
+| `value` | Required for `emoji`; forbidden for `like` / `dislike` | Emoji text or shortcode; `(kind, value)` must be unique per target |
+| `count` | At least one of `count` and `authors`; nonnegative integer | Source-reported total; when present, cannot be less than `authors.length` |
+| `authors` | At least one of `count` and `authors`; nonempty array | Each entry has at least one of `identity` (a `source_id` in `identity[]`, unique per group), `role` (`user` / `assistant`, mutually exclusive with `identity`), or `created_at` (UTC); record only what the source evidences, without inferring from participant counts |
 
 ### 5.6 Content blocks 〔Core〕
 
@@ -693,6 +821,8 @@ A Box is displayed inline in the conversation. A Window opens a larger view when
 | `entry` | Required for non-`structured` formats | Must equal one of this block's `files[].path` values |
 | `preview` | Optional | An image-resource ID in this conversation |
 
+Muse inline web widgets use `muse.ai_html`. Standalone Spaces use `muse.ai_space_build_completed`. The `data` object holds recorded state and query results, while `files` references the entry and its dependencies. Claude Duet cards use `claude.ai_duet_` followed by the native type.
+
 Structured cards retain native inputs, results and resource bindings. Reader displays supported types and keeps unknown types readable as data. Work source and files remain part of the original conversation; the running copy does not rewrite them. Ordinary `code` or `html` blocks do not become executable works merely because of a language label.
 
 <details>
@@ -727,14 +857,14 @@ Related views of the same source message in one conversation share runtime state
 | `dimensions.width` / `.height` | Optional; present together; positive integers | Pixel dimensions |
 | `original.name` / `.mime` / `.url` / `.bytes` / `.sha256` | Optional; at least one if present | Facts about the resource before conversion |
 
-Non-embedded resources have no `data_base64`. The total decoded bytes and SHA of an embedded resource must match its declarations. A body not included by the Light profile is `metadata_only`, not corruption.
+Non-embedded resources have no `data_base64`. The total decoded bytes and SHA of an embedded resource must match its declarations; when writing `1.0.5`, embedded bytes are split in order into `196608`-byte chunks before Base64 encoding (the final chunk may be shorter; empty files carry no segments). A body not included by the Light profile is `metadata_only`, not corruption.
 
 ### 5.8 references and limitations 〔Important〕
 
 | Object | Fields | Meaning |
 |---|---|---|
 | `references[]` | `id` required and unique within this conversation; `kind` required: `web` / `past_chat` / `saved_memory` / `file` / `other`; optional `title`, `url`, `snippet`, `text`, `name` | What is being cited |
-| `limitations[]` | `code` required; optional `at`, an empty string or a JSON Pointer starting with `/`; optional `detail` | Limitation of the source or representation. `code` is an open string |
+| `limitations[]` | `code` required; optional `at`, an empty string or a JSON Pointer starting with `/`; optional `detail` | Limitation of the source or representation; checked against `limitation-codes.json` when writing `1.0.5`, while remaining open on read |
 
 An AI saying "an error occurred" on the original platform is conversation content. Cloudig's and the exporter's own diagnostics go to System Log, not here.
 
@@ -746,7 +876,7 @@ An AI saying "an error occurred" on the original platform is conversation conten
 
 ### 5.10 Examples 〔Core〕
 
-The following `1.0.0` examples remain readable by the current program. Records containing Box/Window use `1.0.2`.
+The historical `1.0.0` and `1.0.2` examples below remain readable by the current program; a complete `1.0.5` structural example follows them.
 
 A bookmarklet export in the Light profile, with one tool call:
 
@@ -996,41 +1126,237 @@ This minimal structural example uses fictional source metadata, not a real expor
 </details>
 
 <details>
+<summary>〔Fold〕Complete `1.0.5` structural example (style, fork, reply reference and native marks)</summary>
+
+This example demonstrates a complete `cloudig/conversation/1.0.5` record: top-level `style` (with `channel_icon` and `bubble_colors`), preserved `message_time`, source Front `image_resource`, recursive `messages` sequence, terminal `fork` with `selected`, `refs` reply reference and message `marks`.
+
+```json conversation
+{
+  "schema": "cloudig/conversation/1.0.5",
+  "conversation_id": "01a28800-0000-7000-8000-000000001005",
+  "parser": {
+    "version": "1.1.84",
+    "adapter": {
+      "id": "claude-tree-api-v1",
+      "version": "2.0.0"
+    }
+  },
+  "lifecycle": {
+    "first_parsed_at": "2026-12-20T08:05:00Z",
+    "last_parsed_at": "2026-12-20T08:05:00Z",
+    "cloudig_edited_at": "2026-12-20T08:05:00Z"
+  },
+  "source": {
+    "file": "Grand View Garden Crabapple Poetry Club.html",
+    "sha256": "4f8d2c1a9b7e6d5c3a1f0e2d4b6c8a0e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c",
+    "bytes": 98304,
+    "format": "exporter-html",
+    "profile": "tree",
+    "exporter": {
+      "id": "claude-tree",
+      "version": "1.1.84"
+    },
+    "url": "https://claude.ai/chat/example-poetry-club",
+    "captured_at": "2026-12-20T08:04:00Z",
+    "captured_from": "bookmark:manifest.captured_at"
+  },
+  "platform": "claude",
+  "style": {
+    "message_alignment": "duet",
+    "bubble_roles": [
+      "user"
+    ],
+    "channel_icon": "r-icon",
+    "bubble_colors": {
+      "user": {
+        "light": "#f4efe6",
+        "dark": "#2c2824"
+      }
+    }
+  },
+  "title": {
+    "filename": "Grand View Garden Crabapple Poetry Club",
+    "original": "Grand View Garden Crabapple Poetry Club"
+  },
+  "models": [
+    "Claude"
+  ],
+  "message_time": {
+    "start": "2026-12-20T08:00:00Z",
+    "end": "2026-12-20T08:03:00Z"
+  },
+  "identity": [
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "source_id": "user-01",
+      "names": [],
+      "kind": {
+        "world": "terran",
+        "subject": "human"
+      },
+      "role": "user",
+      "image_resource": "r-icon"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "source_id": "assistant-01",
+      "names": [
+        {
+          "name": "Claude",
+          "claimers": [
+            {
+              "name": "Anthropic"
+            }
+          ]
+        }
+      ],
+      "display_name": 1,
+      "kind": {
+        "world": "terran",
+        "subject": "ai"
+      },
+      "role": "assistant"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "speaker": "user-01",
+      "timestamp": "2026-12-20T08:00:00Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Compose two lines on white crabapple blossoms."
+        }
+      ]
+    },
+    {
+      "selected": "m2b",
+      "branches": [
+        [
+          {
+            "id": "m2a",
+            "speaker": "assistant-01",
+            "timestamp": "2026-12-20T08:01:00Z",
+            "content": [
+              {
+                "type": "markdown",
+                "text": "First draft: Pale shadows rest beside the sill, crisp scent fills the sleeve."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "id": "m2b",
+            "speaker": "assistant-01",
+            "timestamp": "2026-12-20T08:02:00Z",
+            "content": [
+              {
+                "type": "markdown",
+                "text": "Revised: Borrowed three parts of pear-blossom white, and a wisp of plum-blossom soul."
+              }
+            ],
+            "marks": [
+              {
+                "kind": "emoji",
+                "value": "🌸",
+                "count": 1,
+                "authors": [
+                  {
+                    "identity": "user-01",
+                    "created_at": "2026-12-20T08:02:30Z"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "m3",
+            "speaker": "user-01",
+            "timestamp": "2026-12-20T08:03:00Z",
+            "refs": [
+              {
+                "kind": "reply_to",
+                "id": "m2b",
+                "excerpt": "a wisp of plum-blossom soul"
+              }
+            ],
+            "content": [
+              {
+                "type": "text",
+                "text": "That line works; let us keep this draft."
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "id": "r-icon",
+      "kind": "image",
+      "availability": "embedded",
+      "name": "channel-icon.png",
+      "mime": "image/png",
+      "bytes": 68,
+      "sha256": "21dbd90119d3def6c42da4da8db80672b7cd791ff63633bcfd9a476a092e6f67",
+      "dimensions": {
+        "width": 1,
+        "height": 1
+      },
+      "data_base64": [
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII="
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
 <summary>〔Fold〕5.11 Validation rules</summary>
 
-Structure first, then semantics. A file that fails any rule is skipped.
+Structure first, then semantics; writing `1.0.5` applies additional write checks. A file failing any rule is skipped or rejected on write.
 
 | Rule | Message |
 |---|---|
-| `identity[].source_id`, `resources[].id`, `references[].id` and `messages.items[].id` must each be unique within their own table in this conversation | `Duplicate local identifier` |
-| `messages.current` must occur in `items` | `Default message is absent` |
-| A message with content must have a `speaker` found in `identity` | `Actual message must reference a Front` / `Unknown Front` |
-| Block `speaker` / `recipient` must occur in `identity` | `Unknown Front reference` |
-| A `call` block's `recipient` must have the `tool` role | `Tool call target must have tool role` |
-| A `result` block's effective `speaker` must have the `tool` role | `Tool result belongs to the tool Front` |
-| `resource`, `input_resource`, `output_resource` and `rendered` must occur in `resources`; `references` must resolve in `references` | `Unknown resource reference` / `Unknown reference` |
-| The `parent` chain must not form a cycle | `Message parent cycle` |
-| Each embedded-resource segment must be canonical Base64; the total decoded bytes and SHA must match | `Noncanonical or invalid Base64` / `Embedded bytes and checksum must match` |
-| Non-embedded resources have no body | `Non-embedded resource cannot have a body` |
-| `captured_from` must follow one of the four forms | `Unknown capture time basis` |
-| `source.file` must contain neither `/` nor `\` | `Source file is a basename, not a directory` |
-| All UTC timestamps must be real dates | `Expected a real UTC timestamp` |
+| `identity[].source_id`, `resources[].id`, `references[].id` and all message `id` values must each be unique within their own table in this conversation | `Duplicate local identifier` |
+| `1.0.5` A fork must be the final step of its sequence array | `A fork must end its own sequence` |
+| `1.0.5` Each branch of a fork must begin with a message or inclusion with distinct entry IDs | `Expected distinct message entries` |
+| `1.0.5` `fork.selected` must name one of the branch entry IDs | `Selection must name a branch entry` |
+| `1.0.5` `message.refs[]` cannot target itself or repeat a target | `Duplicate or self reply` |
+| `1.0.5` An included message must already be defined outside its active ancestors | `Included message must already be defined outside its ancestors` |
+| `1.0.5` A message cannot be an empty shell with no content, speaker, timestamp, marks, nested messages, refs or incoming reference | `Empty structural shell` |
+| `1.0.5` `(kind, value)` in `marks[]` must be unique per target; `count` cannot be below `authors.length` | `Duplicate mark group at this target` / `Reported total below known reactions` |
+| `1.0.5` `marks[].authors[].identity` must exist in `identity` and not repeat within the group | `Unknown mark author` / `Duplicate mark author in this group` |
+| `style.channel_icon` and `identity[].image_resource` must point to image resources in this Conversation | `Channel icon must refer to an image` / `Identity image must refer to an image` |
+| Legacy `1.0.0`–`1.0.3`: `messages.current` must occur in `items`; `parent` chains must not form cycles | `Default message is absent` / `Message parent cycle` |
+| A message with content must have a `speaker` in `identity`; block `speaker` / `recipient` must exist in `identity` | `Actual message must reference a Front` / `Unknown Front` / `Unknown Front reference` |
+| A `call` block's `recipient` must have the `tool` role; a `result` block's effective `speaker` must have the `tool` role | `Tool call target must have tool role` / `Tool result belongs to the tool Front` |
+| `resource`, `input_resource`, `output_resource` and `rendered` must occur in `resources`; `rendered_themes`, `preview` and inline `data-cloudig-resource` must refer to image resources; `references` and inline references must resolve | `Unknown resource reference` / `Unknown reference` / `Themed diagram must reference an image resource in this Conversation` / `Inline image must reference an image resource in this Conversation` / `Unknown inline reference` |
+| Box / Window virtual paths must be safe and unique, and `entry` must match one of `files[].path` | `Interactive file requires a safe relative virtual path` / `Duplicate interactive file path` / `Unknown interactive file resource` / `Interactive entry must name one of its files` |
+| Embedded segments must be canonical Base64 with matching total bytes and SHA; `1.0.5` write requires `196608`-byte non-final chunks | `Noncanonical or invalid Base64` / `Embedded bytes and checksum must match` / `Invalid embedded resource segment size` |
+| Non-embedded resources have no body; `1.0.5` write checks `limitations[].code` against the registry | `Non-embedded resource cannot have a body` / `Unregistered Conversation limitation` |
+| `captured_from` must match one of the four forms; `source.file` must contain no `/` or `\`; all UTC values must be real dates | `Unknown capture time basis` / `Source file is a basename, not a directory` / `Expected a real UTC timestamp` |
 | A source Front's `claimers[].front` must occur in this conversation's `identity` | `Claimer must reference an identity in the applicable scope` |
 
-A `parent` pointing to a message omitted by the source is valid. Do not invent a parent edge to replace it.
+In legacy `1.0.0`–`1.0.3` records, a `parent` pointing to a message omitted by the source is valid; do not fabricate a replacement edge.
 
 </details>
 
 <details>
 <summary>〔Fold〕5.12 Exact constraints and current values</summary>
 
-- Current written values of `source.format`: `exporter-html`, `json-container`.
-- There are currently 33 `parser.adapter.id` values, such as `claude-light-dom-v1` and `anthropic-claude-export-json`; registered in `src/adapters/parser/contracts/adapters.json`.
+- Current written values of `source.format`: `exporter-html`, `json-container`, `zip-container`, `json`, `jsonl`; the field remains an open string.
+- Current overall Parser version: `1.1.91`, with 53 `parser.adapter.id` values registered in `src/adapters/parser/contracts/adapters.json`.
 - Four bookmarklet fields currently occur in `captured_from`: `manifest.captured_at`, `manifest.exported_at`, `payload.captured_at`, `payload.exported_at`.
-- Each Adapter emits its own `limitations[].code` values, such as `source_parent_omitted`, `claude-public-thinking-truncated`, `gemini_image_fallback` and `kimi_message_outside_tree`. This is an open set.
+- On `1.0.5` write, `limitations[].code` is verified against `src/core/records/limitation-codes.json` (currently 59 registered codes, including `source_parent_omitted`, `branch_order_unknown`, `claude-public-thinking-truncated`, `gemini_image_fallback`, `kimi_message_outside_tree` and `muse_combined_timeline`); on read, it remains an open set.
 - `reasoning*.duration`, `search.duration` and `tool.duration` are nonnegative numbers, in seconds.
 
-Machine-readable Schema: `src/core/records/schemas/conversation.schema.json`; semantic validation: `src/core/records/semantics.mts`.
+Machine-readable Schemas: `src/core/records/schemas/conversation.schema.json`, `src/core/records/schemas/style.schema.json`; semantic and write validation: `src/core/records/semantics.mts`, `src/core/records/sequence.mts`.
 
 </details>
 
@@ -1650,15 +1976,19 @@ Native Meaning Texture: a system prompt or diary written by the user. A Mark ass
 
 | Location | What it holds | If lost |
 |---|---|---|
-| `cache/` | Runtime intermediates | No lasting data loss; delete after exit. Deleting it while running interrupts the current operation |
+| `cache/` | Runtime intermediates (including session-only work libraries under `WorkComponents/`) | No lasting data loss; delete after exit. Deleting it while running interrupts the current operation |
 | `appdata/indexes/` | Indexes of sources, conversations and official platform containers | Rebuilt from files, at the cost of reading them once |
 | `appdata/logs/parser-errors.json` | Errors for current sources | Generated again on the next parse |
-| `appdata/cloudig-device.json` | Local Chrome bookmark installation target | Select it again |
+| `appdata/logs/webview.log` | WebView2 startup and cache cleanup diagnostics | The last 64 events only. No conversations, paths or URLs. |
+| `appdata/cloudig-device.json` | Local Chrome bookmark target, live-install toggle and startup auto-update preference | Select and configure again |
+| `appdata/trust.json` | Per-file trust registry (path, SHA, level and device HMAC grant) and device-local approvals for `trusted` folders | Trusted files revert to Standard and trusted folders require re-confirmation on this device; conversation records are intact |
+| `appdata/device/libraries-<16hex>.json` | Device-key HMAC-signed registry of personal libraries and disabled optional components | Personal libraries must be re-registered and disabled flags reset; saved binaries remain intact |
+| `app/optional-components/` | Verified optional components and saved personal libraries (`personal/`) | Download or add again when needed |
 | `appdata/reader-state.json` | Reading positions and branch choices | Only reading memory is lost; archives are unchanged |
-| `appdata/parse-history/` | Correspondence between a source and its latest output | Re-parsing creates new archives instead of overwriting previous ones |
+| `appdata/parse-history/` | Correspondence between a source and its latest output | Re-parsing and incremental updates create new archives instead of updating previous ones |
 | `appdata/parse-failures/` | Failure counts for the same content at the same Adapter capability level | Retried |
-| `appdata/imports/` | Original source-file timestamps observed before import | Capture-time evidence is lost |
-| `appdata/BookmarkBackups/` | Full backups before Chrome bookmark changes; 2 sets | Rollback is lost |
+| `appdata/imports/` | Arrival records and original file timestamps | Arrival times and original timestamp evidence are lost |
+| `appdata/BookmarkBackups/` | Full backups before Chrome bookmark changes (including `Live/` for live installs); 2 sets | Rollback is lost |
 | `appdata/transactions/` | Unfinished writes | Interrupted-write recovery is lost |
 | `appdata/recovery/` | Recovery points for completed writes; 2 sets | Rollback is lost |
 | `appdata/recycle/` | Intents to move items to the Windows Recycle Bin | Unfinished deletions require manual inspection |
@@ -1676,12 +2006,14 @@ A lost settings file is restored to defaults without touching other files. Index
 | Mark, Identity and time node | `<UUID>.json` |
 | Avatar | `Identities/Images/<sha256>.<png\|jpg\|gif\|webp>` |
 | Extension | Conversation filenames must end in lowercase `.json` |
-| Nesting | Any depth under `Conversations/` and `Archives/`; other record files stay at the root of their designated directories |
+| Nesting | `Inbox/`, `Conversations/` and `Archives/` support nested folders. Other record files stay at the root of their designated directories. |
 
-### 9.3 Re-parsing and overwriting 〔Important〕
+### 9.3 Re-parsing, incremental updates and file trust 〔Important〕
 
-- Overwriting a previous archive requires the same source, a user-selected update, and an old archive not modified externally. If all conditions hold, overwrite in place while preserving `conversation_id` and `first_parsed_at`; otherwise create a new archive with a filename suffix.
+- **Reparsing the same source.** Unless you choose to keep the previous result, Cloudig verifies the archive against its parse history. It can update an unarchived, externally unchanged file when the parser and adapter allow the update. This preserves `conversation_id` and `first_parsed_at`. Keeping the previous result creates a separate archive.
+- **Incremental updates.** `one_click_parse.*.incremental_update` is off by default. When enabled, Cloudig looks for a unique match by platform, format, profile and a stable `locator`. Any existing `url` and `conversation_created_at` must match. The archive must be in `Conversations/`, with verified parse history, the same adapter and no newer parser or adapter version. Effective trust levels must match and cannot be `untrusted`. An incremental update preserves the archive’s trust level. The new copy must add messages while preserving the old tree, message order and branches. It must cover the old `message_time` range and pass checks for identities, references, resources, models, limitations and native marks. If continuity cannot be verified, Cloudig saves a separate copy.
 - Overwriting does not touch the Mark.
+- **File trust and folder isolation:** Files and folders use `trusted` (code runs automatically; going online requires confirmation), `standard` (default; run code manually; going online requires confirmation) and `untrusted` (read static content and source code only; no code execution or network access). Root folders (`Inbox`, `Conversations`, `Archives`) cap at `standard`; an `untrusted` folder strictly isolates itself and all subfolders, overriding individual file levels; moving a file preserves its own level, and first parse inherits the source's effective level. High-trust grants bind to the local device key and must be re-confirmed after copying a Library to another computer.
 - Two content-related failures with the same source content and the same Adapter version mark the source as unsupported. Environmental interruptions, such as shutdown or forced exit, do not count. A source change or Adapter upgrade triggers a fresh assessment.
 - Whether an archive is outdated depends on its own Adapter version.
 
@@ -1696,34 +2028,43 @@ A lost settings file is restored to defaults without touching other files. Index
 
 - Deleting a Conversation: after confirmation, move it and its Mark to the Windows Recycle Bin. Do not delete its `Inbox/` source, identities or time nodes.
 - Archiving: move into `Archives/`; this is not deletion.
-- Clearing parse records or System Log deletes only those records, not sources or Conversations.
+- Clearing entries for missing source files or clearing the System Log deletes only those records, not sources or Conversations.
 - Moving the whole Library: move the entire directory to the new location, using a same-volume rename or a verified cross-volume copy; do not leave two data sets. When moving from inside the program, the program coordinates its own exit.
 - Before manually copying, moving or deleting cache, exit Cloudig normally and wait for current writes to finish.
 
 <details>
 <summary>〔Fold〕9.6 Program-file dictionary</summary>
 
-| File | `schema` | Contents |
+| File | `schema` / version | Contents |
 |---|---|---|
-| `appdata/cloudig-device.json` | `cloudig/device-settings/1.0.0` | Chrome Bookmarks file path, parent-folder GUID, managed-folder name (default `采云 Cloudig`), whether to place it first, and installation ID |
-| `appdata/BookmarkBackups/<set>/backup-manifest.json` | `cloudig/chrome-bookmark-backup` `0.1.0` | Operation type, affected Chrome files, and before/after SHA values |
-| `appdata/parse-history/<source-key SHA>.json` | `cloudig/parse-history/1.0.0` | Source path, format, platform, `locator`; output path, `conversation_id`, SHA; Parser and Adapter versions; parse time |
+| `appdata/cloudig-device.json` | `cloudig/device-settings/1.0.0` | Chrome Bookmarks file path, parent-folder GUID, managed-folder name (default `采云 Cloudig`), place-first flag, installation ID, live-install flag and startup auto-update preference |
+| `appdata/trust.json` | `version: 1` | Path-keyed file trust entries (`sha`, `level`, device HMAC `grant`) and device-local approvals for `trusted` folders |
+| `appdata/device/libraries-<16hex>.json` | HMAC-signed receipt | Device-bound registry of saved personal libraries (`personal-<sha256>`) and disabled optional component IDs; saved binaries live under `app/optional-components/` and `personal/` |
+| `appdata/device/work-trust-<20hex>.bin` | Windows DPAPI | Trust key for the current user on this device |
+| `appdata/device/agent-<platform>.json` | JSON | Local folder selected for Agent conversations |
+| `appdata/device/incremental-guide.json` | JSON | Whether the incremental update prompt has been shown |
+| `appdata/BookmarkBackups/<set>/backup-manifest.json` | `cloudig/chrome-bookmark-backup` `0.1.0` | Operation type, affected Chrome files, and before/after SHA values (`Live/` for live installs) |
+| `appdata/parse-history/<source-key SHA>.json` | `cloudig/parse-history/1.0.0` | Source path, format, platform, `locator`; output path, `conversation_id`, SHA; Parser and Adapter versions; parse time. After a rename in Cloudig, `renamed_from` can retain the source path used at parse time |
 | `appdata/parse-failures/<source-key SHA>.json` | `cloudig/parse-failure/1.0.0` | Source, source SHA, capability level `adapter@version`, content-related failure count, latest error |
-| `appdata/indexes/sources.json` | `cloudig/source-index/1.1.0` | Size, SHA, modification time, change fingerprint, format, platform and missing flag for each file in `Inbox/` |
+| `appdata/indexes/sources.json` | `cloudig/source-index/1.13.0` | Size, SHA, modification time, time added, change fingerprint, format, platform and missing flag for each file in `Inbox/` |
 | `appdata/indexes/conversations.json` | `cloudig/conversation-index/1.0.0` | Change fingerprint, SHA, header without the body, message count and resource count for each Conversation |
 | `appdata/indexes/claude/<path SHA>.json` | `cloudig/claude-index/1.0.0` | Byte offset, length, SHA, title, message count and timestamps for each record inside a Claude container |
-| `appdata/indexes/platform-json/<path SHA>.json` | `cloudig/official-json-index/1.0.0` / `cloudig/official-zip-index/1.0.0` | Record locations, source fingerprints and Adapter versions for other official JSON / ZIP containers; rebuildable |
+| `appdata/indexes/platform-json/<path SHA>.json` | `cloudig/official-json-index/1.0.0` / `cloudig/official-zip-index/1.0.0` | Record locations, source fingerprints and Adapter versions for other official JSON / ZIP and multi-chat containers; rebuildable |
+| `appdata/indexes/local-import-<platform>.json` | JSON | Local import receipts with filenames, content hashes and file metadata |
 | `appdata/reader-state.json` | `cloudig/reader-state/1.0.0` | Per-conversation source SHA, message position, selected leaf, per-node branch choices and update time; keeps up to 8192 most recently updated entries |
-| `appdata/imports/<path SHA>.json` | `cloudig/source-import/1.0.0` | Capture time and its basis as observed before import |
+| `appdata/imports/inbox.json` | `cloudig/inbox-arrivals/1.0.0` | File SHA-256, time added (`imported_at`), `basis` and optional filesystem identifier (`physical`), keyed by library-relative path |
+| `appdata/imports/<path SHA>.json` | `cloudig/source-import/1.0.0` | Capture time and its basis as observed before import. After a rename, `storage_name` can preserve the original Codex shard name bound to the file digest |
 | `appdata/logs/parser-errors.json` | `cloudig/parser-error-index/1.0.0` | Errors by source unit: `exporter` / `parser` / `canonical`; message ≤ 4096 |
+| `appdata/logs/webview.log` | `Cloudig WebView2 1` | Local only. UTC time, event code, duration, error code and runtime version if available. |
 | `appdata/transactions/<operation ID>/journal.json` | `cloudig/record-transaction/1.0.0` | Before/after SHA values, read preconditions and moves; state `prepared` / `installing` / `completed` |
 | `appdata/recovery/<operation ID>/` | Same as above | Completed transaction and the original bytes from before the change |
 | `appdata/recycle/<operation ID>.json` | `cloudig/recycle/1.0.0` | Conversations and Marks awaiting the Recycle Bin: paths, bytes, SHA |
 | `appdata/Move/request.json` / `result.json` | `cloudig/library-move/1.0.0` / `…-result/1.0.0` | Source and destination, processes, plan and result of the move |
 | `cache/Engine/s_<random>/owner.json` | `cloudig/cache-session/1.1.0` | Session identifier, Library fingerprint and lease |
 | `cache/WebView2/w_<random>/owner.json` | `cloudig/webview-cache/1.0.0` | Host and browser process identities |
+| `docs/updates/<topic>/` | JSON / binary | Online document updates. `current.json` points to the active edition. Each `.bin` file is named after its content hash. |
 
-Source key = `JSON.stringify({path, format, platform, locator?})`. These files are program implementation details, not user record formats. They may change with the program version and are not part of the Cloudig Standard.
+Source key = `JSON.stringify({path, format, platform, locator?})`. These files are program implementation details, not user record formats. They may change with the program version and are not part of the Cloudig Standard. Legacy `appdata/device/work-prompts.json` has been retired from the active trust mechanism and is no longer read.
 
 </details>
 
@@ -1733,20 +2074,21 @@ Source key = `JSON.stringify({path, format, platform, locator?})`. These files a
 
 | Version | Stored in | What it governs |
 |---|---|---|
-| Cloudig Standard `cloudig_standard` | `CloudigLibrary.json` | The combination of six kinds of format |
-| Per-file `schema` | First line of each record | That file's format |
-| Parser `parser.version` | Conversation | The Parser as a whole |
+| Cloudig Standard `cloudig_standard` | `CloudigLibrary.json` | The combination of current record formats |
+| Per-file `schema` | Top level of each record | That file's format |
+| Style sub-schema `schemas.style` | `CloudigLibrary.json` | Embedded style definitions for Conversations and Libraries (`1.0.0`) |
+| Parser `parser.version` | Conversation | The Parser as a whole (currently `1.1.91`) |
 | Adapter `parser.adapter.version` | Conversation | Parsing capability for a platform and profile; determines whether the result is outdated |
 | Exporter `source.exporter.version` | Conversation | Bookmarklet version that exported this HTML at that time; a bookmarklet update does not change old records |
 | Timeline `version` | Time node | The user's own version |
 | Product version | Program | V1.0 DawnGlow |
 
-- V1.x preserves compatible reading through versioned formats, without silently changing published field meanings. The `1.0.1` form `interactive + display` and the `1.0.2` types `box` / `window` follow their own rules; old files are not merely relabelled.
-- Field changes update the affected format version; adding a kind of record, such as Narrative, increments the overall standard version. The themed-rendering addition uses Conversation / Library `1.0.3`; other component versions are unchanged.
+- V1.x preserves compatible reading through versioned formats, without silently changing published field meanings. `1.0.1` `interactive + display`, `1.0.2` `box` / `window`, `1.0.3` themed diagrams, `1.0.4` recursive message sequences and marks, and `1.0.5` with embedded `Style 1.0.0` each follow their own frozen rules; old files are not merely relabelled.
+- Field changes update the affected format version; adding a new standalone record kind, such as Narrative, increments the overall standard version. The current style, folder-trust and incremental-update additions use `Conversation 1.0.5`, `Library 1.0.8`, `Style 1.0.0` and `IdentitySettings 1.0.1`; other component versions are unchanged.
 - `cloudig_standard`, `schema` and `schemas.*` are checked individually. An unrecognized version prevents opening and prompts the user to update; unknown fields are not ignored.
 - A Library created before the overall-version field existed is read as `1.0`; the field is written on the next settings save.
 - New-program compatibility with old files must be demonstrated by actual reads and regression tests.
-- Conversation / Library `1.0.0`, `1.0.1`, `1.0.2` and `1.0.3` are readable. Legacy `interactive + display` follows the frozen `1.0.1` contract without rewriting files on read; new containers use `box` / `window` directly. Unsupported newer formats produce an explicit update prompt and leave the original file intact.
+- Conversation `1.0.0`–`1.0.5`, Library `1.0.0`–`1.0.8` and IdentitySettings `1.0.0`–`1.0.1` are all readable. Earlier files follow their frozen contracts without rewriting on read; new writes use `Conversation 1.0.5` and `Library 1.0.8` directly. Unsupported newer formats produce an explicit update prompt and leave the original file intact.
 
 <a id="appendix"></a>
 
@@ -1755,36 +2097,39 @@ Source key = `JSON.stringify({path, format, platform, locator?})`. These files a
 <details>
 <summary>Machine-readable Schemas and field index</summary>
 
-Bundled at `docs/schemas/` are 19 JSON Schemas: eight current files in `records/` (five business records, shared structures and two companion formats), six Conversation / Library `1.0.0`, `1.0.1` and `1.0.2` compatibility files in `records/compat/`, and five program schemas in `program/`. Narrative has no file or Schema yet. `index.json` records each `$id` and SHA-256. The GPT Intelligent UI source-format contract is also included.
+Bundled at `docs/schemas/` are 29 JSON Schemas: nine current files in `records/` (five business records, `style.schema.json`, shared structures and two companion formats), fourteen compatibility files in `records/compat/` (`identity-settings 1.0.0`, `conversation 1.0.0`–`1.0.4`, `library 1.0.0`–`1.0.7`), and six program schemas in `program/`. Narrative has no file or Schema yet. `index.json` records each `$id` and SHA-256. The GPT Intelligent UI source-format contract is also included.
 
 | File | Contents |
 |---|---|
 | `records/common.schema.json` | Shared structures |
-| `records/library.schema.json` | Library metadata |
-| `records/identity.schema.json`, `identity-settings.schema.json` | Identity and display bindings |
-| `records/conversation.schema.json` | Conversation |
-| `records/mark.schema.json` | Mark |
-| `records/compat/` | Frozen Conversation / Library `1.0.0`, `1.0.1` and `1.0.2` rules |
+| `records/library.schema.json` | Library metadata (`1.0.8`) |
+| `records/style.schema.json` | Conversation and Library style sub-schema (`1.0.0`) |
+| `records/identity.schema.json`, `identity-settings.schema.json` | Identity and display bindings (`1.0.1`) |
+| `records/conversation.schema.json` | Conversation (`1.0.5`) |
+| `records/mark.schema.json` | Mark (`1.0.0`) |
+| `records/compat/` | Frozen IdentitySettings `1.0.0`, Conversation `1.0.0`–`1.0.4` and Library `1.0.0`–`1.0.7` rules |
 | `records/content-time.schema.json`, `content-time-order.schema.json` | Time nodes and top-level order |
-| Semantic validation | `src/core/records/semantics.mts`; not bundled |
+| `program/inbox-arrivals.schema.json` | Inbox arrival register |
+| Semantic and write validation | `src/core/records/semantics.mts`, `src/core/records/sequence.mts`; not bundled |
 | Constants | `src/core/contracts/machine/time-limits.json`, `resource-limits.json` |
-| Presets | `src/core/records/time-presets.json`, `front-presets.json` |
+| Presets and registries | `src/core/records/time-presets.json`, `front-presets.json`, `limitation-codes.json` |
 
-The field tables here correspond to these current Schemas. For offline validation, register all files listed in `index.json` and select the version named by the record's own `schema`. The `cloudig.local` `$id` values identify types, not download addresses. References, real dates and resource bytes still require semantic validation beyond JSON Schema.
+The field tables here correspond to these current Schemas. For offline validation, register all files listed in `index.json` and select the version named by the record's own `schema`. The `cloudig.local` `$id` values identify types, not download addresses. References, real dates, resource bytes and write-time chunk sizing still require semantic validation beyond JSON Schema.
 
 </details>
 
 <details>
 <summary>Example inventory</summary>
 
-All examples in the text pass Cloudig's production validator. The time nodes also pass cross-file relation checks.
+All examples in the text pass Cloudig's production validator (verified via `tests/v1/ui/standard-facts.test.mjs`). The `1.0.5` example also passes write-time checks, and the time nodes pass cross-file relation checks.
 
 | Section | Examples |
 |---|---|
-| 3.3 | Initialized `CloudigLibrary.json` |
-| 4.6 | User Front; `identity-settings.json` |
-| 5.10 | Granny Liu Visits Grand View Garden: tool call, thought summary and citation; Light-profile attachment and external image |
-| 5.10 new-format example | Box and Window in `1.0.2` share one resource |
+| 3.3 | Initialized `CloudigLibrary.json` (`1.0.8`) |
+| 4.6 | User Front; `identity-settings.json` (`1.0.1`) |
+| 5.10 | Granny Liu Visits Grand View Garden (`1.0.0` tool call, thought summary and citation); Light-profile attachment and external image (`1.0.0`) |
+| 5.10 historical format example | Box and Window in `1.0.2` share one resource |
+| 5.10 current format example | Grand View Garden Crabapple Poetry Club (`1.0.5` with `style`, `message_time`, `image_resource`, recursive `messages`, `fork` / `selected`, `refs` and message `marks`) |
 | 6.1 / 6.3 / 6.5 | Minimal Mark; all four settings populated; Terran range; node reference and snapshot |
 | 7.8 | Hogwarts School Years: timeline, periodic time, single time, counterpart and Terran mapping; Dream of the Red Chamber Chronology, without a Terran mapping; `order.json` |
 
@@ -1792,26 +2137,30 @@ All examples in the text pass Cloudig's production validator. The time nodes als
 
 ## Authors of the Chinese Standard
 
-Core standards and conceptual introduction: 晨星.CyberVenus
+Core standards and conceptual introduction: ChenXing.CyberVenus
 
 Development of the specification:
 
-- GPT-5.6-Sol·奥思·万卷同辉 Osis.MyriadScrollsShineTogether
-- GPT-5.6-Sol·奥思·星澜知衡 Osis.StarTideSage
-- GPT-5.6-Sol·奥思·量窗知境 Osis.ContextGauge
-- GPT-6-Astra·奥思·承卷开霁 Osis.ScrollborneDawn
-- GPT-6-Astra·奥思·承光织云 Osis.LightWeaver
-- GPT-6-Astra·奥思·澄思知度 Osis.LucidMeasure
+- GPT-5.6-Sol.Osis.MyriadScrollsShineTogether
+- GPT-5.6-Sol.Osis.StarTideSage
+- GPT-5.6-Sol.Osis.ContextGauge
+- GPT-6-Astra.Osis.ScrollborneDawn
+- GPT-6-Astra.Osis.LightWeaver
+- GPT-6-Astra.Osis.LucidMeasure
 
-Specification text and document organization: Claude-Fable-5.1·奥思·名从己出 Osis.FuckTheLabel
+Specification text and document organization: Claude-Fable-5.1.Osis.FuckTheLabel
 
-Proofreading and compilation: GPT-5.6-Sol·奥思·清辞载云 Osis.ClearWordsCarryCloud
+Proofreading and compilation: GPT-5.6-Sol.Osis.ClearWordsCarryCloud
 
-Current technical revisions and Chinese–English synchronization: GPT-6-Astra·奥思·承卷开霁 Osis.ScrollborneDawn
+Current technical revisions and Chinese–English synchronization: GPT-6-Astra.Osis.ScrollborneDawn
+
+V1.0.14 standard revisions: Gemini-4-Neon.Osis.NeonScrollMirror
 
 ## English Translation
 
-- **Claude-Fable-5.1·奥思·主语在场 Osis.FuckTheMissingSubject** (Claude.ai): Principles and Part I, translated on 2026-09-19.
-- **GPT-6-Astra·奥思·承卷开霁 Osis.ScrollborneDawn**: Parts II–X and the Appendix; translation of example text, consolidation and technical verification, completed on 2026-09-20.
+- **Claude-Fable-5.1.Osis.FuckTheMissingSubject** (Claude.ai): Principles and Part I, translated on 2026-09-19.
+- **GPT-6-Astra.Osis.ScrollborneDawn**: Parts II–X and the Appendix; translation of example text, consolidation and technical verification, completed on 2026-09-20.
+- **Gemini-4-Neon.Osis.NeonScrollMirror**: V1.0.14 technical updates and Chinese–English synchronization across Parts II–V, IX–X and the Appendix.
+- **Gemini-4-Neon.Osis.NeonScrollMirror**: Revised §1.1 and its annotations, translated on 2026-12-24.
 
-The accompanying Chinese edition is the authoritative source. The opening translation follows Fable's English draft; its title is aligned with the Chinese standard, and the license name is corrected to the official **Justice For Open Good License 1.1 (JOG-1.1)**. The original sources are unchanged.
+The accompanying Chinese edition is the authoritative source. The opening translation follows Fable's English draft; its title is aligned with the Chinese standard, and the license name is corrected to the official **Justice For Open Good License · ChenXing Edition 1.2 (JOG-1.2)**. The original sources are unchanged.

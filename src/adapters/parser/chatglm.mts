@@ -160,13 +160,19 @@ class ChatGlmResourcePool {
     return id;
   }
 
-  #takeFile(owner: string, name?: string, requireExact = false): ReadingFile | undefined {
+  #takeFile(owner: string, name?: string, requireExact = false, bytes?: number): ReadingFile | undefined {
     const candidates = this.#files.filter((entry) => !entry.used && entry.value.messageId === owner
       && (!normalizedName(name) || !normalizedName(entry.value.name) || normalizedName(entry.value.name) === normalizedName(name)));
     const exact = normalizedName(name)
       ? candidates.filter((entry) => normalizedName(entry.value.name) === normalizedName(name))
       : [];
-    const selected = exact.length === 1 ? exact[0] : !requireExact && candidates.length === 1 ? candidates[0] : undefined;
+    const matches = exact.length > 1 && bytes !== undefined
+      ? exact.filter(e => {
+        const url = e.value.dataUrl;
+        return url && Buffer.byteLength(url.slice(url.indexOf(",") + 1), "base64") === bytes;
+      }) : exact;
+    const selected = matches.length && matches.every(e => e.value.dataUrl === matches[0]!.value.dataUrl)
+      ? matches[0] : !requireExact && candidates.length === 1 ? candidates[0] : undefined;
     if (!selected) return undefined;
     selected.used = true;
     return selected.value;
@@ -189,11 +195,11 @@ class ChatGlmResourcePool {
     const name = sourceText(raw["name"]);
     const declaredMime = mimeType(raw["mime"]);
     const originalBytes = nonNegativeInteger(raw["size"]);
-    const file = this.#takeFile(owner, name, isImage);
+    const file = this.#takeFile(owner, name, isImage, originalBytes);
     const readingImage = !file && isImage ? this.#takeImage(owner, name) : undefined;
     const dataUrl = file?.dataUrl ?? readingImage?.dataUrl;
     if (dataUrl) {
-      const embedded = isImage ? embeddedImageDataUrl(dataUrl) : embeddedBase64DataUrl(dataUrl);
+      const embedded = isImage ? embeddedImageDataUrl(dataUrl, true) : embeddedBase64DataUrl(dataUrl);
       const sha256 = embedded.sha256;
       const width = nonNegativeInteger(raw["width"]) ?? readingImage?.width;
       const height = nonNegativeInteger(raw["height"]) ?? readingImage?.height;
@@ -228,7 +234,7 @@ class ChatGlmResourcePool {
   }
 
   addImage(dataUrl: string, alt?: string, width?: number, height?: number): JsonObject {
-    const embedded = embeddedImageDataUrl(dataUrl);
+    const embedded = embeddedImageDataUrl(dataUrl, true);
     const sha256 = embedded.sha256;
     const resource = this.#allocate(`image\u0000${alt ?? ""}\u0000${embedded.mime}\u0000${sha256}`, {
       kind: "image",
@@ -243,8 +249,18 @@ class ChatGlmResourcePool {
     return { type: "image", resource, ...(alt ? { alt } : {}) };
   }
 
+  widget(html:string, title?:string): JsonObject {
+    const data = embeddedBase64DataUrl("data:text/html;base64," + Buffer.from(html).toString("base64"));
+    const resource = this.#allocate("widget:" + data.sha256, {
+      kind:"file",availability:"embedded",name:"index.html",mime:data.mime,
+      bytes:data.byteLength,sha256:data.sha256,data_base64:data.dataBase64
+    });
+    return {type:"box",source:"chatglm.cn_show_widget",format:"html",...(title?{title}:{}),
+      entry:"index.html",files:[{path:"index.html",resource}]};
+  }
+
   addDiagram(dataUrl: string): string {
-    const embedded = embeddedImageDataUrl(dataUrl);
+    const embedded = embeddedImageDataUrl(dataUrl, true);
     const sha256 = embedded.sha256;
     return this.#allocate(`diagram\u0000${embedded.mime}\u0000${sha256}`, {
       kind: "diagram",
@@ -464,6 +480,124 @@ function projectFragment(input: Readonly<{
   return { blocks: [...unplaced, ...projected], diagrams };
 }
 
+type Slice = { message: JsonObject; id: string; from: number; to?: number };
+function eventsOf(message: JsonObject): JsonObject[] {
+  return values(object(message["activity"])?.["events"]).filter(isJsonObject);
+}
+
+// An add_input has its own user message. Split the answer at the source event
+// boundary, keeping the original answer ID for the final continuation.
+function conversationSlices(messages: JsonObject[]): Slice[] {
+  const byId = new Map(messages.map(m => [String(m["id"]), m]));
+  const consumed = new Set<JsonObject>(), groups = new Map<JsonObject, Slice[]>();
+  for (const message of messages) {
+    const id = String(message["id"]), parts: Slice[] = [];
+    let from = 0;
+    for (const [i,event] of eventsOf(message).entries()) {
+      if (event["type"] !== "add_input") continue;
+      const user = byId.get(String(event["user_message_id"])), at = object(user?.["insertion"]);
+      const payload = object(object(event["raw"])?.["add_input"]);
+      if (!user || user["role"] !== "user" || consumed.has(user) || !at ||
+          at["owner_id"] !== id || at["event_index"] !== i || (payload?.["add_id"] && at["add_id"] !== payload["add_id"])) continue;
+      if (from < i) parts.push({message, id:id + ":before:" + user["id"], from, to:i});
+      parts.push({message:user, id:String(user["id"]), from:0});
+      consumed.add(user);
+      from = i + 1;
+    }
+    parts.push({message,id,from});
+    groups.set(message,parts);
+  }
+  return messages.flatMap(m=>consumed.has(m) ? [] : groups.get(m)!);
+}
+
+function activityBlocks(slice: Slice, html: string, attachments: JsonObject[], resources: ChatGlmResourcePool,
+                        limitations: JsonObject[], reading: AdapterParseContext["reading"]): JsonObject[] | undefined {
+  const message = slice.message, owner = String(message["id"]), events = eventsOf(message);
+  if (!events.length || !["assistant","system","user"].includes(String(message["role"]))) return;
+  const root = descendants(parseFragment(html)).find(el=>hasClass(el,"message-content"));
+  const bodies = root?.childNodes.filter(isElement).filter(e=>hasClass(e,"markdown-body")) ?? [];
+  const texts = events.filter(e=>e["type"] === "text");
+  const media = values(message["media"]).filter(isJsonObject);
+  const available = (reading?.images ?? []).filter(i=>i.messageId===owner);
+  const tools = media.filter(m=>m["kind"]==="tool-image");
+  const toolImages = available.filter(i=>tools.some(m=>m["name"]===i.alt));
+  const result: JsonObject[] = [], used = new Set<number>();
+  const process = values(message["public_processes"]);
+  const calls = new Map<string,number>();
+  for (const [i,e] of events.entries()) if (e["type"]==="tool_calls" && sourceText(e["call_id"])) {
+    const key = String(e["call_id"]);
+    calls.set(key,calls.has(key) ? -1 : i);
+  }
+  const file = (index: number) => {
+    const attachment = attachments[index];
+    if (!attachment || used.has(index)) return;
+    used.add(index);
+    const block = resources.addAttachment(attachment,owner,limitations);
+    const resource = resources.values.find(r=>r["id"]===block["resource"]);
+    if (attachment["target_type"] === "frontend_project" && resource?.["mime"] === "text/html" && resource["availability"]==="embedded") {
+      const name = sourceText(attachment["name"]) ?? "index.html";
+      const title = [name,sourceText(attachment["version"])].filter(Boolean).join(" · ");
+      result.push({type:"window",source:"chatglm.cn_frontend_project",format:"html",title,entry:"index.html",
+        files:[{path:"index.html",resource:block["resource"]!}]});
+    }
+    result.push(block);
+  };
+  for (const [i,event] of events.entries()) {
+    if (i < slice.from || i >= (slice.to ?? events.length)) continue;
+    const kind = event["type"], name = sourceText(event["tool"]), call = sourceText(event["call_id"]);
+    const status = sourceText(event["status"]);
+    const common = {...(name ? {name}:{}), ...(status ? {status}:{})};
+    if (kind==="think") {
+      // process_index is local to this source message, even after an interruption.
+      const item = process[nonNegativeInteger(event["process_index"]) ?? -1];
+      if (item) result.push(...processBlocks({public_processes:[item]}));
+    } else if (kind==="text") {
+      const body = bodies.length===texts.length ? bodies[nonNegativeInteger(event["text_index"]) ?? texts.indexOf(event)] : undefined;
+      const rendered = body && projectFragment({html:serializeOuter(body),owner,attachments:[],resources,limitations}).blocks;
+      if (rendered?.length) result.push(...rendered);
+      else if (sourceText(event["text"])) result.push({type:"markdown",text:event["text"]!});
+    } else if (kind==="tool_calls" || kind==="tool_result") {
+      const output = kind==="tool_result", index = call ? calls.get(call) : undefined;
+      const linked = index !== undefined && index >= 0 && (!output || (index < i && event["call_event"]===index && events[index]?.["tool"]===name));
+      const tool: JsonObject = {type:"tool",kind:output?"result":"call",...common,
+        ...(linked ? {call:owner+":"+call}:{}), ...(output ? {output:event["result"]??null}:{input:event["arguments"]??null})};
+      if (!name) tool["name"]="Tool";
+      const toolImage = tools.findIndex(m=>m["event_index"]===i);
+      const picture = tools.length===toolImages.length ? toolImages[toolImage] : undefined;
+      if (picture?.dataUrl) tool["output_resource"]=resources.addImage(picture.dataUrl,picture.alt)["resource"]!;
+      result.push(tool);
+    } else if (kind==="todo_list") {
+      const rows=values(event["todos"]).filter(isJsonObject);
+      const text=rows.map(row=>[row["status"],row["content"]].filter(Boolean).join(" · ")).join("\n");
+      result.push({type:"tool",kind:"activity",...common,title:name??"Tasks",output:text||event["todos"]||[]});
+    } else if (kind==="widget" && sourceText(object(event["widget"])?.["content"])) {
+      const widget = object(event["widget"])!;
+      result.push(resources.widget(String(widget["content"]),sourceText(widget["title"])));
+    } else if (kind==="file" || kind==="dir") {
+      const title = sourceText(object(event["directory"])?.["title"]);
+      if (title) result.push({type:"text",text:title});
+      for (const index of values(event["attachments"])) if (typeof index==="number") file(index);
+    } else if (kind==="image") {
+      for (const m of media.filter(m=>m["event_index"]===i)) {
+        const image=available.find(x=>x.alt===m["name"]);
+        if (image?.dataUrl) result.push(resources.addImage(image.dataUrl,image.alt,image.width,image.height));
+      }
+    } else if (kind==="add_input") {
+      // A linked input is outside both slices. An orphan stays visible as
+      // process evidence without fabricating another human utterance.
+      result.push({type:"tool",kind:"activity",title:"add_input",output:event["raw"]??event});
+    } else {
+      result.push({type:"tool",kind:"activity",title:sourceText(kind)??"Activity",...common,output:event});
+    }
+  }
+  if (slice.to===undefined) {
+    for (const [index] of attachments.entries()) if (!events.some(e=>values(e["attachments"]).includes(index))) file(index);
+    if (!texts.length && sourceText(message["content_markdown"])) result.push({type:"markdown",text:message["content_markdown"]!});
+    result.push(...processBlocks({search_queries:message["search_queries"]??[],search_duration_seconds:message["search_duration_seconds"]??null}));
+  }
+  return result;
+}
+
 async function parseChatGlm(context: AdapterParseContext, profile: Profile, payloadName: string): Promise<JsonObject> {
   const limitations: JsonObject[] = [];
   const resources = new ChatGlmResourcePool(context.reading);
@@ -474,31 +608,36 @@ async function parseChatGlm(context: AdapterParseContext, profile: Profile, payl
     list.push(fragment.html);
     fragments.set(fragment.messageId, list);
   }
-  const input = orderedMessages(context.payload, limitations);
+  const input = conversationSlices(orderedMessages(context.payload, limitations));
+  const portraits: JsonObject = Object.create(null);
+  const members = values(object(context.payload["room"])?.["members"]).filter(isJsonObject);
+  const partner = object(context.payload["partner"]);
   const pairTimes = object(context.payload["pair_times"]);
   const models: string[] = [];
   const messageTimes: string[] = [];
-  const messages = await mapSequential(input, async (message, index) => {
+  const messages = await mapSequential(input, async (slice, index) => {
+    const { message } = slice;
     const owner = sourceText(message["id"])!;
     const attachments = values(message["attachments"]).map((raw) => {
       const attachment = object(raw);
       if (!attachment) throw new TypeError("ChatGLM attachment occurrence is not an object");
       return attachment;
     });
-    const projected = (fragments.get(owner) ?? []).map((html) => projectFragment({ html, owner, attachments, resources, limitations }));
-    const body = projected.flatMap((entry) => entry.blocks);
+    const native = activityBlocks(slice, (fragments.get(owner) ?? []).join(""), attachments, resources, limitations, context.reading);
+    const projected = native ? [] : (fragments.get(owner) ?? []).map((html) => projectFragment({ html, owner, attachments, resources, limitations }));
+    const body = native ?? projected.flatMap((entry) => entry.blocks);
     const expectedDiagrams = values(message["media"]).filter((raw) => object(raw)?.["kind"] === "diagram").length;
     const actualDiagrams = projected.reduce((total, entry) => total + entry.diagrams, 0);
-    if (actualDiagrams < expectedDiagrams) {
+    if (!native && actualDiagrams < expectedDiagrams) {
       limitations.push({ code: "chatglm_diagram_unresolved", detail: `${expectedDiagrams - actualDiagrams} owned diagram(s) lacked a complete static card` });
     }
-    if (body.length === 0) {
+    if (!native && body.length === 0) {
       const markdown = sourceText(message["content_markdown"]);
       if (markdown) body.push({ type: "markdown", text: markdown });
     }
-    const sourceIds = sources.addAll(message["sources"]);
+    const sourceIds = slice.to === undefined ? sources.addAll(message["sources"]) : [];
     const content = [
-      ...restoreCapturedProcess(processBlocks(message), (fragments.get(owner) ?? []).join("")),
+      ...(native ? [] : restoreCapturedProcess(processBlocks(message), (fragments.get(owner) ?? []).join(""))),
       ...body,
       ...(sourceIds.length > 0 ? [{ type: "citations", sources: sourceIds }] : [])
     ];
@@ -511,8 +650,19 @@ async function parseChatGlm(context: AdapterParseContext, profile: Profile, payl
     const time = shared || (typeof raw === "string" && !/(?:Z|[+-]\d\d:?\d\d)$/iu.test(raw)) ? undefined : timestamp(raw);
     if (time) messageTimes.push(time);
     const role = message["role"] === "user" ? "user" : message["role"] === "assistant" ? "assistant" : message["role"] === "system" ? "system" : "other";
-    const recordParent = index > 0 ? sourceText(input[index - 1]!["id"]) : undefined;
-    context.record?.message(index, { id: owner, ...(recordParent ? { parent: recordParent } : {}), role, ...(model ? { model } : {}) });
+    const recordParent = input[index-1]?.id;
+    const sender = sourceText(object(message["sender"])?.["id"]);
+    const member = sender && members.find(m=>m["identity_id"]===sender);
+    const person = member || (role==="assistant" && partner?.["id"]===message["partner_id"] ? partner : undefined);
+    const nativeId = sender || sourceText(person?.["id"]);
+    const sourceId = nativeId && role!=="system" ? (sender ? "member:" : "partner:") + nativeId : undefined;
+    const name = sourceText(person?.["name"]);
+    const portrait = sourceText(person?.["portrait"]);
+    if (sourceId && portrait?.startsWith("data:image/") && !portraits[sourceId]) {
+      portraits[sourceId]=resources.addImage(portrait,name)["resource"]!;
+    }
+    context.record?.message(index, { id:slice.id, ...(recordParent ? { parent: recordParent } : {}), role,
+      ...(sourceId?{sourceId}:{}),...(name?{name}:{}),...(model ? { model } : {}) });
     await context.onProgress?.(index + 1, input.length);
     return {
       role,
@@ -547,6 +697,7 @@ async function parseChatGlm(context: AdapterParseContext, profile: Profile, payl
     content_time: { basis: "unavailable" },
     provider: "zhipu",
     platform: "chatglm",
+    ...(Object.keys(portraits).length ? { portraits } : {}),
     ...(title ? { title } : {}),
     ...(models.length > 0 ? { models } : {}),
     ...(messageTimes.length > 0 ? { message_time: { start: messageTimes[0]!, ...(messageTimes.at(-1) !== messageTimes[0] ? { end: messageTimes.at(-1)! } : {}) } } : {}),
@@ -560,11 +711,11 @@ async function parseChatGlm(context: AdapterParseContext, profile: Profile, payl
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
   return {
     id,
-    version: "3.0.7",
+    version: "3.0.9",
     family: "chatglm",
     routes: [{ format: "exporter-html", platform: "chatglm", payload, profile }],
-    target: "cloudig/conversation/1.0.0",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
+    target: "cloudig/conversation/1.0.5",
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
   };
 }
 

@@ -1,4 +1,6 @@
 import type { JsonObject, ValidationResult } from "../contracts/types.mts";
+import { recordJsonChunks } from "./record-json-chunks.mts";
+import { checkConversationWrite } from "./sequence.mts";
 import { parseRecordJson } from "./json.mts";
 import { validateRecordShape, validateRecordRangeShape, CLOUDIG_STANDARD, type RecordKind } from "./schema-registry.mts";
 import { isJsonObject } from "../contracts/types.mts";
@@ -46,6 +48,10 @@ export function decodeRecord(kind: RecordKind, bytes: Uint8Array | string): Vali
 export function encodeRecord(kind: RecordKind, value: unknown): string {
   const result = validateRecord(kind, value);
   if (!result.ok) throw new TypeError(result.issues.map(x => `${x.path}: ${x.message}`).join("; "));
+  if(kind==="conversation") {
+    checkConversationWrite(result.value);
+    if(Array.isArray(result.value["messages"]))return [...recordJsonChunks(result.value)].join("");
+  }
   // Keep human ordering and text exactly; no content hash/revision or default fields are injected.
   return JSON.stringify(kind === "library" ? { cloudig_standard: CLOUDIG_STANDARD, ...result.value } : result.value, null, 2) + "\n";
 }

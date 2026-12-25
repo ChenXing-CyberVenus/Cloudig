@@ -1,5 +1,6 @@
 import { INTERACTIVE_PROTOCOL, type InteractivePackage } from "./interactive-protocol.mts";
 import { prepareInteractiveHtml } from "./interactive-document.mts";
+import { connectRecordedSpace } from "./muse-space.mts";
 import { replayWorkScripts, finishWorkDocument } from "./interactive-script-replay.mts";
 import { isBinaryPreview, previewTarget } from "./file-preview-policy.mts";
 import { mountAudioControls } from "./media-controls.mts";
@@ -20,12 +21,13 @@ window.addEventListener("message", async event => {
     const input = data.detail as InteractivePackage;
     if (input.token !== token || !Array.isArray(input.files)) throw new TypeError("Invalid work package");
     const createUrl = (bytes: ArrayBuffer | string, mime: string) => { const url = URL.createObjectURL(new Blob([bytes], { type: mime })); urls.push(url); return url; };
-    const html = prepareInteractiveHtml(input, document, createUrl);
+    const html = await prepareInteractiveHtml(input, document, createUrl);
     const parsed = new DOMParser().parseFromString(html, "text/html");
     // One sandbox is sufficient. Keep the running document and its Blob assets
     // in the dedicated work origin, never the application's origin.
     // The response's CSP/sandbox remain active when its document tree changes.
     await replayWorkScripts(document,parsed,token);
+    if(input.source === "muse.ai_space_build_completed") connectRecordedSpace(input);
     if(input.preview)for(const media of document.querySelectorAll<HTMLAudioElement>(".saved-media audio"))media.after(mountAudioControls(media,input.language==="en"));
     if(input.preview)for(const video of document.querySelectorAll<HTMLVideoElement>(".saved-media video"))installVideoPreview(video,input);
     const preview = previewTarget(input);

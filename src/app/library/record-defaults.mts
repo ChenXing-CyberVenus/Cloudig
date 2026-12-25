@@ -11,15 +11,15 @@ export type LibraryDefaultsInput = Readonly<{ timestamp: string; anchor: Readonl
 
 /** Settings recovery must not generate replacement Front IDs or Time nodes. */
 export function createLibraryMetadata(input: Pick<LibraryDefaultsInput, "timestamp" | "language">): JsonObject {
-  const parseDefaults = (): JsonObject => ({ include_unparsed: true, include_selected: true, include_outdated: false, keep_previous: false });
+  const parseDefaults = (): JsonObject => ({ include_unparsed: true, include_selected: true, include_outdated: false, keep_previous: false, incremental_update: false });
   return {
     cloudig_standard: CLOUDIG_STANDARD,
     schema: recordSchemas.library.properties.schema.const,
     schemas: Object.fromEntries(Object.entries(recordSchemas.library.properties.schemas.properties).map(([kind, value]) => [kind, value.const])),
     edited_at: input.timestamp,
     settings: {
-      language: input.language ?? "zh-CN", theme: "Dawn", theme_guide_completed: false, default_output_directory: "Conversations",
-      time_type: { archiver: "file_modified_at", reader: "file_modified_at", claude_json: "conversation_updated_at" },
+      language: input.language ?? "zh-CN", style: { theme: "Dawn" }, theme_guide_completed: false, default_output_directory: "Conversations",
+      time_type: { parser: "imported_at", archiver: "last_parsed_at", reader: "file_modified_at", claude_json: "conversation_updated_at" },
       sort: { parser: "time_desc", archiver: "time_desc", reader: "time_desc", claude_json: "time_desc" },
       one_click_parse: { parser: parseDefaults(), claude_json: parseDefaults() }
     }
@@ -50,7 +50,7 @@ export function createLibraryRecords(input: LibraryDefaultsInput): NewRecord[] {
     platforms[preset.platform] = createFront(structuredClone(preset.identity.names) as JsonObject[], "ai", preset.front_id);
   }
   add("Identities/identity-settings.json", "identitySettings", {
-    schema: "cloudig/identity-settings/1.0.0", edited_at: input.timestamp, subject, assistant, apply_assistant_to_all: false, platforms
+    schema: recordSchemas.identitySettings.properties.schema.const, edited_at: input.timestamp, subject, assistant, apply_assistant_to_all: false, platforms
   });
   add("CloudigLibrary.json", "library", createLibraryMetadata(input));
   const presetNodes = timePresets.nodes as readonly JsonObject[];

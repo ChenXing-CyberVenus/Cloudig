@@ -1,3 +1,5 @@
+import { openWorkLibraries } from "./work-libraries.js";
+import { configureWorkTrust, readingTrust, trustManagerButton, directoryTrustBadge, directoryTrustPicker, openDirectoryTrust, chooseInbox } from "./work-trust.js";
 import { mountReaderCover, readerCoverPreload, visualReaderFixture } from "./pages/reader/reader-cover.js";
 import {
   defaultReaderSession,
@@ -22,16 +24,18 @@ import { mountTimeEditor, timeEditorPreload, visualTimeEditorFixture } from "./p
 import { mountSystemLog, visualSystemLogFixture } from "./pages/system-log/system-log.js";
 import { mountIdentityEditor, visualIdentityFixture } from "./pages/identity-editor/identity-editor.js";
 import { formatTimeRange } from "/shared/time/endpoint-editor.js";
-import { archiveQuerySort, archiveQueryTimeField, defaultArchiveWorkflow, normalizeArchiveWorkflow } from "./archive-workflow.js";
+import { archiveQuerySort, archiveQueryTimeField, defaultArchiveWorkflow, defaultArchiverWorkflow, defaultParserWorkflow, sourceQuerySort, normalizeArchiveWorkflow } from "./archive-workflow.js";
 import { commitPreferencePatch } from "./preferences.js";
 import { runArchiveDeletion } from "./operation-progress.js";
 import { mountParseTarget } from "./parse-target.js";
 import { mountStandardDocument } from "./pages/document/document.js";
 import { mountHistoryDocument } from "./pages/document/history.js";
 import { mountLicenseDocument } from "./pages/document/license.js";
+import { localEdition, watchEdition, checkDocumentMount, isolateDocument } from './pages/document/editions.js';
 import { mountBookmarkDocument } from './pages/document/bookmarks.js';
 import { mountFeatureDocument } from './pages/document/features.js';
 import { openUpdateCheck, checkStartupUpdate } from './update-check.js';
+import { runBookmarkUpgrade } from "./bookmark-upgrade.js";
 
 const protocol = "cloudig/web-bridge/1.0.0";
 const root = document.documentElement;
@@ -110,7 +114,7 @@ function closeDocument() {
   documentRequest++;
   activeDocument?.close(); activeDocument = null;
 }
-async function openStandard(topic = 'json', restore = {}) {
+async function openStandard(topic = 'json', restore = {}, override) {
   if (!currentPage?.element || openingDocument) return;
   if (activeDocument) {
     if (currentPage.element.dataset.document === ({archive:'features',roadmap:'history',license:'license',bookmark:'bookmark',platforms:'platforms'}[topic] ?? 'standard')) return;
@@ -120,15 +124,37 @@ async function openStandard(topic = 'json', restore = {}) {
   openingDocument = true;
   try {
     const mount = topic === 'archive' ? mountFeatureDocument : ['bookmark','platforms'].includes(topic) ? mountBookmarkDocument : topic === 'roadmap' ? mountHistoryDocument : topic === 'license' ? mountLicenseDocument : mountStandardDocument;
-    const document = await mount({ page, language: state.language, topic, restore, onClose: closeDocument, onError: showActionError,
+    let edition = override===undefined ? await localEdition(topic) : override;
+    if(ticket!==documentRequest||currentPage?.element!==page)return;
+    const open = (edition) => mount({ page, language: state.language, topic, restore, edition, onClose: closeDocument, onError: showActionError,
       onDocument: next => openStandard(next).catch(showActionError), onDemo: openExampleDemo,
       onChrome: example => request('shell.example.open', { example }),
       onDownloadHtml: (example, options) => requestWithSignal('shell.example.download', { example: example.id, format: 'html' }, options.signal, options.onProgress),
       onDownloadRecord: (example, options) => requestWithSignal('shell.example.download', { example: example.id, format: 'json' }, options.signal, options.onProgress),
       onExternal: url => request('shell.openExternal', { url }).catch(showActionError) });
+    let document;
+    try { document=await open(edition); }
+    catch(error){
+      if(!edition || override!==undefined)throw error;
+      // A previously saved edition can outlive the renderer that accepted it.
+      if(ticket!==documentRequest||currentPage?.element!==page)return;
+      edition=null;
+      document=await open(null);
+    }
     if (ticket !== documentRequest || currentPage?.element !== page) { document?.close(); return; }
+    isolateDocument(document.element);
     activeDocument = document;
     activeDocument?.updateLanguage(state.language);
+    watchEdition(topic,document,edition,()=>state.language,async content=>{
+      if(activeDocument!==document)return;
+      const before=document.snapshot?.()??{};
+      const top=document.element.querySelector('.standard-scroll')?.scrollTop;
+      closeDocument();
+      try{await openStandard(topic,before,content)}
+      catch{await openStandard(topic,before,null)}
+      const next=activeDocument?.element.querySelector('.standard-scroll');
+      if(next&&Number.isFinite(top))next.scrollTop=top;
+    },override!==undefined,content=>checkDocumentMount(mount,topic,content));
   } finally { openingDocument = false; }
 }
 let activeConversation = null;
@@ -184,7 +210,8 @@ let state = {
   assistantAvatarUrl: null,
   parseOrdinary: { parse_unparsed: true, parse_selected: true, update_outdated: false, preserve_previous: false },
   parseClaude: { parse_unparsed: true, parse_selected: true, update_outdated: false, preserve_previous: false },
-  workflowArchiver: { ...defaultArchiveWorkflow },
+  workflowParser: { ...defaultParserWorkflow },
+  workflowArchiver: { ...defaultArchiverWorkflow },
   workflowReader: { ...defaultArchiveWorkflow },
   workflowClaude: { sort: "time_desc", time_field: "updated_at" }
 };
@@ -218,6 +245,18 @@ function beginRequest(command, payload = {}, onEvent) {
   };
 }
 
+function showWorkLibraries(missing,id) {
+  return openWorkLibraries(request,state.language==="en",missing,id);
+}
+configureWorkTrust({ request, libraries:showWorkLibraries, english:()=>state.language==="en", error:showActionError, async refresh(scope,keys,level) {
+  const page=currentPage;
+  if(scope==="source")return page?.refreshSources?.();
+  const row=activeConversation?.row;
+  if(row&&!row.example&&(!keys||keys.includes(row.capability))) {
+    await openReaderConversation({...row,trust:level??row.trust},false);
+  }
+  if(scope==="archive" && currentPage===page)await page?.refreshArchives?.();
+}});
 function request(command, payload = {}, onEvent) {
   const operation = beginRequest(command, payload, onEvent);
   return operation?.promise ?? Promise.reject(new Error("native bridge unavailable"));
@@ -262,10 +301,17 @@ globalThis.chrome?.webview?.addEventListener("message", (event) => {
   else handler.reject(bridgeError(message.error));
 });
 
-async function locale(language) {
-  const response = await fetch(`/locales/${language}.json`, { cache: "no-store" });
-  if (!response.ok) throw new Error("locale unavailable");
-  return response.json();
+// The two locale files belong to this running build. Failed loads stay retryable.
+const localeLoads = new Map();
+function locale(language) {
+  if (!localeLoads.has(language)) {
+    const loaded = fetch(`/locales/${language}.json`, { cache: "no-store" }).then(response => {
+      if (!response.ok) throw new Error("locale unavailable");
+      return response.json();
+    }).catch(error => { localeLoads.delete(language); throw error; });
+    localeLoads.set(language, loaded);
+  }
+  return localeLoads.get(language);
 }
 
 function valueAt(values, key) {
@@ -306,7 +352,7 @@ function archiveActionCopy(operation) {
     confirm: translated("reader.confirmMove", english ? "Move" : "移动")
   };
   if (operation.action === "archive") return {
-    title: translated("reader.archiveDialogTitle", english ? "Archive Conversation" : "归档会话"),
+    title: translated("reader.archiveDialogTitle", english ? "Archive Conversation" : "归档对话"),
     message: translated("reader.archiveDialogMessage", english ? "Move this exact archive into the Cloudig archive area?" : "将这份精确档案移入采云归档区？"),
     filename,
     target: translated("reader.archiveArea", english ? "Cloudig archive area" : "采云归档区"),
@@ -314,7 +360,7 @@ function archiveActionCopy(operation) {
     confirm: translated("reader.confirmArchive", english ? "Archive" : "归档")
   };
   if (operation.action === "restore") return {
-    title: english ? "Restore Conversation" : "恢复归档会话",
+    title: english ? "Restore Conversation" : "恢复归档对话",
     message: english ? "Restore the selected exact archive files to the chosen conversation directory?" : "将所选精确档案恢复到指定对话目录？",
     filename,
     target: operation.directoryName ?? translated("reader.rootDirectory", english ? "Conversation root" : "对话根目录"),
@@ -376,8 +422,8 @@ function showArchiveConfirmation(operation) {
         if (operation.action === "delete-source" && row.remaining !== undefined && row.remaining !== 0) {
           const warning = document.createElement("span");
           warning.textContent = row.remaining === null
-            ? (state.language === "en" ? "Could not count unparsed conversations in this file." : "无法确认此文件中还有多少篇会话未解析。")
-            : (state.language === "en" ? `Unparsed conversations: ${row.remaining}` : `还有 ${row.remaining} 篇会话未解析`);
+            ? (state.language === "en" ? "Could not count unparsed conversations in this file." : "无法确认此文件中还有多少篇对话未解析。")
+            : (state.language === "en" ? `Unparsed conversations: ${row.remaining}` : `还有 ${row.remaining} 篇对话未解析`);
           item.append(warning);
         }
         if (operation.action === "delete" && row.mark_file) { const mark = document.createElement("span"); mark.textContent = `Mark · ${row.mark_file}`; item.append(mark); }
@@ -385,7 +431,7 @@ function showArchiveConfirmation(operation) {
       }
     }
     if (operation.retained) {
-      message.append(document.createElement("br"), state.language === "en" ? `Shared files kept for other sessions: ${operation.retained}.` : `另外 ${operation.retained} 个分片仍被其他会话使用，将予以保留。`);
+      message.append(document.createElement("br"), state.language === "en" ? `Shared files kept for other sessions: ${operation.retained}.` : `另外 ${operation.retained} 个分片仍被其他对话使用，将予以保留。`);
     }
     let agreement;
     if (copy.agreement) {
@@ -462,7 +508,7 @@ function showTimeDeleteConfirmation(preview) {
     addGroup(english ? "Internal links removed" : "删除范围内关系", impact.internal_contains.map((entry) => `${nodeName(entry.parent)} → ${nodeName(entry.child)}`));
     addGroup(english ? "Counterparts removed" : "解除对映关系", impact.counterparts.map((entry) => `${nodeName(entry.left)} ↔ ${nodeName(entry.right)}`));
     addGroup(english ? "Terran mappings removed" : "解除此地时间映射", impact.mappings.map((entry) => `${nodeName(entry.target)} · ${formatTimeRange(entry.range, state.language)}`));
-    addGroup(english ? "Conversation snapshots preserved" : "以下会话保留原内容时间快照", impact.affected_references.map((entry) => `${entry.title} · ${entry.endpoints.join(" / ")}`));
+    addGroup(english ? "Conversation snapshots preserved" : "以下对话保留原内容时间快照", impact.affected_references.map((entry) => `${entry.title} · ${entry.endpoints.join(" / ")}`));
 
     const footer = document.createElement("footer");
     const cancel = document.createElement("button");
@@ -506,6 +552,19 @@ function showParseConfirmation(items, settings = {}) {
     const list = document.createElement("ul");
     list.className = "cloudig-dialog-list";
     list.dataset.scrollRegion = "";
+    const checks = [];
+    const toolbar = document.createElement("div");
+    toolbar.className = "cloudig-parse-selection";
+    const master = document.createElement("input");
+    master.type = "checkbox";
+    const selectAll = document.createElement("label");
+    selectAll.append(master, state.language === "en" ? "Select all" : "全选");
+    const total = document.createElement("output");
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.textContent = state.language === "en" ? "Clear selection" : "清空选择";
+    toolbar.append(selectAll, clear, total);
+    dialog.classList.add("cloudig-parse-confirmation");
     for (const item of items) {
       const row = document.createElement("li");
       const name = document.createElement("strong");
@@ -524,7 +583,15 @@ function showParseConfirmation(items, settings = {}) {
         ? state.language === "en" ? "Archive unchanged · update source location" : "档案未变化 · 更新来源位置"
         : labels[item.action] ?? item.action;
       row.dataset.action = item.action;
-      row.append(name, action);
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = true;
+      check.addEventListener("change", () => refresh());
+      checks.push(check);
+      const label = document.createElement("label");
+      label.title = item.filename;
+      label.append(check,name,action);
+      row.append(label);
       list.append(row);
     }
     const footer = document.createElement("footer");
@@ -538,20 +605,34 @@ function showParseConfirmation(items, settings = {}) {
     confirm.textContent = translated("archiver.confirmParse", state.language === "en" ? "Parse" : "确认解析");
     confirm.disabled = items.length === 0;
     footer.append(cancel, confirm);
+    let busy = false;
+    const refresh = () => {
+      const count = checks.reduce((n,c) => n + Number(c.checked),0);
+      total.textContent = (state.language === "en" ? "Selected " : "已选 ") + count + " / " + checks.length;
+      master.checked = !!count && count === checks.length;
+      master.indeterminate = count > 0 && count < checks.length;
+      clear.disabled = count === 0;
+      confirm.disabled = busy || !count;
+      cancel.disabled = busy;
+    };
+    const toggle = selected => { for(const c of checks)c.checked = selected; refresh(); };
+    master.addEventListener("change",()=>toggle(master.checked));
+    clear.addEventListener("click",()=>toggle(false));
     const target = mountParseTarget({ language: state.language, directories: settings.directories ?? [], initialDirectory: settings.directoryLabel ?? "Conversations",
-      onCreate: createParseDirectory, errorMessage: directoryCreateErrorMessage, onBusy: busy => { confirm.disabled = busy || items.length === 0; cancel.disabled = busy; } });
-    dialog.append(title, message, facts, target.element, list, footer);
+      onCreate: createParseDirectory, errorMessage: directoryCreateErrorMessage, onBusy: value => { busy = value;refresh(); } });
+    refresh();
+    dialog.append(title, message, facts, target.element, toolbar, list, footer);
     layer.append(dialog);
     overlayRoot.append(layer);
     const close = (value) => { if (target.busy) return; target.dispose(); layer.remove(); previousFocus?.focus?.(); resolve(value); };
     cancel.addEventListener("click", () => close(null));
-    confirm.addEventListener("click", () => close(target.value()));
+    confirm.addEventListener("click", () => { if (!confirm.disabled) close({ ...target.value(),...(checks.every(c=>c.checked) ? {} : { include:checks.map(c=>c.checked ? "1" : "0").join("") }) }); });
     layer.addEventListener("keydown", (event) => { if (event.key === "Escape") close(false); });
     cancel.focus();
   });
 }
 
-function showMissingSourceConfirmation(row) {
+function showMissingSourceConfirmation(row, filtered = false) {
   return new Promise((resolve) => {
     const previousFocus = document.activeElement;
     const layer = document.createElement("div");
@@ -585,7 +666,7 @@ function showMissingSourceConfirmation(row) {
       return { label, input };
     };
     const current = choice("current", translated("archiver.missingDismissCurrent", state.language === "en" ? "Clear the current record" : "删除当前条目记录"), true);
-    const all = choice("all", translated("archiver.missingDismissAll", state.language === "en" ? "Clear all missing-file records" : "删除所有文件缺失条目"), false);
+    const all = choice("all", filtered ? (state.language === "en" ? "Clear missing records in the selected folders" : "删除所选目录内所有文件缺失条目") : translated("archiver.missingDismissAll", state.language === "en" ? "Clear all missing-file records" : "删除所有文件缺失条目"), false);
     choices.append(current.label, message, all.label);
     const footer = document.createElement("footer");
     const cancel = document.createElement("button");
@@ -623,7 +704,7 @@ function showActionError(error) {
     const title = document.createElement("h2");
     title.textContent = translated("reader.actionFailed", state.language === "en" ? "Action not completed" : "操作未完成");
     const message = document.createElement("p");
-    message.textContent = error?.message ?? translated("reader.actionFailedMessage", state.language === "en" ? "Refresh the archive list and try again." : "请刷新档案列表后重试。");
+    message.textContent = error?.message || error?.code || translated("reader.actionFailedMessage", state.language === "en" ? "Refresh the archive list and try again." : "请刷新档案列表后重试。");
     const footer = document.createElement("footer");
     const close = document.createElement("button");
     close.type = "button";
@@ -841,8 +922,8 @@ function showDirectoryCreator(callback) {
   header.append(heading, closeButton);
   const message = document.createElement("p");
   message.textContent = english
-    ? "Create a first-level directory in Conversations. It only organizes conversations and does not change their titles or identity."
-    : "在 Conversations 中建立一级目录；目录只整理会话位置，不改变会话标题或身份。";
+    ? "New folders inherit the trust level of Conversations."
+    : "新目录默认沿用档案文件夹的信任等级。";
   const field = document.createElement("label");
   const caption = document.createElement("span");
   caption.textContent = english ? "Directory name" : "目录名称";
@@ -865,7 +946,12 @@ function showDirectoryCreator(callback) {
   createButton.type = "submit";
   createButton.className = "reader-directory-create-save";
   createButton.textContent = english ? "Create" : "建立目录";
-  footer.append(cancelButton, createButton);
+  const setTrustButton = document.createElement("button");
+  setTrustButton.type = "submit";
+  setTrustButton.className = "reader-directory-create-trust";
+  setTrustButton.textContent = english ? "Create & set trust" : "建立并设置信任等级";
+  setTrustButton.setAttribute("aria-haspopup", "dialog");
+  footer.append(cancelButton, createButton, setTrustButton);
   form.append(header, message, field, error, footer);
   dialog.append(form);
   layer.append(dialog);
@@ -883,6 +969,7 @@ function showDirectoryCreator(callback) {
     error.textContent = String(value || (english ? "The directory could not be created." : "未能建立目录。"));
     error.hidden = false;
   };
+  input.addEventListener("input", () => { if (input.value.trim()) error.hidden = true; });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const name = input.value.trim();
@@ -892,14 +979,17 @@ function showDirectoryCreator(callback) {
       return;
     }
     error.hidden = true;
+    const setTrust = event.submitter === setTrustButton;
     input.disabled = true;
-    createButton.disabled = true;
+    createButton.disabled = setTrustButton.disabled = true;
     try {
       await callback(name);
+      const showTrust = setTrust && !closed;
       finish(true);
+      if (showTrust) openDirectoryTrust("Conversations/" + name).catch(showActionError);
     } catch (reason) {
       input.disabled = false;
-      createButton.disabled = false;
+      createButton.disabled = setTrustButton.disabled = false;
       showError(directoryCreateErrorMessage(reason, english));
       input.focus();
       input.select();
@@ -942,8 +1032,16 @@ function showDirectoryManager(directories, callbacks, initialMode = "manage") {
   const message = document.createElement("p");
   message.className = "reader-directory-intro";
   message.textContent = english
-    ? "Directories only organize archive locations. They do not change archive identity, title or user edits."
-    : "目录只整理会话位置，不改变会话身份、标题或用户编辑。";
+    ? "Moving a conversation keeps its title, edits and trust level."
+    : "移动对话后，标题、编辑内容和信任等级都不变。";
+  const refreshTrust = (folders) => {
+    const levels = new Map(folders.map(({path,trust}) => [path,trust]));
+    const scroll = list.scrollTop;
+    for (const directory of directories) directory.trust = levels.get("Conversations/" + directory.name);
+    render();
+    list.scrollTop = scroll;
+  };
+  message.append(trustManagerButton(()=>selected?.name,refreshTrust));
   const layout = document.createElement("div");
   layout.className = "reader-directory-layout";
   const listPane = document.createElement("section");
@@ -959,7 +1057,8 @@ function showDirectoryManager(directories, callbacks, initialMode = "manage") {
   listHeader.append(listTitle, create);
   const list = document.createElement("div");
   list.className = "reader-directory-list";
-  list.setAttribute("role", "listbox");
+  list.setAttribute("role", "list");
+  list.setAttribute("aria-label", english ? "User directories" : "用户目录");
   list.dataset.scrollRegion = "";
   const empty = document.createElement("p");
   empty.className = "reader-directory-empty";
@@ -1000,7 +1099,9 @@ function showDirectoryManager(directories, callbacks, initialMode = "manage") {
   error.className = "reader-directory-error";
   error.hidden = true;
   error.setAttribute("role", "alert");
-  editor.append(mode, label, facts, error);
+  const newTrust=directoryTrustPicker();
+  input.addEventListener("input",()=>{ if(input.value.trim())error.hidden=true; });
+  editor.append(mode, label, newTrust.field, facts, error);
   editPane.append(editorEmpty, editor);
   layout.append(listPane, editPane);
   const footer = document.createElement("footer");
@@ -1040,6 +1141,9 @@ function showDirectoryManager(directories, callbacks, initialMode = "manage") {
     remove.disabled = editing !== "edit" || (selected?.count ?? 0) !== 0;
     save.disabled = !active;
     if (!active) return;
+    newTrust.field.hidden=editing!=="create";
+    facts.hidden=editing==="create";
+    if(editing==="create")newTrust.reset();
     mode.textContent = editing === "create" ? "NEW DIRECTORY" : "EDIT DIRECTORY";
     input.value = editing === "create" ? "" : selected?.name ?? "";
     filesValue.textContent = String(editing === "create" ? 0 : selected?.count ?? 0);
@@ -1055,8 +1159,8 @@ function showDirectoryManager(directories, callbacks, initialMode = "manage") {
       const item = document.createElement("button");
       item.type = "button";
       item.className = "reader-directory-row";
-      item.setAttribute("role", "option");
-      item.setAttribute("aria-selected", String(selected?.capability === directory.capability));
+      item.setAttribute("aria-pressed", String(selected?.capability === directory.capability));
+      item.title = directory.name;
       item.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 13h16l5 6h22v24H5z"></path><path d="M5 19h43"></path></svg><span><strong></strong><small></small></span>`;
       item.querySelector("strong").textContent = directory.name;
       item.querySelector("small").textContent = english ? `${directory.count ?? 0} conversations` : `${directory.count ?? 0} 篇对话`;
@@ -1066,7 +1170,11 @@ function showDirectoryManager(directories, callbacks, initialMode = "manage") {
         render();
         showEditor();
       });
-      list.append(item);
+      const entry = document.createElement("div");
+      entry.className = "reader-directory-entry";
+      entry.setAttribute("role", "listitem");
+      entry.append(item, directoryTrustBadge(directory, refreshTrust));
+      list.append(entry);
     }
   };
   create.addEventListener("click", () => { selected = null; editing = "create"; render(); showEditor(); });
@@ -1074,7 +1182,10 @@ function showDirectoryManager(directories, callbacks, initialMode = "manage") {
     event.preventDefault();
     const name = input.value.trim();
     if (!name) { error.textContent = english ? "Enter a directory name." : "请输入目录名称。"; error.hidden = false; return; }
-    const ok = editing === "create" ? await callbacks.create(name) : await callbacks.rename(selected, name);
+    if(save.disabled)return;
+    save.disabled=true;
+    const ok = editing === "create" ? await callbacks.create(name,newTrust.get()) : await callbacks.rename(selected, name);
+    save.disabled=false;
     if (!ok) return;
     finish(true);
   });
@@ -1107,24 +1218,26 @@ function applyNames() {
   }
   const userAvatar = state.userAvatar?.kind === "application" ? applicationAsset(state.userAvatar.asset) : state.userAvatarUrl;
   const assistantAvatar = state.assistantAvatar?.kind === "application" ? applicationAsset(state.assistantAvatar.asset) : state.assistantAvatarUrl;
-  if (userAvatar) for (const node of document.querySelectorAll("[data-reader-user-avatar], .welcome-identity-user .welcome-avatar")) node.src = userAvatar;
-  if (assistantAvatar) for (const node of document.querySelectorAll("[data-reader-assistant-avatar], .welcome-identity-assistant .welcome-avatar")) node.src = assistantAvatar;
+  if (userAvatar) for (const node of document.querySelectorAll("[data-reader-user-avatar], .welcome-identity-user .welcome-avatar")) if (node.getAttribute("src") !== userAvatar) node.src = userAvatar;
+  if (assistantAvatar) for (const node of document.querySelectorAll("[data-reader-assistant-avatar], .welcome-identity-assistant .welcome-avatar")) if (node.getAttribute("src") !== assistantAvatar) node.src = assistantAvatar;
   for (const node of document.querySelectorAll(".welcome-identity-name, .reader-scene-identity strong")) {
     node.dataset.nameOverflow = String(node.clientWidth > 0 && node.scrollWidth > node.clientWidth);
   }
 }
 
 function applyLocale(values = currentLocale) {
+  syncSurface();
   if (!values) return;
   root.lang = state.language;
   for (const image of document.querySelectorAll("img[data-brand-english]")) {
     image.dataset.brandChinese ??= image.getAttribute("src");
-    image.src = state.language === "en" ? image.dataset.brandEnglish : image.dataset.brandChinese;
+    const src = state.language === "en" ? image.dataset.brandEnglish : image.dataset.brandChinese;
+    if (image.getAttribute("src") !== src) image.src = src;
     image.alt = state.language === "en" ? "Cloudig" : "采云";
   }
   for (const node of document.querySelectorAll("[data-i18n]")) {
     const value = valueAt(values, node.dataset.i18n);
-    if (typeof value === "string") node.textContent = value;
+    if (typeof value === "string" && node.textContent !== value) node.textContent = value;
   }
   for (const node of document.querySelectorAll("[data-i18n-title]")) {
     const value = valueAt(values, node.dataset.i18nTitle);
@@ -1160,12 +1273,22 @@ function pageSurface() {
   return ["reader", "archiver"].includes(underlying) ? underlying : "welcome";
 }
 
-function applyTheme() {
+let sentSurface;
+function syncSurface() {
   root.dataset.theme = state.theme;
   root.dataset.themeDiscovery = state.themeSwitched ? "false" : "true";
   const surface = pageSurface();
   app.dataset.surface = surface;
-  request("shell.surface", { page: surface, theme: state.theme, language: state.language }).catch(() => undefined);
+  const key = [surface, state.theme, state.language].join("/");
+  if (key === sentSurface) return;
+  sentSurface = key;
+  request("shell.surface", { page: surface, theme: state.theme, language: state.language }).catch(() => {
+    if (sentSurface === key) sentSurface = undefined;
+  });
+}
+
+function applyTheme() {
+  syncSurface();
   if (!currentRoute.startsWith("reader/conversation/")) currentPage?.updateState?.(state);
   activeConversation?.controller.updateState?.(state);
   activeTimeCover?.updateState?.(state);
@@ -1178,12 +1301,21 @@ function resizeWelcome() {
   root.style.setProperty("--welcome-scale", String(Math.min(1, innerWidth / 1920, innerHeight / 1080)));
 }
 
+// Only the built-in interface artwork is preloaded. Retain successful
+// completion, never image nodes, user assets or failed attempts.
+const preloaded = new Map();
 function preload(urls) {
-  return Promise.all([...new Set(urls)].map((url) => new Promise((resolve) => {
-    const preloadImage = new Image();
-    preloadImage.onload = preloadImage.onerror = resolve;
-    preloadImage.src = url;
-  })));
+  return Promise.all(urls.map(url => {
+    if (!preloaded.has(url)) {
+      preloaded.set(url, new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => resolve();
+        image.onerror = () => { preloaded.delete(url); resolve(); };
+        image.src = url;
+      }));
+    }
+    return preloaded.get(url);
+  }));
 }
 
 function themeImages(theme) {
@@ -1209,8 +1341,8 @@ function preferenceState(result) {
     parseOrdinary: result.parse_ordinary ?? { parse_unparsed: true, parse_selected: true, update_outdated: false, preserve_previous: false },
     parseClaude: result.parse_claude ?? { parse_unparsed: true, parse_selected: true, update_outdated: false, preserve_previous: false },
     defaultOutputDirectory: result.default_output_directory ?? "Conversations",
-    workflowParser: result.workflow_parser ?? { sort: "time_desc" },
-    workflowArchiver: normalizeArchiveWorkflow(result.workflow_archiver),
+    workflowParser: result.workflow_parser ?? defaultParserWorkflow,
+    workflowArchiver: normalizeArchiveWorkflow(result.workflow_archiver ?? defaultArchiverWorkflow),
     workflowReader: normalizeArchiveWorkflow(result.workflow_reader),
     workflowClaude: result.workflow_claude ?? { sort: "time_desc", time_field: "updated_at" }
   };
@@ -1230,7 +1362,6 @@ async function refreshShellIdentity(model = null) {
   state.assistantAvatarUrl = value.global.assistant.resolved_avatar.kind === "managed"
     ? `https://cloudig-runtime.local${(await request("identity.avatar.resolve", { avatar: value.global.assistant.resolved_avatar.capability })).virtual_path}`
     : null;
-  applyNames();
   return value;
 }
 
@@ -1406,18 +1537,11 @@ async function archiverModel() {
   if (screenshotQuery.get("screenshot") === "1" && screenshotQuery.get("fixture") !== "real") {
     return screenshotQuery.get("fixture") === "empty" ? visualArchiverEmptyFixture() : visualArchiverFixture();
   }
-  let [sources, archives, library] = await Promise.all([
-    querySources({ offset: 0, limit: 200, sort: "captured_desc" }),
+  const [sources, archives, library] = await Promise.all([
+    querySources({ offset: 0, limit: 200, sort: sourceQuerySort(state.workflowParser) }),
     queryArchiverArchives({ offset: 0, limit: 200, search: "", sort: archiveQuerySort(workflow.sort), time_field: archiveQueryTimeField(workflow.time_field), archived: false }),
     request("shell.library.info", {})
   ]);
-  if (archives.degraded) {
-    await ensureIndexes();
-    [sources, archives] = await Promise.all([
-      querySources({ offset: 0, limit: 200, sort: "captured_desc" }),
-      queryArchiverArchives({ offset: 0, limit: 200, search: "", sort: archiveQuerySort(workflow.sort), time_field: archiveQueryTimeField(workflow.time_field), archived: false })
-    ]);
-  }
   return { sources, archives, bookmarks: bookmarkPlaceholder("light"), library };
 }
 
@@ -1568,27 +1692,102 @@ async function moveCurrentLibrary() {
 function bookmarkError(error) {
   const english = state.language === "en";
   const values = english ? {
+    CLOUDIG_BOOKMARK_ROLLED_BACK: "The update failed. The previous bookmarks were restored.",
+    CLOUDIG_BOOKMARK_CRYPTO_FAILED: "Chrome could not read or verify the encrypted bookmarks. Check the Windows account and Chrome profile.",
+    CLOUDIG_BOOKMARK_TIMEOUT: "Chrome did not respond in time. Check the bookmark bar before retrying.",
+    CLOUDIG_BOOKMARK_ACCESS_DENIED: "Windows denied access to the bookmark files. Check folder permissions.",
+    CLOUDIG_BOOKMARK_IO_FAILED: "The bookmark files could not be read or written. Check disk space, close Chrome and retry.",
+    CLOUDIG_BOOKMARK_WINDOWS_FAILED: "Windows could not complete the Chrome operation. Close Chrome and try again.",
+    CLOUDIG_BOOKMARK_OPERATION_FAILED: "Could not complete the bookmark operation. Check the bookmark bar and report this code if it happens again.",
     CLOUDIG_CHROME_OPEN: "Close Chrome to remove bookmarks, move a folder to another parent or change account bookmarks.",
     CLOUDIG_CHROME_STATE_UNKNOWN: "Cloudig could not verify that Chrome is closed, so no bookmark file was changed.",
     CLOUDIG_CHROME_PROFILE_MISSING: "No Chrome bookmark profile is available. Open Chrome once, then refresh.",
+    CLOUDIG_BOOKMARK_STORE_STALE: "Your Chrome bookmark location has changed. Select the Chrome profile again in bookmark settings, then retry.",
+    CLOUDIG_BOOKMARK_UPGRADE_CHANGED: "Your bookmarks or settings changed. Check the bookmark list in Archiver before updating.",
+    CLOUDIG_BOOKMARK_FOLDER_STALE: "The bookmark folder is no longer available in this Chrome profile. Select the parent folder again in bookmark settings.",
     CLOUDIG_BOOKMARK_EMPTY_PROFILE: "This Chrome profile has no saved bookmarks yet. Save one bookmark in Chrome and exit before trying again, or select “Allow installation with Chrome open” in bookmark settings.",
     CLOUDIG_BOOKMARK_SETTINGS_INVALID: "Cloudig bookmark settings are unavailable or use an unsupported version.",
     CLOUDIG_BOOKMARK_SETTINGS_SAVE_FAILED: "Chrome bookmarks were updated, but Cloudig could not finish saving the installation settings. Retry the same operation to complete them.",
     CLOUDIG_BOOKMARK_RECOVERY_REQUIRED: "The bookmark operation failed and some files could not be restored automatically. Keep the current bookmarks and the backups in appdata/BookmarkBackups; inspect the unfinished backup before making further changes.",
-    CLOUDIG_BOOKMARK_DATA_INVALID: "Chrome bookmark data failed validation. No bookmark file was changed.",
+    CLOUDIG_BOOKMARK_DATA_INVALID: "The bookmark data or saved folder could not be verified. Check the selected Chrome profile and folder.",
     CLOUDIG_BOOKMARK_PACKAGE_MISSING: "The packaged Cloudig bookmarklets are missing or incomplete."
   } : {
     CLOUDIG_CHROME_OPEN: "移除书签、更换上级目录或修改账号书签时，请先退出 Chrome。",
     CLOUDIG_CHROME_STATE_UNKNOWN: "采云无法确认 Chrome 已退出，因此没有改动任何书签文件。",
     CLOUDIG_CHROME_PROFILE_MISSING: "没有找到可用的 Chrome 书签配置。请先打开一次 Chrome，再刷新。",
+    CLOUDIG_BOOKMARK_STORE_STALE: "Chrome 书签位置已变化。请在书签设置中重新选择 Chrome 配置，再试一次。",
+    CLOUDIG_BOOKMARK_UPGRADE_CHANGED: "书签或设置已变化，请在档案馆的书签栏重新核对后再更新。",
+    CLOUDIG_BOOKMARK_FOLDER_STALE: "当前 Chrome 配置下找不到原来的书签文件夹。请在书签设置中重新选择上级文件夹。",
     CLOUDIG_BOOKMARK_EMPTY_PROFILE: "这个 Chrome 配置还没有书签文件。可以先在 Chrome 中保存一枚书签，退出后再安装，也可以在书签设置中选择“允许在 Chrome 运行时安装”。",
     CLOUDIG_BOOKMARK_SETTINGS_INVALID: "采云书签设置不可用，或来自不支持的版本。",
     CLOUDIG_BOOKMARK_SETTINGS_SAVE_FAILED: "Chrome 书签已更新，但采云未能保存完整安装记录。请重试刚才的操作，以补全记录。",
     CLOUDIG_BOOKMARK_RECOVERY_REQUIRED: "书签操作失败，部分文件未能自动恢复。请保留当前书签和 appdata/BookmarkBackups 内的备份；检查未完成备份后再操作，不要继续覆盖。",
-    CLOUDIG_BOOKMARK_DATA_INVALID: "Chrome 书签数据未通过校验，没有改动任何书签文件。",
+    CLOUDIG_BOOKMARK_ROLLED_BACK: "书签更新失败，已恢复先前的书签。",
+    CLOUDIG_BOOKMARK_CRYPTO_FAILED: "无法读取或验证 Chrome 加密书签。请核对 Windows 账户和 Chrome 用户。",
+    CLOUDIG_BOOKMARK_TIMEOUT: "等待 Chrome 响应超时。请先检查书签栏的实际变化，再重试。",
+    CLOUDIG_BOOKMARK_ACCESS_DENIED: "Windows 拒绝访问书签文件，请检查文件夹读写权限。",
+    CLOUDIG_BOOKMARK_IO_FAILED: "无法读写书签文件。请检查可用磁盘空间，完全退出 Chrome 后重试。",
+    CLOUDIG_BOOKMARK_WINDOWS_FAILED: "Windows 未能完成 Chrome 操作。请完全退出 Chrome 后重试。",
+    CLOUDIG_BOOKMARK_OPERATION_FAILED: "书签操作未完成。请检查书签栏，若问题持续，请反馈下方错误码。",
+    CLOUDIG_BOOKMARK_DATA_INVALID: "无法核实书签数据或原安装位置，请检查所选 Chrome 用户和书签文件夹。",
     CLOUDIG_BOOKMARK_PACKAGE_MISSING: "采云随包书签缺失或不完整。"
   };
-  return new Error(values[error?.code] ?? error?.message ?? (english ? "The bookmark operation was not completed." : "书签操作未能完成。"));
+  const code = error?.code || "CLOUDIG_BOOKMARK_OPERATION_FAILED";
+  return Object.assign(new Error((values[code] ?? error?.message ?? values.CLOUDIG_BOOKMARK_OPERATION_FAILED) + "\n" + code), {code});
+}
+
+function informNewVersion(result, settings) {
+  if (!result?.new_versions) return;
+  const en = state.language === "en";
+  if(settings?.incremental_update){
+    showForegroundNotice(en ? "New version saved separately" : "同一对话的新版已另存",
+      en ? "The original was preserved because a complete update could not be verified." : "未能确认可以完整更新，已保留原档案。", 10000);
+    return;
+  }
+  if(!result.offer_incremental)return;
+  const dialog = document.createElement("dialog");
+  dialog.className="cloudig-dialog cloudig-version-guide";
+  const title=document.createElement("h2"), copy=document.createElement("p"), footer=document.createElement("footer");
+  title.textContent=en?"New version saved separately":"发现同一对话的新版本";
+  copy.textContent=en?"Both copies were kept. Enable incremental updates in One-click Parse settings to update the original only when the newer copy preserves its earlier content.":"这次已保留两份档案。你可以在一键解析设置中开启增量更新。只有新版完整保留原内容时，采云才会更新原档案。";
+  const dismiss=document.createElement("button"), configure=document.createElement("button");
+  dismiss.className="cloudig-button cloudig-button-outline";dismiss.textContent=en?"Got it":"知道了";
+  configure.className="cloudig-button cloudig-button-filled";configure.textContent=en?"Open settings":"前往设置";
+  dismiss.onclick=()=>dialog.close();
+  configure.onclick=()=>dialog.close("settings");
+  dialog.onclose=()=>{dialog.remove();if(dialog.returnValue==="settings")currentPage?.openVersionSettings?.()};
+  footer.append(configure,dismiss);dialog.append(title,copy,footer);overlayRoot.append(dialog);dialog.showModal();dismiss.focus();
+}
+
+async function reviewBookmarkUpgrade() {
+  const en = state.language === "en";
+  try {
+    const result = await runBookmarkUpgrade({
+      host: overlayRoot, language: () => state.language, request, notice: showForegroundNotice,
+      defer: () => window.setTimeout(reviewBookmarkUpgrade, 30000),
+      // Give WebView time to paint before a live Chrome window takes focus.
+      beforeWrite: automatic => new Promise(resolve => window.setTimeout(resolve, automatic ? 900 : 100))
+    });
+    if (!result) return;
+    if (result.interrupted) {
+      showForegroundNotice(en ? "Bookmark update interrupted" : "上次书签更新中断",
+        en ? "Go to Archiver → Bookmarks to check and update your bookmarks again." : "请前往档案馆的书签栏检查并重新更新书签。", 12000);
+      return;
+    }
+    if (result.updated || result.skipped) {
+      const text = en ? `Updated ${result.updated} bookmarks.` : `已更新 ${result.updated} 枚书签。`;
+      const skipped = result.skipped ? (en ? ` Skipped ${result.skipped} modified or unverified bookmarks.` : `另有 ${result.skipped} 枚经修改或无法核实，已保留原样。`) : "";
+      showForegroundNotice(en ? "Chrome bookmarks" : "Chrome 书签", text + skipped, 6500);
+      if (result.updated && currentRoute.startsWith("archiver")) {
+        try { await currentPage?.refreshInstalledBookmarks?.(); }
+        catch (error) { showForegroundNotice(en ? "Refresh bookmark status" : "刷新书签状态失败",bookmarkError(error).message,10000); }
+      }
+    }
+  } catch (error) {
+    const reason = error?.code === "CLOUDIG_CANCELLED" ? "" : bookmarkError(error).message + " ";
+    showForegroundNotice(en ? "Bookmark update interrupted" : "书签更新中断", reason +
+      (en ? "Go to Archiver → Bookmarks to check and update your bookmarks again." : "请前往档案馆的书签栏检查并重新更新书签。"), 12000);
+  }
 }
 
 function libraryMoveError(error) {
@@ -1756,12 +1955,7 @@ async function bookmarkMutation(command, profile, platforms, store, scope, canSw
 async function readerModel() {
   const workflow = normalizeArchiveWorkflow(state.workflowReader);
   try {
-    let model = await queryArchives({ offset: 0, limit: 50, search: "", sort: archiveQuerySort(workflow.sort), time_field: archiveQueryTimeField(workflow.time_field) });
-    if (model.degraded) {
-      await ensureIndexes();
-      model = await queryArchives({ offset: 0, limit: 50, search: "", sort: archiveQuerySort(workflow.sort), time_field: archiveQueryTimeField(workflow.time_field) });
-    }
-    return model;
+    return await queryArchives({ offset: 0, limit: 50, search: "", sort: archiveQuerySort(workflow.sort), time_field: archiveQueryTimeField(workflow.time_field) });
   } catch {
     return { degraded: true, offset: 0, limit: 50, total: 0, catalog_total: 0, directories: [], items: [] };
   }
@@ -1797,10 +1991,11 @@ async function previewSearchMessage(hit, host, signal) {
   try {
     if (signal.aborted) { release(); throw signal.reason; }
     const view = await runtimeJson(opened.page); signal.throwIfAborted(); host.replaceChildren();
-    renderer = globalThis.CloudigConversationRenderer.createConversationRenderer({ root: host, labels: readerRendererLabels(translate), theme: state.theme, language: state.language === "en" ? "en" : "zh",
+    renderer = globalThis.CloudigConversationRenderer.createConversationRenderer({ root: host,
+      workTrust: readingTrust({ ...hit, capability: hit.archive },opened.trust??{level:"untrusted"}), labels: readerRendererLabels(translate), theme: state.theme, language: state.language === "en" ? "en" : "zh",
       resolveAvatar: async (identity, childSignal) => { const result = await requestWithSignal("reader.identity.resolve", { view: opened.token, identity }, childSignal); return { url: result.kind === "application" ? applicationAsset(result.asset) : `https://cloudig-runtime.local${result.asset.virtual_path}` }; },
       resolveResource: async (resource, _purpose, childSignal) => { const result = await requestWithSignal("reader.resource.materialize", { view: opened.token, resource: resource.id }, childSignal); return { url: `https://cloudig-runtime.local${result.virtual_path}` }; },
-      onOpenExternal: url => request("shell.openExternal", { url }).catch(showActionError),
+      onOpenExternal: url => request("shell.openExternal", { url, view: opened.token }).catch(showActionError),
       onOpenResource: resource => request("shell.saveResource", { view: opened.token, resource }).catch(showActionError)
     });
     renderer.render(view); return release;
@@ -1860,6 +2055,7 @@ function disposeActiveConversation(closeView = true) {
 }
 
 async function openReaderConversation(row, withTransition = false, focus) {
+  row={...row};
   closeDocument();
   if (!row?.example) exampleReturn = null;
   if (!currentPage?.element || typeof row?.capability !== "string") return;
@@ -1922,6 +2118,7 @@ async function openReaderConversation(row, withTransition = false, focus) {
     // opening an article never flashes the cover or the whole-page sunrise.
     disposeActiveConversation();
     const controller = mountReaderConversation({
+      workTrust:()=>readingTrust(row,row.workTrust),
       page: mountedPage.element,
       template: conversationTemplate,
       row,
@@ -1936,9 +2133,14 @@ async function openReaderConversation(row, withTransition = false, focus) {
       onError: (error) => showActionError(error),
       resolveAvatar,
       resolveResource,
-      onOpenExternal: (url) => request("shell.openExternal", { url }).catch(() => undefined),
+      onOpenExternal: url => request("shell.openExternal", { url, view: openedToken }).catch(showActionError),
       onOpenResource: row.example ? undefined : (resource) => request("shell.saveResource", { view: openedToken, resource }).catch((error) => showActionError(error)),
       readOnly: Boolean(row.example), onExampleReturn: () => returnExampleDemo().catch(showActionError),
+      onFollowMessage: row.example ? undefined : (message) => {
+        const existing = view?.messages?.find(item => item.id === message);
+        if (existing && mountedPage.element.querySelector("#"+CSS.escape(existing.anchor))) controller.focusMessage(existing.anchor);
+        else openReaderConversation(row, false, { message }).catch(showActionError);
+      },
       onEditIdentity: row.example ? undefined : () => openIdentityEditor(row).catch((error) => showActionError(error)),
       onEditConversation: row.example ? undefined : () => openConversationInfo(row).catch((error) => showActionError(error)),
       onExport: row.example ? undefined : (selectedLeaf, branchChoices) => chooseConversationMarkdown(row, selectedLeaf, branchChoices).catch(showActionError),
@@ -1948,7 +2150,6 @@ async function openReaderConversation(row, withTransition = false, focus) {
     activeConversation = loadingConversation;
     currentRoute = `reader/conversation/${row.capability}`;
     app.dataset.route = currentRoute;
-    applyTheme();
     applyLocale();
     root.dataset.readerOpenStage = "reading";
     await preload(readerConversationPreload);
@@ -1960,6 +2161,8 @@ async function openReaderConversation(row, withTransition = false, focus) {
       if (focus?.categories?.includes("process")) searchSession.expanded = { reasoning: true, tools: true, references: true };
       const opened = await requestWithSignal(row.example ? 'reader.example.open' : focus ? "reader.search.open" : "reader.view.open", {
         ...(row.example ? { example: row.example, language: state.language } : { archive: row.capability }), ...(focus ? { message: focus.message } : {}), request: conversationRequest(searchSession) }, openController.signal);
+      row.workTrust=opened.trust??{}; row.trust=row.workTrust.level??"standard";
+      row.file_trust=row.workTrust.file_trust; row.isolated_by=row.workTrust.isolated_by;
       openedToken = opened.token;
       if (routeToken !== routeOrdinal || currentPage !== mountedPage || openController.signal.aborted) {
         await request("reader.view.close", { view: openedToken }); openedToken = null; return;
@@ -2006,13 +2209,23 @@ function visualInfoPreview(info, draft, language) {
 
 async function refreshConversationInfoSource(returnRoute, archive) {
   if (returnRoute.startsWith("reader/conversation/")) {
-    let model = await mountReader();
-    let row = model.items?.find((entry) => entry.archive === archive);
-    let offset = model.items?.length ?? 0;
     const pageOwner = currentPage;
+    const stillHere = () => currentPage === pageOwner && currentRoute === returnRoute;
+    let model = await pageOwner?.refreshArchives?.();
+    if (!model || !stillHere()) return;
+    if (activeConversation?.row?.archive !== archive) return;
+    let row = model.items?.find(entry => entry.archive === archive);
+    // A changed Mark invalidates the previous handle. A renamed article can
+    // also leave the title filter. Recover it without resetting the sidebar.
+    if (!row && model.total < model.catalog_total) {
+      model = await queryArchives({ offset: 0, limit: 200 });
+      if (!stillHere()) return;
+      row = model.items?.find(entry => entry.archive === archive);
+    }
+    let offset = model.items?.length ?? 0;
     while (!row && offset < model.total) {
       model = await queryArchives({ offset, limit: 200, ...(model.snapshot ? { snapshot: model.snapshot } : {}) });
-      if (currentPage !== pageOwner) return;
+      if (!stillHere()) return;
       row = model.items?.find(entry => entry.archive === archive);
       if (!model.items?.length) break;
       offset += model.items.length;
@@ -2020,8 +2233,8 @@ async function refreshConversationInfoSource(returnRoute, archive) {
     if (row) await openReaderConversation(row, false);
     return;
   }
-  if (returnRoute === "reader/cover") { await mountReader(); return; }
-  if (returnRoute.startsWith("archiver")) await currentPage?.refreshAll?.();
+  if (returnRoute === "reader/cover") { await currentPage?.refreshArchives?.(); return; }
+  if (returnRoute.startsWith("archiver")) await currentPage?.refreshArchives?.();
 }
 
 async function openIdentityEditor(row = null) {
@@ -2030,7 +2243,7 @@ async function openIdentityEditor(row = null) {
   const model = screenshot ? visualIdentityFixture(state.language) : await request("identity.query", {});
   const conversation = row
     ? screenshot
-      ? { revision: { conversation: "a".repeat(64), mark: null }, archive: "a1", title: "示例会话", platform: "kimi", names: { user: null, assistant: null }, resolved: { user: model.global.user.resolved_name, assistant: "Kimi" } }
+      ? { revision: { conversation: "a".repeat(64), mark: null }, archive: "a1", title: "示例对话", platform: "kimi", names: { user: null, assistant: null }, resolved: { user: model.global.user.resolved_name, assistant: "Kimi" } }
       : await request("reader.archive.identity.query", { archive: row.capability })
     : null;
   activeIdentityEditor = mountIdentityEditor({
@@ -2076,7 +2289,7 @@ async function openIdentityEditor(row = null) {
       if (!saved) return;
       applyLocale();
       if (conversation?.archive) refreshConversationInfoSource(currentRoute, conversation.archive).catch((error) => showActionError(error));
-      else if (currentRoute === "reader/cover") mountReader().catch((error) => showActionError(error));
+      else if (currentRoute === "reader/cover") currentPage?.refreshArchives?.().catch((error) => showActionError(error));
     }
   });
 }
@@ -2129,7 +2342,6 @@ async function openConversationInfo(row) {
       if (currentRoute !== editorRoute) return;
       currentRoute = returnRoute;
       app.dataset.route = returnRoute;
-      applyTheme();
       applyLocale();
       if (updated) refreshConversationInfoSource(returnRoute, info.archive).catch((error) => showActionError(error));
     }
@@ -2233,7 +2445,7 @@ async function openTimeEditor(cover, row, action, callbacks = {}) {
   const finish = () => {
     if (!activeTimeEditor) return;
     const page = activeTimeEditor; activeTimeEditor = null; page.cleanup();
-    currentRoute = returnRoute; app.dataset.route = returnRoute; applyTheme(); applyLocale();
+    currentRoute = returnRoute; app.dataset.route = returnRoute; applyLocale();
   };
   const queryNodes = ({ search = "", sort = "edited_desc", offset = 0, limit = 100 }) => screenshot
     ? Promise.resolve({ revision: cover.revision, items: structuredClone(cover.sovereign.items.slice(offset, offset + limit)), total: cover.sovereign.items.length })
@@ -2287,7 +2499,6 @@ async function openTimeCover(explicitReturn, focusArchive) {
     page.cleanup();
     currentRoute = returnRoute;
     app.dataset.route = returnRoute;
-    applyTheme();
     applyLocale();
     if (returnTo === "conversation-info") await activeConversationInfo?.refreshTimeContext();
   };
@@ -2358,7 +2569,6 @@ async function returnReaderCover(withTransition = true) {
   disposeActiveConversation();
   currentRoute = "reader/cover";
   app.dataset.route = currentRoute;
-  applyTheme();
   applyLocale();
   if (withTransition) hideTransition(routeToken);
 }
@@ -2370,7 +2580,6 @@ function mountWelcome() {
   currentRoute = "welcome";
   app.dataset.route = currentRoute;
   routeHost.replaceChildren(welcomeBlueprint.cloneNode(true));
-  applyTheme();
   applyLocale();
   resizeWelcome();
 }
@@ -2410,10 +2619,10 @@ async function performReaderArchiveAction(operation) {
 
 function manageArchiverDirectories(directories, initialMode = "manage") {
   showDirectoryManager([...directories.map((directory) => ({ ...directory }))], {
-    async create(name) {
+    async create(name,level) {
       try {
-        await request("reader.directory.create", { name });
-        await currentPage?.refreshAll?.();
+        await request("reader.directory.create", { name,level });
+        await currentPage?.refreshArchives?.();
         return true;
       } catch (error) {
         await showActionError(error);
@@ -2422,8 +2631,11 @@ function manageArchiverDirectories(directories, initialMode = "manage") {
     },
     async rename(directory, name) {
       try {
+        const open=activeConversation, folder=open?.row.directory;
         await request("reader.directory.rename", { directory: directory.capability, name });
-        await currentPage?.refreshAll?.();
+        if (open && open===activeConversation && !open.row.example && !open.row.archived &&
+            (folder===directory.name || folder?.startsWith(directory.name+"/"))) await returnReaderCover(false);
+        await currentPage?.refreshArchives?.();
         return true;
       } catch (error) {
         await showActionError(error);
@@ -2433,7 +2645,7 @@ function manageArchiverDirectories(directories, initialMode = "manage") {
     async remove(directory) {
       try {
         await request("reader.directory.delete", { directory: directory.capability });
-        await currentPage?.refreshAll?.();
+        await currentPage?.refreshArchives?.();
         return true;
       } catch (error) {
         await showActionError(error);
@@ -2588,11 +2800,11 @@ async function performArchiverArchiveAction(action, rows, directories) {
         await request("reader.archive.restore", { archive: row.capability, ...(directory !== "root" ? { directory } : {}) });
       }
     }
-    await currentPage?.refreshAll?.();
+    await currentPage?.refreshArchives?.();
     return true;
   } catch (error) {
     await showActionError(error);
-    await currentPage?.refreshAll?.().catch(() => undefined);
+    await (action === "delete" ? currentPage?.refreshAll?.() : currentPage?.refreshArchives?.()).catch(() => undefined);
     return false;
   } finally {
     if (page) delete page.dataset.writeBusy;
@@ -2619,8 +2831,7 @@ async function performArchiverParse(rows, settings = {}) {
       {
         ...(selection ? { selection } : { sources }),
         preserve_previous: settings.preserve_previous === true,
-        ...(settings.one_click ? { one_click: true } : {}),
-        ...(settings.directory ? { directory: settings.directory } : {})
+        ...(settings.one_click ? { one_click: true, ...(settings.inbox_scope ? {inbox_scope:settings.inbox_scope} : {}) } : {}),
       },
       (event) => currentPage?.setProgress?.(event, rows.map(row => row.filename))
     );
@@ -2634,19 +2845,22 @@ async function performArchiverParse(rows, settings = {}) {
       plan.items.push(...page.items);
     }
     currentPage?.clearProgress?.();
-    const directories = (await queryArchives({ offset: 0, limit: 1, sort: "title" })).directories ?? [];
+    const directories = currentPage?.directories?.() ?? (await queryArchives({ offset: 0, limit: 1, sort: "title" })).directories ?? [];
     const decision = await showParseConfirmation(plan.items ?? [], { ...settings, preserve_previous: plan.preserve_previous, directoryLabel: plan.directory, directories });
     if (!decision) return false;
-    const plans = (await request("archiver.parse.retarget", { plans: [plan.plan], directory: decision.directory })).plans;
-    const filenames = (plan.items ?? []).map(row => row.filename);
+    const plans = decision.changed || decision.include ? (await request("archiver.parse.retarget", {
+      plans: [plan.plan], ...(decision.changed ? {directory:decision.directory} : {}), ...(decision.include ? {include:decision.include} : {})
+    })).plans : [plan.plan];
+    const filenames = (plan.items ?? []).filter((_,i) => !decision.include || decision.include[i] === "1").map(row => row.filename);
     const operation = beginRequest(
       "archiver.parse.commit",
       { plan: plans[0] },
       (event) => currentPage?.setProgress?.(event, filenames)
     );
     activeParseOperation = operation;
-    await operation.promise;
+    const outcome = await operation.promise;
     await currentPage?.refreshAll?.();
+    informNewVersion(outcome, state.parseOrdinary);
     return true;
   } catch (error) {
     currentPage?.clearProgress?.();
@@ -2661,6 +2875,7 @@ async function performArchiverParse(rows, settings = {}) {
 async function createParseDirectory(name) {
   await request("reader.directory.create", { name });
   await currentPage?.refreshDirectories?.();
+  if (currentPage?.directories) return currentPage.directories();
   const model = await queryArchives({ offset: 0, limit: 1, sort: "title" });
   return model.directories ?? [];
 }
@@ -2675,11 +2890,11 @@ function showClaudeExtractionConfirmation(rows, preview, context = {}) {
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     const heading = document.createElement("h2");
-    heading.textContent = state.language === "en" ? "Confirm Conversation Parsing" : "确认会话解析";
+    heading.textContent = state.language === "en" ? "Confirm Conversation Parsing" : "确认对话解析";
     const message = document.createElement("p");
     message.textContent = state.language === "en"
       ? `This operation will parse or update ${rows.length} selected conversation record(s).`
-      : `本次将解析或更新 ${rows.length} 条所选会话。`;
+      : `本次将解析或更新 ${rows.length} 条所选对话。`;
     const facts = document.createElement("dl");
     const labels = state.language === "en"
       ? [["Previous results", context.preserve_previous ? "Keep" : "Safe update"]]
@@ -2743,23 +2958,52 @@ function showClaudeExtractionConfirmation(rows, preview, context = {}) {
   });
 }
 
+// Hover and open can overlap on a multi-GB export. Share only the active
+// read, never a completed index or an explicit rebuild.
+const pendingIndexes = new Map();
+function beginContainerIndex(row, progress, rebuild = false) {
+  const source = row.capability;
+  const pending = pendingIndexes.get(source);
+  if (!rebuild && pending) {
+    if (progress) pending.progress = progress;
+    return pending;
+  }
+  const operation = beginRequest("archiver.claude.index", { source, ...(rebuild ? { rebuild:true } : {}) },
+    event => operation.progress?.(event));
+  operation.progress = progress;
+  if (!rebuild) {
+    pendingIndexes.set(source, operation);
+    const release = () => { if (pendingIndexes.get(source) === operation) pendingIndexes.delete(source); };
+    operation.promise.then(release, release);
+  }
+  return operation;
+}
+async function inspectContainer(row, signal) {
+  signal.throwIfAborted();
+  const operation = beginContainerIndex(row);
+  const cancel = () => {
+    if (pendingIndexes.get(row.capability) === operation) pendingIndexes.delete(row.capability);
+    operation.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancel, { once:true });
+  try { return await operation.promise; }
+  finally { signal.removeEventListener("abort", cancel); }
+}
+
 async function indexClaudeSource(row, replace = false) {
   if (!row || activeParseOperation) return false;
   try {
-    const operation = beginRequest(
-      "archiver.claude.index",
-      { source: row.capability, ...(replace ? { rebuild: true } : {}) },
-      (event) => replace ? currentPage?.setClaudeProgress?.(event, []) : currentPage?.setProgress?.(event, [row.filename])
-    );
+    const page = currentPage;
+    const operation = beginContainerIndex(row,
+      event => replace ? page?.setClaudeProgress?.(event, []) : page?.setProgress?.(event, [row.filename]), replace);
     activeParseOperation = operation;
     const indexed = await operation.promise;
-    if (indexed.state === "cancelled") return false;
+    if (page !== currentPage || indexed.state === "cancelled") return false;
     if (replace) await currentPage?.replaceClaudeIndex?.(indexed);
     else {
       currentRoute = "archiver/claude";
       app.dataset.route = currentRoute;
       currentPage?.openClaude?.(indexed, row);
-      applyTheme();
       applyLocale();
     }
     return true;
@@ -2773,13 +3017,13 @@ async function indexClaudeSource(row, replace = false) {
   }
 }
 
-async function extractClaudeRows(rows, directory = null, context = {}) {
+async function extractClaudeRows(rows, _defaultDirectory = null, context = {}) {
   if (!Array.isArray(rows) || rows.length === 0 || activeParseOperation) return false;
   const chunks = [];
   for (let offset = 0; offset < rows.length; offset += 500) chunks.push(rows.slice(offset, offset + 500));
   try {
     const container = currentPage?.claudeContainer?.();
-    if (!container) throw new Error(state.language === "en" ? "The conversation file is no longer open." : "会话文件已经关闭，请返回档案馆重新打开。");
+    if (!container) throw new Error(state.language === "en" ? "The conversation file is no longer open." : "对话文件已经关闭，请返回档案馆重新打开。");
     const preview = [];
     let plans = [], directoryLabel;
     for (const chunk of chunks) {
@@ -2788,14 +3032,13 @@ async function extractClaudeRows(rows, directory = null, context = {}) {
         {
           container,
           selectors: chunk.map((row) => row.selector),
-          preserve_previous: context.preserve_previous === true,
-          ...(directory ? { directory } : {})
+          preserve_previous: context.preserve_previous === true
         },
         (event) => currentPage?.setClaudeProgress?.(event, chunk)
       );
       activeParseOperation = operation;
       const result = await operation.promise;
-      if (!result.plan) throw new Error(state.language === "en" ? "Conversation parsing preview expired." : "会话解析预览已经失效，请重新确认。" );
+      if (!result.plan) throw new Error(state.language === "en" ? "Conversation parsing preview expired." : "对话解析预览已经失效，请重新确认。" );
       directoryLabel ??= result.directory;
       plans.push(result.plan);
       while ((result.items ?? []).length < (result.total ?? 0)) {
@@ -2806,18 +3049,19 @@ async function extractClaudeRows(rows, directory = null, context = {}) {
       preview.push(...(result.items ?? []));
     }
     currentPage?.clearClaudeProgress?.();
-    const directories = (await queryArchives({ offset: 0, limit: 1, sort: "title" })).directories ?? [];
+    const directories = currentPage?.directories?.() ?? (await queryArchives({ offset: 0, limit: 1, sort: "title" })).directories ?? [];
     const decision = await showClaudeExtractionConfirmation(rows, preview, { ...context, directories, directoryLabel });
     if (!decision) return false;
-    plans = (await request("archiver.parse.retarget", { plans, directory: decision.directory })).plans;
+    if (decision.changed) plans = (await request("archiver.parse.retarget", { plans, directory: decision.directory })).plans;
     const operation = beginRequest(
       "archiver.claude.extract.commit",
       { plans },
       (event) => currentPage?.setClaudeProgress?.(event, rows)
     );
     activeParseOperation = operation;
-    await operation.promise;
+    const outcome = await operation.promise;
     await Promise.all([currentPage?.refreshClaude?.(), currentPage?.refreshAll?.()]);
+    informNewVersion(outcome, state.parseClaude);
     return true;
   } catch (error) {
     if (error?.code !== "CLOUDIG_CANCELLED") await showActionError(error);
@@ -2828,7 +3072,7 @@ async function extractClaudeRows(rows, directory = null, context = {}) {
   }
 }
 
-async function performSourceImport(kind, platform) {
+async function performSourceImport(kind, platform, destination) {
   if (activeParseOperation) return false;
   try {
     let operation = beginRequest(
@@ -2839,15 +3083,18 @@ async function performSourceImport(kind, platform) {
     activeParseOperation = operation;
     const picked = await operation.promise;
     if (picked.cancelled || !Array.isArray(picked.items) || picked.items.length === 0) return false;
+    const inbox=destination??await chooseInbox(); if(!inbox)return false;
     const filenames = picked.items.map((item) => item.filename);
     operation = beginRequest(
       "source.import",
-      { pickers: picked.items.map((item) => item.picker) },
+      { pickers: picked.items.map((item) => item.picker), ...(inbox!=="Inbox"?{inbox}:{}) },
       (event) => currentPage?.setProgress?.(event, filenames)
     );
     activeParseOperation = operation;
     const result = await operation.promise;
-    await currentPage?.refreshAll?.();
+    const saved=(result.items??[]).filter(row=>row.status==="imported"&&row.filename).map(row=>inbox+"/"+row.filename);
+    if(saved.length&&currentPage?.showImported)await currentPage.showImported(saved,true);
+    else await currentPage?.refreshSources?.();
     if (result.state === "mixed") {
       const failed = (result.items ?? []).filter((item) => item.status === "failed").length;
       await showActionError(new Error(state.language === "en" ? `${failed} selected source file(s) could not be imported.` : `${failed} 个所选来源文件未能导入。`));
@@ -2862,17 +3109,17 @@ async function performSourceImport(kind, platform) {
   }
 }
 
-async function dismissMissingSource(row) {
+async function dismissMissingSource(row, inboxScope) {
   if (!row) return false;
-  const scope = await showMissingSourceConfirmation(row);
+  const scope = await showMissingSourceConfirmation(row,Boolean(inboxScope));
   if (!scope) return false;
   try {
-    await request("archiver.source.dismissMissing", { source: row.capability, all_missing: scope.all_missing });
-    await currentPage?.refreshAll?.();
+    await request("archiver.source.dismissMissing", { source: row.capability, all_missing: scope.all_missing, ...(inboxScope ? {inbox_scope:inboxScope} : {}) });
+    await currentPage?.refreshSources?.();
     return true;
   } catch (error) {
     await showActionError(error);
-    await currentPage?.refreshAll?.().catch(() => undefined);
+    await currentPage?.refreshSources?.().catch(() => undefined);
     return false;
   }
 }
@@ -2981,7 +3228,7 @@ async function mountArchiverPage() {
     querySources,
     queryArchives: queryArchiverArchives,
     onContentSearch: showContentSearch,
-    querySourceInfo: (row, signal) => requestWithSignal("archiver.claude.index", { source: row.capability }, signal),
+    querySourceInfo: inspectContainer,
     onError: (error) => showActionError(error),
     queryBookmarks: bookmarkQuery,
     queryBookmarkTarget: bookmarkTargetQuery,
@@ -3002,12 +3249,21 @@ async function mountArchiverPage() {
     onClaudeReturn: () => {
       currentRoute = "archiver";
       app.dataset.route = currentRoute;
-      currentPage?.refreshAll?.().catch(() => undefined);
+      // Extraction already refreshed its source, archive and container. Returning is navigation only.
     },
-    onDismissSource: (row) => dismissMissingSource(row),
+    onDismissSource: dismissMissingSource,
     onCancelParse: () => activeParseOperation?.cancel?.(),
     onShellAction: (action) => performArchiverShellAction(action).catch((error) => showActionError(error)),
-    onJsonImport: platform => platformJsonDefinitions.some(item => item.id === platform && item.available) ? performSourceImport('platform_json', platform) : false,
+    agentDirectory: (platform, reset) => request("shell.pickAgentDirectory", {platform,reset}),
+    localAgentSessions: (payload, signal, progress) => requestWithSignal("archiver.agent.sessions", payload, signal,progress),
+    localAgentImport: async (key, signal, refresh = true, progress, inbox="Inbox") => {
+      const result = await requestWithSignal("archiver.agent.import", {key,inbox}, signal,progress);
+      if (refresh) await currentPage?.refreshSources?.();
+      return result;
+    },
+    onRenameSource: (source,stem)=>request("archiver.sources.rename",{source,stem}),
+    onRevealInbox: file=>request("shell.openManagedFolder",{folder:"inbox",file}),
+    onJsonImport: (platform,inbox) => platformJsonDefinitions.some(item => item.id === platform && item.available) ? performSourceImport('platform_json', platform,inbox) : false,
     onParseSettings: async (settings, directory) => {
       try {
         return await setOrdinaryParse(settings, directory);
@@ -3032,12 +3288,11 @@ async function mountArchiverPage() {
     onDeleteSources: deleteArchiverSources,
     onRead: (row) => openArchiveFromArchiver(row).catch(() => undefined),
     onEdit: (row) => openConversationInfo(row).catch((error) => showActionError(error)),
-    onDirectoryNew: () => openDirectoryManager("new"),
+    onInboxManage: () => openDirectoryTrust("Inbox").catch(showActionError),
     onDirectoryManage: (directories) => manageArchiverDirectories(directories),
     onArchiveAction: (action, rows, directories) => performArchiverArchiveAction(action, rows, directories)
   });
   routeHost.replaceChildren(currentPage.element);
-  applyTheme();
   applyLocale();
   if (screenshotQuery.get("screenshot") === "1" && screenshotQuery.get("interaction") === "bookmarks-expanded") currentPage.element.querySelector("[data-archiver-bookmark-expand]").click();
   if (screenshotQuery.get("screenshot") === "1" && screenshotQuery.get("interaction") === "parse-settings") {
@@ -3088,10 +3343,11 @@ async function openDirectoryManager(action) {
   if (action === "new") {
     showDirectoryCreator(async (name) => {
       await request("reader.directory.create", { name });
-      await currentPage?.refreshAll?.();
+      await currentPage?.refreshArchives?.();
     });
     return;
   }
+  if (currentPage?.directories) return manageArchiverDirectories(currentPage.directories(), "manage");
   const model = await queryArchives({ offset: 0, limit: 1, search: "", sort: "content_desc" });
   manageArchiverDirectories(model.directories ?? [], "manage");
 }
@@ -3117,7 +3373,6 @@ async function mountReader() {
     onDirectoryAction: (action) => openDirectoryManager(action).catch((error) => showActionError(error))
   });
   routeHost.replaceChildren(currentPage.element);
-  applyTheme();
   applyLocale();
   return model;
 }
@@ -3175,6 +3430,7 @@ app.addEventListener("click", (event) => {
   }
   const route = button.dataset.routeTarget;
   if (button.dataset.action === "open-docs") { revealRoute("archiver").then(() => openStandard('archive')).catch(showActionError); return; }
+  if (button.dataset.action === "work-libraries") { showWorkLibraries().catch(showActionError); return; }
   if (button.dataset.action === "check-update") { showUpdateCheck(); return; }
   if (['archive', 'json', 'roadmap', 'license', 'bookmark', 'platforms'].includes(button.dataset.docTopic)) { openStandard(button.dataset.docTopic).catch(showActionError); return; }
   if (route === "time/cover") { openTimeCover().catch((error) => showActionError(error)); return; }
@@ -3203,7 +3459,6 @@ async function boot() {
   if (!state.assistantNameCustom) state.assistantName = state.language === "en" ? "AI" : "智能伙伴";
   if (screenshot && screenshotQuery.get("phase")) root.dataset.screenshotPhase = screenshotQuery.get("phase");
   currentLocale = await locale(state.language).catch(() => locale("zh-CN"));
-  applyTheme();
   applyLocale();
   const requestedRoute = screenshotQuery.get("route");
   const initialRoute = requestedRoute === "reader" || requestedRoute === "reader-directory-new" || requestedRoute === "conversation" || requestedRoute === "conversation-info" || requestedRoute === "identity-conversation" || requestedRoute === "time-cover" || requestedRoute === "time-editor" || requestedRoute === "system-log" ? "reader/cover" : requestedRoute === "archiver" || requestedRoute === "claude" ? "archiver" : "welcome";
@@ -3299,6 +3554,7 @@ async function boot() {
   root.dataset.ready = "true";
   hideTransition(routeOrdinal);
   if (!screenshot && globalThis.chrome?.webview) void checkStartupUpdate({ host: overlayRoot, language: state.language, check: () => request("shell.checkStartupUpdate", {}), open: showUpdateCheck });
+  if ((!screenshot || screenshotQuery.get("interaction") === "bookmark-upgrade") && globalThis.chrome?.webview) void reviewBookmarkUpgrade();
 }
 
 boot().catch((error) => {

@@ -1,7 +1,9 @@
+import { platformJsonDefinitions, platformJsonImportGuides } from './platform-json-presentation.js';
+
 // Chinese steps reproduce ChenXing's manuscript; figure markers become images.
 // Editorial changes require her approval. English is a faithful translation.
 const step = (zh, en, ...figures) => ({ zh, en, figures });
-export const platformImportGuides = Object.freeze([
+export const manuscriptGuides = Object.freeze([
   { id: 'deepseek', name: 'DeepSeek', website: 'https://chat.deepseek.com/', methods: [{ steps: [
     step('点击设置→数据管理→导出所有历史会话', 'Click Settings → Data Management → Export all chat history', 1),
     step('点击下载按钮。', 'Click Download.', 2),
@@ -53,3 +55,59 @@ export const platformImportGuides = Object.freeze([
   ] }
 ]);
 export const guideImagePath = (guide, figure) => `/pages/archiver/assets/import-guide/${guide.name}-${String(figure).padStart(2, '0')}.png`;
+
+// Keep current file choices separate from the signed screenshot walkthroughs.
+// Paths are literal Windows Explorer locations, never local user data.
+const locations = {
+  cline: ['.cline/data/tasks', 'AppData/Roaming/Code/User/globalStorage/saoudrizwan.claude-dev/tasks'],
+  sillytavern: ['SillyTavern/data', 'Documents/SillyTavern/data'],
+  'kimi-code': ['.kimi-code/sessions', '.kimi/sessions'],
+  'claude-code': ['.claude/projects'],
+  antigravity: ['.gemini/antigravity', '.gemini/antigravity-ide', '.gemini/antigravity-cli'],
+  dsh: ['.dsh/sessions'],
+  codex: ['.codex/sessions', '.codex/archived_sessions']
+};
+const manual = {
+  cline: step('打开任务目录，选 api_conversation_history.json 或 ui_messages.json。', 'Open a task folder and select api_conversation_history.json or ui_messages.json.'),
+  sillytavern: step('打开用户目录，在 chats 下找到角色，选择对应的 .jsonl 聊天记录。', 'In your user folder, open chats, find the character and select the chat’s .jsonl file.'),
+  'kimi-code': step('进入工作区的对话目录，选择 wire.jsonl。', 'Open the session folder for your workspace and select wire.jsonl.'),
+  'claude-code': step('进入项目目录，选择主对话的 .jsonl 文件。Claude Code Cloud 的 ZIP 请从官方导出中的 Claude 卡片导入。', 'In the project folder, select the main session’s .jsonl file. For a Claude Code Cloud ZIP, use the Claude card under Official exports.'),
+  antigravity: step('打开 brain 下的对话目录，再打开 .system_generated\\logs。优先选 transcript_full.jsonl，简版可选 transcript.jsonl。', 'In brain, open the session folder, then .system_generated\\logs. Prefer transcript_full.jsonl. For a compact log, choose transcript.jsonl.'),
+  dsh: step('优先选择对话 ZIP，保留包内的图片和子 Agent。也可单独选择 session.v4.jsonl 或 session.v4.jsonl.zstd。', 'Choose the session ZIP to keep included images and subagents. You can also select session.v4.jsonl or session.v4.jsonl.zstd on its own.'),
+  codex: step('按日期找到 rollout-*.jsonl 或 .jsonl.zst。对话分成多份时，保留原文件名，一次选齐全部分片。', 'Find the rollout-*.jsonl or .jsonl.zst files by date. For a split session, keep the original names and select all parts together.')
+};
+function localGuide(platform) {
+  return {
+    website: null,
+    defaultPaths: locations[platform.id].map(dir => '%USERPROFILE%\\' + dir.replaceAll('/', '\\')),
+    methods: [
+      { title: ['从本机导入', 'Import from this computer'], steps: [
+        step(`返回导入，点击 ${platform.name}，勾选对话，再点「导入所选」。`, `Go back to Import, open ${platform.name}, check the sessions you want and click Import selected.`),
+        step('列表里找不到时，点「选择目录」指定对话目录，再点「刷新」。', 'If the sessions are missing, use Choose folder to locate them, then click Refresh.')
+      ] },
+      { title: ['手动选择文件', 'Choose files'], steps: [manual[platform.id]] }
+    ]
+  };
+}
+const official = {
+  gemini: { website: 'https://takeout.google.com/', methods: [{ steps: [
+    step('在 Google Takeout 取消全选，选择「我的活动记录」，在活动数据中勾选 Gemini 应用。', 'In Google Takeout, deselect all products. Select My Activity and include Gemini Apps in the activity data.'),
+    step('将活动记录的格式设为 JSON，创建导出并下载 ZIP。', 'Set the activity format to JSON. Create the export and download the ZIP.'),
+    step('在采云选择 Gemini，直接导入 takeout-*.zip，无需解压。', 'In Cloudig, choose Gemini and import takeout-*.zip without extracting it.')
+  ] }] },
+  muse: { website: 'https://muse.ai/', methods: [{ steps: [
+    step('在 Muse 申请导出个人数据，下载完整的 EYI Package ZIP。', 'Request a copy of your data in Muse and download the complete EYI Package ZIP.'),
+    step('在采云选择 Muse，直接导入 ZIP，无需解压。', 'In Cloudig, choose Muse and import the ZIP without extracting it.'),
+    step('主聊和旁聊按导出顺序合为一篇，工作区文件单独列出。', 'Main and side chats share one timeline in export order. Workspace files are listed separately.')
+  ] }] }
+};
+const shortcuts = {
+  claude: step('可以直接导入 Claude 对话 ZIP 或 Claude Code Cloud 导出 ZIP，无需解压。已有 conversations.json 也可单独导入。', 'Import a Claude conversation ZIP or a Claude Code Cloud ZIP directly. No extraction needed. You can also choose conversations.json.'),
+  chatgpt: step('可直接导入 OpenAI-export.zip，采云只取其中的对话包。也可选 conversations*.zip 或一次选齐 conversations*.json 分片。单独导入 JSON 不含包内附件。', 'Choose OpenAI-export.zip to import only the conversation archive. You can also choose conversations*.zip or all conversations*.json parts together. JSON alone omits bundled attachments.')
+};
+export const platformImportGuides = Object.freeze(platformJsonDefinitions.filter(p => p.available).flatMap(p => {
+  const guide = p.group === 'agent'
+    ? locations[p.id] && manual[p.id] && localGuide(p)
+    : manuscriptGuides.find(g => g.id === p.id) ?? official[p.id];
+  return guide ? [{ ...p, ...guide, file: platformJsonImportGuides[p.id].file, shortcut: shortcuts[p.id] }] : [];
+}));

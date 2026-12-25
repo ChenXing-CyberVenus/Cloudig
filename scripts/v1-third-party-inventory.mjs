@@ -8,7 +8,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
-import { analyzeReactWorkBundle, analyzeFilePreviewBundle, analyzeDocumentPreviewBundle } from "./build-v1-work-dependencies.mjs";
+import { analyzeReactWorkBundle, analyzeFilePreviewBundle, analyzeDocumentPreviewBundle, analyzeVisualizePlotBundle } from "./build-v1-work-dependencies.mjs";
 import { analyzeMapRuntime } from "./build-v1-map-runtime.mjs";
 
 export const V1_THIRD_PARTY_INVENTORY = "cloudig/third-party-inventory/1.0.0";
@@ -100,10 +100,11 @@ export async function analyzeV1BundleMetafiles(repository = defaultRoot) {
   // Match the actual desktop bundles, including isolated worker/frame
   // entry points that are intentionally absent from the main bundles.
   const interactiveReact = await analyzeReactWorkBundle(repository);
+  const plot = await analyzeVisualizePlotBundle(repository);
   const filePreview = await analyzeFilePreviewBundle(repository);
   const documentPreview = await analyzeDocumentPreviewBundle(repository);
   const mapRuntime = await analyzeMapRuntime(repository);
-  return { engine: engine.metafile, parser_worker: parserWorker.metafile, renderer: renderer.metafile, mermaid_layout: mermaidLayout.metafile, interactive_frame: interactiveFrame.metafile, interactive_react: interactiveReact.metafile, file_preview: filePreview.metafile, document_preview: documentPreview.metafile, map_frame: mapRuntime.frame.metafile, map_worker: mapRuntime.worker.metafile };
+  return { engine: engine.metafile, parser_worker: parserWorker.metafile, renderer: renderer.metafile, mermaid_layout: mermaidLayout.metafile, interactive_frame: interactiveFrame.metafile, interactive_react: interactiveReact.metafile, visualize_plot: plot.metafile, file_preview: filePreview.metafile, document_preview: documentPreview.metafile, map_frame: mapRuntime.frame.metafile, map_worker: mapRuntime.worker.metafile };
 }
 
 async function npmInventory(repository, metafiles) {

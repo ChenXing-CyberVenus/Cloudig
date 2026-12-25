@@ -1,6 +1,6 @@
-import * as THREE from "cloudig-three160";
-import { GLTFLoader } from "cloudig-three160/examples/jsm/loaders/GLTFLoader.js";
-import { OrbitControls } from "cloudig-three160/examples/jsm/controls/OrbitControls.js";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 /** File preview only, in the disposable work origin. A model does not carry
  * executable author scripts. Sidecars resolve only to files in this package. */

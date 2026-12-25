@@ -7,6 +7,7 @@ import { renderStructuredBox } from "../../../src/ui/shared/conversation-rendere
 import { recipeQuantity } from "../../../src/ui/shared/conversation-renderer/recipe-units.mts";
 import { createOfflineContentRuntime } from "../../../src/ui/shared/conversation-renderer/content-runtime.mts";
 import { MAP_PROTOCOL, mapResourceUrl, validMapPoint } from "../../../src/ui/shared/conversation-renderer/map-protocol.mts";
+import { placeCollection } from "../../../src/ui/shared/conversation-renderer/map-box.mts";
 import { openSavedMap } from "../../../src/ui/shared/conversation-renderer/map-window.mts";
 import { MAP_NIGHT_HIERARCHY, MAP_NIGHT_PALETTE, mapStyleForTheme, mapStyleUrl, type MapStyle } from "../../../src/ui/shared/conversation-renderer/map-theme.mts";
 
@@ -214,6 +215,30 @@ test("maps reject unusable coordinates and non-provider resource URLs without gu
   assert(v.root.textContent!.includes("Still readable")); assert(v.root.querySelector("button")!.disabled); v.close();
 });
 
+test("saved coordinates do not override file trust, and trusted maps still wait for an explicit click",()=>{
+  for (const level of ["trusted","standard","untrusted"] as const) {
+    const dom=new JSDOM("<main></main>",{url:"https://cloudig.local/"}), document=dom.window.document, abort=new AbortController();
+    const ctx={document,signal:abort.signal,language:"en" as const,image:()=>document.createElement("img"),
+      workTrust:{level,request:async()=>true,badge:()=>document.createElement("button")}};
+    const locations=[{name:"Saved place",latitude:35,longitude:139,notes:"Offline notes"}];
+    const proto=dom.window.HTMLDialogElement.prototype;
+    proto.showModal=function(){this.open=true};proto.close=function(){this.open=false};
+    try {
+      const {grid,load}=placeCollection(ctx,{locations},{},[]);
+      document.body.append(grid,load);
+      assert.match(grid.textContent!,/Saved place/);
+      assert.equal(load.disabled,level==="untrusted");
+      assert.equal(document.querySelector("dialog,iframe"),null);
+      load.click();
+      if(level==="untrusted"){
+        assert.equal(document.querySelector("dialog,iframe"),null);
+        openSavedMap(ctx,"Map",locations,load)();
+        assert.equal(document.querySelector("dialog,iframe"),null);
+      }else assert.ok(document.querySelector("dialog iframe"));
+    } finally {abort.abort();dom.window.close()}
+  }
+});
+
 test("public website can explicitly host trusted map UI while desktop still rejects same-origin maps",()=>{
   const dom=new JSDOM('<button id="load">Map</button>',{url:'https://example.test/Cloudig/'}),document=dom.window.document,abort=new AbortController();
   Object.defineProperty(dom.window.HTMLDialogElement.prototype,'showModal',{value(this:HTMLDialogElement){this.open=true;}});
@@ -350,19 +375,19 @@ test("product galleries retain source ownership and paging reuses their image no
   assert.deepEqual(v.imageRequests, ["one.jpg", "one-detail.jpg", "three.jpg"]); v.close();
 });
 
-test("galleries show up to three equal cells per page and reuse images across arbitrary page counts", () => {
+test("product galleries show up to three zoomable cells per page and reuse images across arbitrary page counts", () => {
   for (const count of [0,1,2,3,4,5,6,7,17]) {
     const paths=Array.from({length:count},(_,index)=>`photo-${index}.jpg`);
     const v=setup("featured_card_display_v0",{products:[{name:"Long title ".repeat(40)}]},{images:paths.map((path,index)=>({source_id:`product_0_${index}`,path}))});
     assert.equal(v.root.querySelectorAll(".cloudig-box-images").length,count?1:0);
     assert.equal(v.imageRequests.length,Math.min(count,3),"only the initially visible page is resolved");
-    assert.equal(v.root.querySelectorAll(".cloudig-gallery-stage > img").length,Math.min(count,3));
+    assert.equal(v.root.querySelectorAll(".cloudig-gallery-stage > .cloudig-gallery-tile > img").length,Math.min(count,3));
     if(count>3) {
       const pages=Math.ceil(count/3);
       for(let page=1;page<pages;page++) {
         v.click("Next images"); const first=page*3,end=Math.min(first+3,count),visible=end-first;
         assert.equal(v.root.querySelector(".cloudig-gallery-count")!.textContent,`${first+1}${visible>1?`–${end}`:""} / ${count}`);
-        assert.equal(v.root.querySelectorAll(".cloudig-gallery-stage > img").length,visible);
+        assert.equal(v.root.querySelectorAll(".cloudig-gallery-stage > .cloudig-gallery-tile > img").length,visible);
         assert.equal((v.root.querySelector(".cloudig-gallery-stage") as HTMLElement).dataset["visibleCount"],String(visible));
       }
       assert(v.click("Next images").disabled);for(let page=pages-1;page>0;page--)v.click("Previous images");assert(v.click("Previous images").disabled);
@@ -383,4 +408,50 @@ test("galleries show up to three equal cells per page and reuse images across ar
 test("unrecognized source remains inert and aborted readers cannot page old controls", () => {
   const v = setup("other_platform_quiz", { title: "Unknown", payload: "<img onerror=unsafe()>" }); assert(v.root.textContent!.includes("<img onerror=unsafe()>")); assert.equal(v.root.querySelector("img"), null); v.close();
   const old = setup("step_card_display_v0", { steps: [{ title: "First" }, { title: "Second" }] }); old.abort.abort(); old.click("Next"); assert(old.root.textContent!.includes("First")); old.close();
+});
+
+test("embedded local maps retain their camera, credits and individual photo links",()=>{
+  const v=setup("places_map_display_v0",{title:"Route",locations:[{name:"Lake",place_id:"lake",latitude:0,longitude:1}]},
+    {map:{path:"map.png",width:400,height:200,pins:[{index:0,left:.35,top:.6}]},images:[
+      {path:"lake.png",source_id:"lake",credit:"First",page_url:"https://example.test/lake"},
+      {path:"bay.png",source_id:"lake",credit:"Second"},{path:"other.png",source_id:"unknown"}]});
+  const pin = v.root.querySelector<HTMLElement>(".cloudig-place-pin")!;
+  assert.equal(pin.style.left,"35%");assert.equal(pin.style.top,"60%");
+  assert.deepEqual(v.imageRequests,["lake.png","bay.png","map.png"]);
+  v.click("Enlarge map");assert(v.root.querySelector(".cloudig-local-map[open]")!.contains(pin));
+  const modal=v.root.querySelector("dialog")!;modal.close();modal.dispatchEvent(new v.dom.window.Event("close"));
+  v.root.querySelector<HTMLButtonElement>(".cloudig-gallery-tile")!.click();
+  assert.equal(v.root.querySelector(".cloudig-gallery-caption a")?.textContent,"Lake · First");
+  v.click("Next image");assert.equal(v.root.querySelector(".cloudig-gallery-caption")?.textContent,"Lake · Second");
+  assert.deepEqual(v.externalRequests,[]);v.close();
+});
+
+test("Mistral price charts retain samples and derive relative changes only from the selected range",()=>{
+  const dom=new JSDOM("<main></main>"), abort=new AbortController();
+  const data={source:'root = Stock(stocks, ranges, "1Y", "close")\nstocks = [{"ticker":"A","currency":"USD","name":"Test"}]\nranges = [{"label":"1Y","startDate":"2020-01-01","endDate":"2021-01-01","values":{"A":[50,60,55]}},{"label":"1M","values":{"A":[20,30]}}]'};
+  const root=renderStructuredBox({document:dom.window.document,language:"en",signal:abort.signal,image:()=>{throw Error()}},
+    {type:"box",source:"chat.mistral.ai_openui",format:"structured",data});
+  const cells=()=>Array.from(root.querySelectorAll("td"),n=>n.textContent);
+  const click=(t:string)=>{const b=Array.from(root.querySelectorAll("button")).find(n=>n.textContent===t);assert(b,t);b.click();};
+  assert.deepEqual(cells(),["50","60","55"]);assert.match(root.querySelector("svg")!.textContent!,/2020-01-01/);
+  click("%");assert.deepEqual(cells(),["0","20","10"]);click("1M");assert.deepEqual(cells(),["0","50"]);
+  click("USD");assert.deepEqual(cells(),["20","30"]);abort.abort();dom.window.close();
+});
+
+test("archives show a collapsed response, explicit user answers and an inspectable action sheet",()=>{
+  const dom=new JSDOM("<main></main>"),doc=dom.window.document,abort=new AbortController();
+  const render=(source:string,data:JsonObject)=>renderStructuredBox({document:doc,language:"en",signal:abort.signal,
+    image:()=>doc.createElement("img")},{type:"box",format:"structured",source,data,files:[{path:"avatar-frames.png",resource:"r1"}]});
+  const options=["Yes","No"];
+  const q=render("gemini.google.com_agent_card",{kind:"choices",title:"Next?",status:"已回应",options});
+  assert.equal(q.querySelector("details")!.open,false);
+  q.querySelector("summary")!.click();assert.equal(q.querySelector("details")!.open,true);
+  assert.equal(q.querySelectorAll("li").length,2);assert.equal(q.querySelectorAll("input").length,0);
+  const callback=(status:string)=>render("chat.mistral.ai_callback",{input:{questions:[{question:"What?",options}]},result:{value:["one, two"],status}});
+  assert.match(callback("submitted").querySelector(".vibe-status")!.textContent!,/one, two/);
+  assert(!callback("submitted").querySelector("[data-role=user]"));
+  assert(!callback("expired").querySelector("[data-role=user]"));
+  const profile=render("cloudig.agent_profile",{name:"Agent"});
+  assert(profile.querySelector(".agent-frames .cloudig-gallery-tile img"));
+  abort.abort();dom.window.close();
 });

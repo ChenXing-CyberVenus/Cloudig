@@ -26,7 +26,7 @@ test("requested font ranges and optional missing families never prevent a saved 
     const dependencies = await loadInteractiveDependencies([file], new AbortController().signal, "https://cloudig.local/runtime/dependencies/");
     assert.match(dependencies.fontCss, /font-weight:100 1000/); assert.doesNotMatch(dependencies.fontCss, /font-weight:1 1000/);
     assert(urls.every(url => url.startsWith("https://cloudig.local/")));
-    const output = prepareInteractiveHtml({ protocol: "cloudig/interactive-runtime/1", token: "font-test", source: "generic.example_widget", format: "html", entry: file.path, files: [file, ...dependencies.files], fontCss: dependencies.fontCss, theme: "dawn", language: "en", state: {} }, dom.window.document, () => "blob:owned-font");
+    const output = await prepareInteractiveHtml({ protocol: "cloudig/interactive-runtime/1", token: "font-test", source: "generic.example_widget", format: "html", entry: file.path, files: [file, ...dependencies.files], fontCss: dependencies.fontCss, theme: "dawn", language: "en", state: {} }, dom.window.document, () => "blob:owned-font");
     const result = new JSDOM(output); assert.equal(result.window.document.querySelector("button")?.textContent, "Ready");
     assert.equal(result.window.document.querySelectorAll('link[href*="fonts.googleapis"]').length, 0);
     assert(![...result.window.document.querySelectorAll('style')].some(style => style.textContent?.includes('missing.woff2'))); result.window.close();

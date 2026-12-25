@@ -25,7 +25,9 @@ export function packAcornTables(source,{sharePropertyKeys=false,combined=false}=
   // and obj[key](...) have the same receiver and key; no property is renamed.
   // The decoder is an existing JSON table, not a script loader. Member access
   // spans do not overlap and are checked against the exact source spelling.
-  const keys=[...members].filter(([name,uses])=>(name.length-3)*uses.length-name.length-7>10);
+  // GPT's combined dictionary uses single-code-unit bindings, so even
+  // frequent .xyz accesses save one unit as [k]. Keep other builds identical.
+  const keys=[...members].filter(([name,uses])=>(name.length-(combined?2:3))*uses.length-name.length-7>10);
   const keyIndex=values.length;
   if(keys.length)values.push(keys.map(([name])=>name));
   for(let i=0;i<keys.length;i++)for(const span of keys[i][1])edits.push({...span,text:'[osisAcornKey'+i+']'});

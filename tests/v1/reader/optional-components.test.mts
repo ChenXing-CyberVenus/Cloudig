@@ -3,13 +3,42 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { JSDOM } from "jsdom";
 import { installWorkLocalFiles } from "../../../src/ui/shared/conversation-renderer/interactive-local-files.mts";
-import { loadInteractiveDependencies } from "../../../src/ui/shared/conversation-renderer/interactive-dependencies.mts";
+import { loadInteractiveDependencies, MissingWorkComponents } from "../../../src/ui/shared/conversation-renderer/interactive-dependencies.mts";
 import { clearInteractiveAssets } from "../../../src/ui/shared/conversation-renderer/interactive-assets.mts";
 import catalog from "../../../src/ui/runtime-dependencies/optional-components.json" with { type: "json" };
 import { prepareInteractiveHtml } from "../../../src/ui/shared/conversation-renderer/interactive-document.mts";
 import { INTERACTIVE_PROTOCOL } from "../../../src/ui/shared/conversation-renderer/interactive-protocol.mts";
 import { replayWorkScripts, finishWorkDocument } from "../../../src/ui/shared/conversation-renderer/interactive-script-replay.mts";
 import { interactiveClient } from "../../../src/ui/shared/conversation-renderer/interactive-client.mts";
+
+test("GPT and other inline works wait for consent, retry and reuse installed optional files", async t => {
+  const original=globalThis.fetch, installed=new Set<string>(), requests:string[]=[];
+  clearInteractiveAssets();
+  t.after(()=>{globalThis.fetch=original;clearInteractiveAssets()});
+  let fail=true;
+  globalThis.fetch=async (target,init)=>{
+    const url=String(target);
+    assert(url.startsWith("https://cloudig.local/runtime/optional/tfjs-4.22.0/"));
+    if(init?.method==="POST"){
+      assert.equal(new Headers(init.headers).get("X-Cloudig-Install"),"1");
+      requests.push(url);
+      if(fail) return new Response(null,{status:503});
+      installed.add(url);return new Response(null,{status:204});
+    }
+    return new Response("component",{status:installed.has(url)?200:404});
+  };
+  const signal=new AbortController().signal, script='<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>';
+  const read=()=>loadInteractiveDependencies([{path:"x.html",mime:"text/html",bytes:new TextEncoder().encode(script).buffer}],signal,"https://cloudig.local/runtime/dependencies/","html","chatgpt.com_visualize");
+  const prompt=await read().catch(e=>e);
+  assert(prompt instanceof MissingWorkComponents);
+  assert.equal(requests.length,0);
+  assert.equal(prompt.bytes,catalog.components.find(c=>c.id==="tfjs-4.22.0")!.files.reduce((n,f)=>n+f.bytes,0));
+  await assert.rejects(prompt.install(signal),/503/u);
+  fail=false;await prompt.install(signal);assert.equal(installed.size,2);
+  clearInteractiveAssets();
+  assert.equal((await read()).files.length,1);
+  assert.equal(requests.length,3);
+});
 
 test("Python uses bundled files; only image recognition requests optional routes; licenses are not executable", async t => {
   const fetch = globalThis.fetch, urls: string[] = []; clearInteractiveAssets();
@@ -88,10 +117,10 @@ test("code compilation/WASM capabilities stay on the work frame; no remote conne
   if (shell) assert.doesNotMatch(shell, /'unsafe-eval'/);
 });
 
-test("authored module aliases and Google font imports resolve only in the running copy", () => {
+test("authored module aliases and Google font imports resolve only in the running copy", async () => {
   const source='<style>@import url("https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400");p{color:red}</style><script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script><script type="module">import * as T from "three";</script>';
   const dom=new JSDOM("<!doctype html>");let index=0;
-  const result=prepareInteractiveHtml({protocol:INTERACTIVE_PROTOCOL,token:"module",entry:"index.html",theme:"dawn",state:{},fontCss:'@font-face{font-family:"Google Sans Code";src:url("cloudig-font:code")}',files:[
+  const result=await prepareInteractiveHtml({protocol:INTERACTIVE_PROTOCOL,token:"module",entry:"index.html",theme:"dawn",state:{},fontCss:'@font-face{font-family:"Google Sans Code";src:url("cloudig-font:code")}',files:[
     {path:"index.html",mime:"text/html",bytes:new TextEncoder().encode(source).buffer},
     {path:"three.js",mime:"text/javascript",bytes:new TextEncoder().encode("export const test=1").buffer,aliases:["https://unpkg.com/three@0.160.0/build/three.module.js"]}
   ]},dom.window.document,()=>`blob:test/${++index}`);

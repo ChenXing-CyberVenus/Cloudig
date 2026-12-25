@@ -157,7 +157,7 @@ export function savedWorkDocument(input: InteractivePackage, document: Document,
     const kind=previewKind(preview.path,preview.mime);
     if (kind === "ipynb") return shell(input, `<main class="document">${notebookBody(raw,document)}</main>`, ".notebook-cell+.notebook-cell{margin-top:20px;border-top:1px solid var(--edge)}");
     if (isMediaPreview(preview)) return shell(input, `<main class="document saved-media"><${kind} controls preload="metadata" src="${escape(preview.path)}"></${kind}></main>`, `${kind==="audio"?"html,body{height:auto}main.saved-media{min-height:260px}":"html,body{height:100%}main.saved-media{min-height:100%}"}main.saved-media{display:flex;align-items:center;justify-content:center;width:100%;padding:24px 32px}.saved-media :is(audio,video){width:100%;max-height:calc(100dvh - 48px)}`);
-    if (["png","jpg","jpeg","webp","gif","svg"].includes(kind??"")) return shell(input,`<main class="document"><img alt="" src="${escape(preview.path)}" style="max-width:100%;height:auto"></main>`);
+    if (["png","jpg","jpeg","webp","avif","bmp","gif","svg"].includes(kind??"")) return shell(input,`<main class="document"><img alt="" src="${escape(preview.path)}" style="max-width:100%;height:auto"></main>`);
     // An HTML attachment is a document, not executable work. Preserve its
     // layout in the isolated reading window, remove active author content;
     // the original downloadable bytes remain untouched.
@@ -174,12 +174,12 @@ export function savedWorkDocument(input: InteractivePackage, document: Document,
   if (input.source === "www.doubao.com_slides") return slidesDocument(input, document);
   if (input.source === "www.doubao.com_spreadsheet") return shell(input, `<main class="document">${savedSpreadsheet(raw, document)}</main>`,
     `main.document{max-width:none}.saved-sheet{margin:0 0 20px}.saved-sheet summary{font-weight:700;cursor:pointer;padding:12px 0}.saved-sheet-scroll{max-width:100%;overflow:auto}.saved-sheet table{table-layout:fixed;width:max(100%,calc(3em + var(--sheet-columns)*12em))}.saved-sheet .sheet-row-number{width:3em}.saved-sheet td{white-space:pre-wrap;overflow-wrap:anywhere}.saved-sheet th[scope=row]{color:var(--muted);font-size:13px}.saved-sheet .sheet-gap{min-width:0}`);
-  if (/^chat\.mistral\.ai_(?:slides|spreadsheet)$/u.test(input.source ?? "") && /\.html?$/iu.test(input.entry)) {
+  if (/^chat\.mistral\.ai_(?:slides|presentation|spreadsheet)$/u.test(input.source ?? "") && /\.html?$/iu.test(input.entry)) {
     // The captured preview is a readable slide/sheet outline, not a full
     // Office layout. Keep its content, expose the first page, and scroll wide
     // sheets locally instead of compressing columns into single letters.
     const parsed=new document.defaultView!.DOMParser().parseFromString(raw,"text/html");
-    parsed.querySelector("details.osis-work-slide,details.osis-work-sheet")?.setAttribute("open", "");
+    parsed.querySelector("details.osis-work-slide,details.osis-work-sheet,details.osis-rich")?.setAttribute("open", "");
     for(const table of parsed.querySelectorAll("table")) {const scroll=parsed.createElement("div");scroll.className="saved-sheet-scroll";table.before(scroll);scroll.append(table);}
     return shell(input,`<main class="document saved-office-preview">${parsed.body.innerHTML}</main>`,
       `.saved-office-preview details{margin:0 0 18px;border:1px solid var(--edge);border-radius:8px;overflow:hidden}.saved-office-preview summary{cursor:pointer;padding:12px 18px;font-weight:700;background:color-mix(in srgb,var(--accent) 7%,transparent)}.saved-office-preview .osis-rich{padding:10px 24px 24px}.saved-office-preview .saved-sheet-scroll{max-width:100%;overflow:auto}.saved-office-preview table{width:max-content;min-width:100%}.saved-office-preview td,.saved-office-preview th{min-width:7em;max-width:34em;white-space:normal;overflow-wrap:normal}`);

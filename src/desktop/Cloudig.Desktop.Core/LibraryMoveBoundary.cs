@@ -101,13 +101,14 @@ public sealed class LibraryMoveBoundary(bool forceCopyForTests = false)
             }
             long completedBytes = 0;
             var completedFiles = 0;
+            var buffer = new byte[BufferBytes];
             foreach (var file in plan.Files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var source = ResolveRelative(plan.SourceRoot, file.RelativePath);
                 var destination = ResolveRelative(staging, file.RelativePath);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                var copiedHash = await CopyAndHashAsync(source, destination, value =>
+                var copiedHash = await CopyAndHashAsync(source, destination, buffer, value =>
                 {
                     progress?.Invoke(new LibraryMoveProgress("copy", completedBytes + value, plan.TotalBytes, completedFiles, plan.TotalFiles));
                 }, cancellationToken);
@@ -156,6 +157,7 @@ public sealed class LibraryMoveBoundary(bool forceCopyForTests = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         long retiredBytes = 0; var retiredFiles = 0;
+        var buffer = new byte[BufferBytes];
         progress?.Invoke(new LibraryMoveProgress("cleanup", 0, installation.Plan.TotalBytes, 0, installation.Plan.TotalFiles));
         // Retire only the frozen, verified file set. A newly arrived file must
         // stop empty-directory removal, never disappear in a recursive delete.
@@ -165,7 +167,7 @@ public sealed class LibraryMoveBoundary(bool forceCopyForTests = false)
             var source = ResolveRelative(installation.Plan.SourceRoot, file.RelativePath);
             if (allowAlreadyRemoved && !File.Exists(source) && !Directory.Exists(source)) { retiredBytes += file.Bytes; retiredFiles++; continue; }
             ValidateAncestors(Path.GetDirectoryName(source)!);
-            var current = await HashFileAsync(source, null, cancellationToken);
+            var current = await HashFileAsync(source, buffer, null, cancellationToken).ConfigureAwait(progress is not null);
             if (current.Bytes != file.Bytes || !FixedHashEquals(current.Sha256, file.Sha256)) throw new IOException("An original changed during source cleanup; remaining files were preserved.");
             var attributes = File.GetAttributes(source);
             if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("A source path became a link.");
@@ -259,7 +261,16 @@ public sealed class LibraryMoveBoundary(bool forceCopyForTests = false)
         if (bytes != plan.TotalBytes || !FixedHashEquals(ManifestHash(plan.Directories, plan.Files), plan.ManifestSha256)) throw new InvalidDataException("Move manifest rows do not match its fingerprint.");
     }
 
-    private static async Task<Fingerprint> FingerprintAsync(
+    // A complete scan may read thousands of small files. The desktop host
+    // awaits the result once, without a dispatcher hop for every read.
+    // Keep the original synchronization context for callback-based clients.
+    private static Task<Fingerprint> FingerprintAsync(
+        string root, string phase, Action<LibraryMoveProgress>? progress, CancellationToken cancellationToken)
+        => progress is null && SynchronizationContext.Current is not null
+            ? Task.Run(() => ScanAsync(root, phase, null, cancellationToken), cancellationToken)
+            : ScanAsync(root, phase, progress, cancellationToken);
+
+    private static async Task<Fingerprint> ScanAsync(
         string root,
         string phase,
         Action<LibraryMoveProgress>? progress,
@@ -303,9 +314,10 @@ public sealed class LibraryMoveBoundary(bool forceCopyForTests = false)
         var rows = new List<LibraryMoveFile>(files.Count);
         long completedBytes = 0;
         var completedFiles = 0;
+        var buffer = new byte[BufferBytes];
         foreach (var file in files)
         {
-            var hashed = await HashFileAsync(file.Absolute, value =>
+            var hashed = await HashFileAsync(file.Absolute, buffer, value =>
             {
                 progress?.Invoke(new LibraryMoveProgress(phase, completedBytes + value, totalBytes, completedFiles, files.Count));
             }, cancellationToken);
@@ -326,15 +338,14 @@ public sealed class LibraryMoveBoundary(bool forceCopyForTests = false)
         return new Fingerprint(directories, rows, totalBytes, ManifestHash(directories, rows));
     }
 
-    private static async Task<(long Bytes, string Sha256)> HashFileAsync(string file, Action<long>? progress, CancellationToken cancellationToken)
+    private static async Task<(long Bytes, string Sha256)> HashFileAsync(string file, byte[] buffer, Action<long>? progress, CancellationToken cancellationToken)
     {
         await using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[BufferBytes];
         long completed = 0;
         while (true)
         {
-            var read = await input.ReadAsync(buffer.AsMemory(), cancellationToken);
+            var read = await input.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(progress is not null);
             if (read == 0) break;
             hash.AppendData(buffer, 0, read);
             completed = checked(completed + read);
@@ -343,12 +354,11 @@ public sealed class LibraryMoveBoundary(bool forceCopyForTests = false)
         return (completed, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant());
     }
 
-    private static async Task<(long Bytes, string Sha256)> CopyAndHashAsync(string source, string destination, Action<long>? progress, CancellationToken cancellationToken)
+    private static async Task<(long Bytes, string Sha256)> CopyAndHashAsync(string source, string destination, byte[] buffer, Action<long>? progress, CancellationToken cancellationToken)
     {
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
         await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferBytes, FileOptions.Asynchronous | FileOptions.WriteThrough);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[BufferBytes];
         long completed = 0;
         while (true)
         {

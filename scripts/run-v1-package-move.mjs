@@ -3,13 +3,17 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile }
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { startRecordEngine } from "./record-engine-client.mjs";
+import { installV1ProgramFiles } from "./v1-program-install.mjs";
 import { hashInputs } from "./v1-release-preflight.mjs";
 
 // An opt-in real package move. No user Library, actual Chrome or visible window.
 const project = process.cwd();
-const packageRoot = path.resolve("artifacts/v1-desktop/app");
+const packageRoot = path.resolve("artifacts/v1-desktop/payload");
+const previous = process.argv.find(a => a.startsWith("--upgrade-from="))?.slice("--upgrade-from=".length);
+if (previous !== undefined) assert(/^\d+\.\d+\.\d+$/u.test(previous), "Use a local release version");
+const initial = previous ? path.resolve("releases", previous, "Cloudig") : packageRoot;
 const mainWindowJourney = process.argv.includes("--main-window");
-const programPaths = ["Cloudig.exe", "app", "bookmarks", "docs", "LICENSE"];
+const programPaths = ["Cloudig.exe", "app", "bookmarks", "docs", "LICENSE", "NOTICE.md"];
 const output = path.resolve(process.argv[2] ?? "artifacts/v1-release/evidence/package-move-engineering.json");
 assert(output.startsWith(path.join(project, "artifacts") + path.sep));
 await mkdir(path.dirname(output), { recursive: true });
@@ -39,9 +43,18 @@ async function files(root, prefix = "") {
 }
 try {
   const packagedBefore = hashInputs(packageRoot, programPaths);
+  assert.deepEqual((await readdir(packageRoot)).sort(), [...programPaths].sort());
+  const baseline = previous ? hashInputs(initial, programPaths) : packagedBefore;
+  if (previous) {
+    const signed = JSON.parse(await readFile(path.join(initial, "..", "SHA256-signed-payload.json"), "utf8"));
+    assert.equal(signed.product_version, previous);
+    assert.equal(signed.files.length, baseline.files.length);
+    const fingerprints = new Map(signed.files.map(f => [f.path, f.sha256]));
+    for (const file of baseline.files) assert.equal(file.sha256, fingerprints.get(file.path), file.path);
+  }
   await mkdir(source); await mkdir(target);
-  for (const name of programPaths) await cp(path.join(packageRoot, name), path.join(source, name), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
-  assert.equal(hashInputs(source, programPaths).aggregate_sha256, packagedBefore.aggregate_sha256);
+  for (const name of programPaths) await cp(path.join(initial, name), path.join(source, name), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+  assert.equal(hashInputs(source, programPaths).aggregate_sha256, baseline.aggregate_sha256);
   client = startRecordEngine({ packageRoot: source, libraryRoot: source });
   await client.request("library.create");
   await copyFile(path.resolve("tests/fixtures/chatgpt-light-items-v2.html"), path.join(source, "Inbox", "Move test.html"));
@@ -53,6 +66,43 @@ try {
   info.draft.conversation_name = { state: "set", value: "Moved with my Mark" };
   await client.request("reader.archive.info.commit", { archive: row.capability, expected_conversation: info.revision.conversation, expected_mark: info.revision.mark, draft: info.draft, touch_on_noop: false });
   await writeFile(path.join(source, "docs", "user-note.txt"), "User notes move with the whole folder.\n");
+  let upgrade;
+  if (previous) {
+    await client.close(); client = null;
+    const original = ["CloudigLibrary.json", "Inbox", "Marks", "Conversations", "docs/user-note.txt"];
+    const saved = hashInputs(source, original);
+    const retained = ["Inbox", "Marks", "docs/user-note.txt"];
+    const edits = hashInputs(source, retained);
+    assert.equal(edits.files.filter(f => f.path.startsWith("Marks/")).length, 1);
+    const next = path.join(scope, "Current");
+    await cp(packageRoot, next, { recursive:true, force:false, errorOnExist:true });
+    await installV1ProgramFiles(next, source);
+    assert.equal(hashInputs(source, original).aggregate_sha256, saved.aggregate_sha256);
+    client = startRecordEngine({ packageRoot: source, libraryRoot: source });
+    assert.equal((await client.request("library.startup.recover")).status, "valid");
+    const check = async () => {
+      const rows = await client.request("reader.archives.query", {offset:0,limit:200});
+      assert.equal(rows.total, 1);
+      assert.equal(rows.items[0].conversation_id, row.conversation_id);
+      assert.equal(rows.items[0].title, "Moved with my Mark");
+    };
+    await check();
+    assert.equal(hashInputs(source, original).aggregate_sha256, saved.aggregate_sha256, "Reading an old Library must not upgrade the original files");
+    const sources = await client.request("archiver.sources.query", {offset:0,limit:20});
+    assert.equal(sources.items.length, 1);
+    const repeat = await client.request("archiver.parse.plan", {sources:[sources.items[0].capability],one_click:true});
+    assert.equal(repeat.total, 1);
+    assert.equal((await client.request("archiver.parse.commit", {plan:repeat.plan})).completed, 1);
+    await check();
+    assert.equal(hashInputs(source, retained).aggregate_sha256, edits.aggregate_sha256, "Reparse changed the source, Mark or personal document");
+    const metadata = JSON.parse(await readFile(path.join(source, "CloudigLibrary.json"), "utf8"));
+    const { LIBRARY_SCHEMA, CONVERSATION_SCHEMA } = await import("../src/core/records/schema-registry.mts");
+    assert.equal(metadata.schema, LIBRARY_SCHEMA);
+    const [filename] = await readdir(path.join(source, "Conversations"));
+    const current = JSON.parse(await readFile(path.join(source, "Conversations", filename), "utf8"));
+    assert.equal(current.schema, CONVERSATION_SCHEMA);
+    upgrade = { from:previous, old_program_sha256:baseline.aggregate_sha256, on_read_unchanged:true, reparse_preserved_edits:true, library:metadata.schema, conversation:current.schema };
+  }
   const endpoints = await client.request("library.move.endpoints", { target });
   await client.close(); client = null;
   const preservedPaths = await files(source), before = hashInputs(source, preservedPaths);
@@ -101,7 +151,7 @@ try {
   assert.equal(visual.page.ready, true); assert.deepEqual(visual.page.images_failed, []); assert.equal(visual.page.surface, "reader");
   assert.match(await readFile(screenshot.replace(/\.png$/u, ".trace.txt"), "utf8"), /cache-profile-removed/u);
   assert.equal(hashInputs(packageRoot, programPaths).aggregate_sha256, packagedBefore.aggregate_sha256, "The fixed source package was never moved or edited");
-  const evidence = { schema: "cloudig/package-move-engineering/1.0.0", status: "passed", release_eligible: false, native: moved, fixed_package: packagedBefore.aggregate_sha256, preserved_files: preservedPaths.length, preserved_bytes: before.total_bytes, conversation_id: row.conversation_id, mark_preserved: true, actual_target_apphost_opened: true, main_window_preview_cancel_confirm_shutdown: mainWindowJourney, target_automatically_reopened: mainWindowJourney, native_folder_picker_injected: mainWindowJourney, explicit_library_argument: false, visible_window: false, physical_cross_volume: false };
+  const evidence = { schema: "cloudig/package-move-engineering/1.0.0", status: "passed", release_eligible: false, upgrade, native: moved, fixed_package: packagedBefore.aggregate_sha256, preserved_files: preservedPaths.length, preserved_bytes: before.total_bytes, conversation_id: row.conversation_id, mark_preserved: true, actual_target_apphost_opened: true, main_window_preview_cancel_confirm_shutdown: mainWindowJourney, target_automatically_reopened: mainWindowJourney, native_folder_picker_injected: mainWindowJourney, explicit_library_argument: false, visible_window: false, physical_cross_volume: false };
   await writeFile(output, JSON.stringify(evidence, null, 2) + "\n"); verified = true; console.log(JSON.stringify(evidence));
 } finally {
   if (client) await client.close();

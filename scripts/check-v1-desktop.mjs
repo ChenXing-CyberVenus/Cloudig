@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { buildV1BookmarkPackage } from "./build-v1-bookmark-package.mjs";
 
 const configured = process.env.CLOUDIG_DOTNET;
 const local = path.join(process.cwd(), "manager", ".cache", "dotnet", "dotnet.exe");
@@ -12,7 +14,7 @@ assert.ok(existsSync(node), "Cloudig fixed Node test runtime was not found");
 const packages = path.join(process.env.USERPROFILE ?? "", ".nuget", "packages");
 const appLayoutSource = readFileSync("src/desktop/Cloudig.Desktop/AppLayout.cs", "utf8");
 const dataRootPolicySource = readFileSync("src/desktop/Cloudig.Desktop.Core/CloudigDataRootPolicy.cs", "utf8");
-const mainWindowSource = readFileSync("src/desktop/Cloudig.Desktop/MainWindow.xaml.cs", "utf8");
+const mainWindowSource = readFileSync("src/desktop/Cloudig.Desktop/MainWindow.xaml.cs", "utf8") + readFileSync("src/desktop/Cloudig.Desktop/MainWindow.Startup.cs", "utf8");
 const mainWindowMarkup = readFileSync("src/desktop/Cloudig.Desktop/MainWindow.xaml", "utf8");
 const desktopProject = readFileSync("src/desktop/Cloudig.Desktop/Cloudig.Desktop.csproj", "utf8");
 const taskbarIcon = readFileSync("src/desktop/Cloudig.Desktop/Assets/Cloudig-Taskbar.ico");
@@ -73,7 +75,18 @@ function run(args) {
 
 const property = `-p:RestorePackagesPath=${packages}`;
 run(["build", "src/desktop/Cloudig.Desktop/Cloudig.Desktop.csproj", "-c", "Debug", property, "--nologo"]);
-const output = run(["run", "--project", "src/desktop/Cloudig.Desktop.Tests/Cloudig.Desktop.Tests.csproj", "-c", "Debug", property, "--", node]);
-assert.match(output, /Cloudig desktop core checks passed\./u);
+// The standalone test host defaults to the historical manager fixture. Test
+// this product's accepted bytes even when no desktop build exists yet.
+const tmp = path.resolve("tmp");
+await mkdir(tmp,{recursive:true});
+const scope = await mkdtemp(path.join(tmp,"desktop-check-"));
+try {
+  const bookmarks = path.join(scope,"bookmarks");
+  await buildV1BookmarkPackage(bookmarks,{projectRoot:process.cwd()});
+  const output = run(["run", "--project", "src/desktop/Cloudig.Desktop.Tests/Cloudig.Desktop.Tests.csproj", "-c", "Debug", property, "--", node,bookmarks]);
+  assert.match(output, /Cloudig desktop core checks passed\./u);
+} finally {
+  if (path.dirname(scope)===tmp) await rm(scope,{recursive:true});
+}
 
 console.log(JSON.stringify({ sdk: "10.0.302", webview2: "1.0.4078.44", node: "24.18.0", checks: 27, viewportScalingChecks: 7 }));

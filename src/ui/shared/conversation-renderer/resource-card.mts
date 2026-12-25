@@ -7,6 +7,7 @@ export function resourceKind(name: string, mime = ""): string {
   if (/^(pptx?|odp)$/u.test(extension)) return extension.toUpperCase();
   if (/^(html?|jsx|tsx|js|ts|json|xml|py|css|svg)$/u.test(extension)) return extension.toUpperCase();
   if (/^(zip|7z|rar|tar|gz)$/u.test(extension)) return extension.toUpperCase();
+  if (mime.split(";",1)[0]?.trim().toLowerCase()==="text/markdown") return "MD";
   if (mime.startsWith("image/")) return extension.length < 6 ? extension.toUpperCase() : "IMG";
   if (mime.startsWith("audio/")) return "AUDIO";
   if (mime.startsWith("video/")) return "VIDEO";

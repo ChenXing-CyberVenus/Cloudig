@@ -10,22 +10,32 @@ export function bindArchiverLayout(root, signal, view = globalThis) {
   const center = root.querySelector("[data-archiver-center]");
   const scene = root.querySelector(".archiver-center-scenes");
   const splitter = root.querySelector("[data-archiver-splitter]");
-  const headers = [...root.querySelectorAll(".archiver-workspace-header")];
   const toolbarContents = [...root.querySelectorAll(".archiver-list-toolbar-content")];
+  const statusHost = root.querySelector("[data-source-statuses]");
+  const statusStrip = root.querySelector("[data-status-strip]");
   const columnLabels = [...root.querySelectorAll(".archiver-column-header > *")];
   const lists = [...root.querySelectorAll(".archiver-list-body")];
   let preferred = .5;
 
   const sync = () => {
-    const ratio = clampArchiverSplit(center.getBoundingClientRect().width, preferred);
+    const centerWidth = center.getBoundingClientRect().width;
+    const ratio = clampArchiverSplit(centerWidth, preferred);
+    // Both command rows follow the narrower pane as the divider moves.
+    const smaller = centerWidth * Math.min(ratio, 1 - ratio);
+    root.dataset.compactFolders = String(smaller <= 620);
+    root.dataset.stackedFolders = String(smaller <= 460);
     root.style.setProperty("--archiver-parser-basis", `${ratio * 100}%`);
     splitter.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
     const height = scene.getBoundingClientRect().height;
     if (height > 0) root.style.setProperty("--archiver-information-height", `${height}px`);
-    const headerHeight = Math.max(0, ...headers.map(header => header.getBoundingClientRect().height));
-    if (headerHeight > 0) root.style.setProperty("--archiver-workspace-header-height", `${headerHeight}px`);
     // Measure intrinsic children, never the allocated shared row; otherwise
     // the two sides can grow together but cannot shrink on resize back.
+    // The full strip keeps its intrinsic width even when only the menu is visible.
+    // Counts, language and the splitter can each change whether the labels fit.
+    if (statusHost && statusStrip) {
+      const compact = String(statusStrip.getBoundingClientRect().width > statusHost.getBoundingClientRect().width);
+      if (statusHost.dataset.compact !== compact) statusHost.dataset.compact = compact;
+    }
     const toolbarHeight = Math.max(58, ...toolbarContents.map(content => content.getBoundingClientRect().height + 16));
     root.style.setProperty("--archiver-table-toolbar-height", `${toolbarHeight}px`);
     const columnHeight = Math.max(44, ...columnLabels.map(label => label.getBoundingClientRect().height + 1));
@@ -70,7 +80,7 @@ export function bindArchiverLayout(root, signal, view = globalThis) {
   const observer = new view.ResizeObserver(sync);
   observer.observe(center);
   observer.observe(scene);
-  for (const header of headers) observer.observe(header);
+  if (statusHost && statusStrip) { observer.observe(statusHost); observer.observe(statusStrip); }
   for (const content of [...toolbarContents, ...columnLabels]) observer.observe(content);
   for (const body of lists) observer.observe(body);
   // WebView zoom changes CSS coordinates during window resize; sync that

@@ -1,3 +1,4 @@
+import { isInboxSource } from "../../core/records/layout.mts";
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -16,7 +17,7 @@ export function officialAssetLeaf(platform: string, key: string): string {
   return createHash('sha256').update(`${platform}\0${key}`, 'utf8').digest('hex') + '.bin';
 }
 export function officialAssetDirectory(sourcePath: string): string {
-  if (!/^Inbox\/[^/\\]+\.json$/iu.test(sourcePath)) throw new TypeError('Official attachment needs its direct Inbox JSON');
+  if (!isInboxSource(sourcePath) || !/\.json$/iu.test(sourcePath)) throw new TypeError('Official attachment needs its valid Inbox JSON');
   return confinedRelativePath(`${sourcePath}.assets`);
 }
 export async function officialCompanionBytes(root: string, sourcePath: string): Promise<number> {
@@ -55,7 +56,7 @@ export async function collectOfficialCompanions(file: string, signal?: AbortSign
   const layout = await inspectOfficialJson(file, signal ? { signal } : {}), keys = new Set<string>();
   if (layout.platform !== 'grok' && layout.platform !== 'mistral') return { platform: layout.platform, keys: [] };
   for await (const range of officialJsonArrayRanges(file, layout.range, signal ? { signal } : {})) {
-    const parsed = await parseJsonRange(file, range, signal ? { signal } : {}), record = object(parsed.value);
+    const parsed = await parseJsonRange(file, range, { ...(signal ? {signal} : {}), nativeIntegers:layout.platform==='grok' }), record = object(parsed.value);
     const messages = layout.platform === 'grok' ? list(record['responses']).map(r => object(object(r)['response'])) : [record];
     for (const message of messages) {
       if (layout.platform === 'mistral') {
@@ -113,6 +114,17 @@ export async function embedOfficialResourceBytes(extracted: ExtractedRecord, pla
     const bytes = await read(key); if (!bytes) continue;
     const detected = mediaType(bytes, text(resource['name']));
     resource['availability'] = 'embedded'; resource['mime'] = detected.mime; resource['bytes'] = bytes.length; resource['sha256'] = createHash('sha256').update(bytes).digest('hex');
+    if (platform === 'muse') {
+      const original = object(resource['original']);
+      if ((original['bytes'] !== undefined && original['bytes'] !== bytes.length) || (original['sha256'] && original['sha256'] !== resource['sha256']))
+        throw new TypeError('Muse 文件与导出清单不符。 / Muse file does not match its manifest.');
+      if (detected.mime === 'application/octet-stream') {
+        const mime = text(original['mime']) ?? (/\.mp3$/iu.test(key) ? 'audio/mpeg' : undefined);
+        if (mime?.startsWith('audio/') || mime?.startsWith('video/')) {
+          resource['kind'] = mime.split('/')[0]!; resource['mime'] = mime;
+        }
+      }
+    }
     if (bytes.length) resource['data_base64'] = base64Chunks(bytes);
     if (detected.mime.startsWith('image/')) resource['kind'] = 'image';
     if ((platform === 'grok' || platform === 'chatgpt') && text(resource['name']) === key) resource['name'] = `${key}${detected.extension}`;

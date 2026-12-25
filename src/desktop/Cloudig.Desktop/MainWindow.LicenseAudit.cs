@@ -74,6 +74,10 @@ public partial class MainWindow
         await Check("!document.querySelector('.license-original').hidden&&document.activeElement.id==='license-commercial'", "TOC did not reveal the complete Core text");
         await Capture("conditions");
         await Pointer("[data-standard-menu=all]");
+        await Pointer(".standard-nav-panel a[href='#license-copyright']");
+        await Check("document.activeElement.id==='license-copyright'&&document.querySelector('#license-copyright').nextElementSibling.textContent.length>10","On Copyright was not reachable");
+        await Capture("copyright");
+        await Pointer("[data-standard-menu=all]");
         await Pointer(".standard-nav-panel a[href='#license-notices']");
         await Pointer(".license-notice-original > summary");
         await Check("document.querySelector('.license-notice-original').open&&document.querySelector('.license-notice-original').textContent.includes('third-party')", "Original NOTICE missing");

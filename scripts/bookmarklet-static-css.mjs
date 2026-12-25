@@ -33,7 +33,8 @@ export function packBookmarkletCss(source, combined=null, compress=null){
   const fixedText=source.includes('/*__OSIS_PACK_FIXED_TEXT__*/');
   const claudeMarker='/*__OSIS_CLAUDE_FIXED_LITERALS__*/';
   // Only closed, build-owned strings, not captured content or serialized functions.
-  const claudeFixed=source.includes(claudeMarker)?new Set(['nativeCardStyles','nativeQuizStyles','scheduleCardCss','coworkCodeStyles','mermaidCardCss','flatTreeBranchRuntimeSource','mermaidCardRuntimeSource']):null;
+  const claudeFixed=source.includes(claudeMarker)?new Set(['osisClaudeMapCss','nativeCardStyles','nativeQuizStyles','scheduleCardCss','coworkCodeStyles','mermaidCardCss','flatTreeBranchRuntimeSource','mermaidCardRuntimeSource']):null;
+  claudeFixed?.add('nativeGalleryRuntimeSource');
   const denseClaude=claudeFixed&&source.includes('/*__OSIS_DENSE_CLAUDE_SELECTORS__*/');
   const ast=parse(source,{ecmaVersion:'latest'}),serialized=new Set(),literalCounts=new Map();
   // Function source is observable when exported with .toString(): moving its
@@ -49,17 +50,23 @@ export function packBookmarkletCss(source, combined=null, compress=null){
   }
   if(fixedText||claudeFixed)findSerialized(ast);
   const names=new Set(['css','taskCss','sourceCss','mermaidCss','osisArchiveMarkdownCss','osisTemmlCss','branchCss','style','basicStyle','stylePropertyNames']);
+  names.add('osisReadingScrollCss');
+  names.add('osisFrameHead');names.add('osisFrameCode');names.add('osisByteCode');
   if(fixedText)names.add('activityRuntime');
   if(source.includes('const osisGptLayout =')){names.add('extras');if(fixedText)names.add('scheduledCss')}
   if(source.includes('function osisCreateGeminiRichArchive('))for(const name of ['osisGeminiRichCss','panelCss','mathCss'])names.add(name);
-  const edits=[],values=[];
+  const gptSlots=fixedText&&combined&&source.includes('function osisDotTasks(');
+  const edits=[],values=[],bound=new Set();
   function add(n,v,quasi=false){
+    if(bound.has(n.start))return;
+    bound.add(n.start);
     let index=fixedText||claudeFixed?values.indexOf(v):-1;
     if(index<0){index=values.length;values.push(v)}
     edits.push({start:n.start,end:n.end,index,quasi});
   }
-  function walk(n,parent,key,cardHtml=false){
+  function walk(n,parent,key,cardHtml=false,workText=false){
     if(!n||typeof n!=='object')return;
+    if(denseClaude&&n.type==='FunctionDeclaration'&&(/^(?:domArticle|domMessages|articlePosition|toast|salvageConversation|isRenderableStatic|publicActivity|fetchConversation|chatTurn|chatArticle|noteConversation|markdownDom|indexReminder|annotatePublished|completeNative|prepareSchedule|preloadCowork|cachedChat|cowork|mergedCowork|collect|capture|normalize|nativeMermaid|nativeCard|scheduleCard|renderCowork|artifact|buildPublished|buildDomPublished|enrich|extract|materialize|ensure|readCowork|scan|findMounted|flatten|parseClaude|classify|resolveArtifact|isCowork|isClaude|isArtifact|isNative|mounted|renderMessage|hydrate|chatDom|chatCompaction|annotateCowork|cloneArticleForArchive|publicDisclosureControls|messageFeed)/.test(n.id?.name)||['osisClaudeCaptureWork','buildRecords','buildRecordsFailSoft','buildNativeCard','buildDocument','buildEmergencyDocument'].includes(n.id?.name)))workText=true;
     // Only the outer document's fixed template fragments. Its embedded
     // scripts, captured data and interpolations remain at their original sites.
     if(denseClaude&&n.type==='FunctionDeclaration'&&['buildDocument','buildEmergencyDocument'].includes(n.id?.name)){
@@ -111,6 +118,10 @@ export function packBookmarkletCss(source, combined=null, compress=null){
     // GPT opt-in only: immutable build literals, never captured content or code
     // execution. Exclude syntax positions that require a literal rather than an
     // expression; named bootstrap/CSS initializers above remain one intact value.
+    if((workText||denseClaude&&cardHtml)&&n.type==='Literal'&&typeof n.value==='string'&&n.value.length>=18&&key!=='key'&&
+        !(parent?.type==='ExpressionStatement'&&parent.directive)){
+      add(n,n.value);return;
+    }
     if(fixedText&&n.type==='TemplateLiteral'&&!n.expressions.length&&n.quasis[0].value.cooked?.length>=80&&parent?.type!=='TaggedTemplateExpression'){
       add(n,n.quasis[0].value.cooked);return;
     }
@@ -125,24 +136,34 @@ export function packBookmarkletCss(source, combined=null, compress=null){
     if(cardHtml&&!fixedText&&n.type==='Literal'&&typeof n.value==='string'&&n.value.length>=24&&n.value.includes('<')&&n.value.includes('>')&&key!=='key'){
       add(n,n.value);return;
     }
-    if(fixedText&&n.type==='Literal'&&typeof n.value==='string'&&(n.value.length>=16||n.value.length>=6&&literalCounts.get(n.value)>=3)&&!/^H4sI/.test(n.value)
+    if((fixedText||denseClaude)&&n.type==='Literal'&&typeof n.value==='string'&&(n.value.length>=(gptSlots?10:16)||n.value.length>=(gptSlots?3:6)&&literalCounts.get(n.value)>=3)&&!/^H4sI/.test(n.value)
       &&!(key==='key'&&!parent.computed)&&!parent?.type?.startsWith('Import')&&!parent?.type?.startsWith('Export')
       &&!(parent?.type==='ExpressionStatement'&&parent.directive)){
       add(n,n.value);return;
     }
-    for(const [k,v] of Object.entries(n)){if(['start','end','loc'].includes(k))continue;if(Array.isArray(v))v.forEach(child=>walk(child,n,k,cardHtml));else if(v&&typeof v==='object')walk(v,n,k,cardHtml)}
+    for(const [k,v] of Object.entries(n)){if(['start','end','loc'].includes(k))continue;if(Array.isArray(v))v.forEach(child=>walk(child,n,k,cardHtml,workText));else if(v&&typeof v==='object')walk(v,n,k,cardHtml,workText)}
   }
   walk(ast);
   if(!values.length)throw Error('CSS packing marker has no static styles');
   // GPT only: give short indices to frequent literals, then group like strings
   // inside each equal-width tier for deflate. Remap every use, not the text.
   let indices=values.map((_,i)=>i);
+  // Reuse a local binding for each repeated GPT literal. The underlying
+  // dictionary and every template interpolation remain ordinary data.
+  const aliases=[];
   if(fixedText||denseClaude){
     const hits=values.map(()=>0);for(const e of edits)hits[e.index]++;
     indices.sort((a,b)=>hits[b]-hits[a]||a-b);
     const ranked=indices.slice(),original=values.slice();
+    if(gptSlots||denseClaude){
+      const prefix=gptSlots?'osisGptLiteral':'osisClaudeLiteral';
+      if(source.includes(prefix))throw Error('Literal namespace collision');
+      // With single-code-unit bindings even a one-use long index is cheaper
+      // as a destructuring slot. Use the exact same ordered dictionary.
+      for(const id of ranked)aliases.push(prefix+aliases.length);
+    }
     for(let start=0,end=10;start<ranked.length;start=end,end*=10){
-      const group=ranked.slice(start,end).sort((a,b)=>original[a]<original[b]?-1:original[a]>original[b]?1:a-b);
+      const group=ranked.slice(start,end).sort((a,b)=>(aliases.length?Number(hits[b]>1)-Number(hits[a]>1):0)||(original[a]<original[b]?-1:original[a]>original[b]?1:a-b));
       group.forEach((old,i)=>{indices[old]=start+i;values[start+i]=original[old]});
     }
   }
@@ -157,14 +178,17 @@ export function packBookmarkletCss(source, combined=null, compress=null){
   bytes.fill(0,4,8);bytes[9]=255;
   if(gunzipSync(bytes).toString()!==json)throw Error('Fixed table round-trip failed');
   for(const e of edits.sort((a,b)=>b.start-a.start)){
-    const lookup='osisPackedCss['+indices[e.index]+']';
+    const lookup=aliases[indices[e.index]]||'osisPackedCss['+indices[e.index]+']';
     // A quote delimits itself; an identifier does not (return"x", typeof"x").
     // Whitespace here is removed by the final minifier wherever it is optional.
     source=source.slice(0,e.start)+(e.quasi?'${'+lookup+'}':' '+lookup)+source.slice(e.end);
   }
   const wide='/*__OSIS_WIDE_FIXED_BYTES__*/',dense='/*__OSIS_DENSE_FIXED_BYTES__*/',encoded=source.includes(wide)?fixedBytes15(bytes):source.includes(dense)?fixedBytes85(bytes,Boolean(combined||denseClaude)):`Uint8Array.from(atob(${JSON.stringify(bytes.toString('base64'))}),c=>c.charCodeAt(0))`;
   source=source.replace(wide,'');
-  source=source.replace(dense,'').replace(marker,()=>`const ${combined?'[osisBuildAcorn,osisBuildTemml,osisPackedCss]':'osisPackedCss'}=JSON.parse(await new Response(new Blob([${encoded}]).stream().pipeThrough(new DecompressionStream('gzip'))).text());`);
+  // The entry-key initializer can itself be one of these strings. Declare
+  // aliases immediately after inflation, before the first consumer.
+  const unpack=aliases.length?'const ['+aliases.join(',')+']=osisPackedCss;':'';
+  source=source.replace(dense,'').replace(marker,()=>`const ${combined?'[osisBuildAcorn,osisBuildTemml,osisPackedCss]':'osisPackedCss'}=JSON.parse(await new Response(new Blob([${encoded}]).stream().pipeThrough(new DecompressionStream('gzip'))).text());${unpack}`);
   if(fixedText)source=source.replace('/*__OSIS_PACK_FIXED_TEXT__*/','');
   if(claudeFixed)source=source.replace(claudeMarker,'');
   return {source,values};

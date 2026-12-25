@@ -1,4 +1,5 @@
 import { platformImportGuides, guideImagePath } from './platform-import-guide-content.js';
+import { importFileArt } from './platform-import-art.js';
 
 export function appendGuideText(element, text) {
   // Emphasis only: never rewrite the author's text or insert explanations.
@@ -19,6 +20,7 @@ export function mountPlatformImportGuide({ host, platform, language, onBack }) {
   host.append(view);
   let current = platform, locale = language, zoom = null;
   const positions = new Map();
+  const lastGuide = new Map();
   const en = () => locale === 'en';
   function closeZoom() { const closing = zoom; zoom = null; if (closing) { closing.close?.(); closing.remove(); } }
   function remember() { positions.set(current, view.querySelector('[data-guide-scroll]')?.scrollTop ?? 0); }
@@ -26,21 +28,43 @@ export function mountPlatformImportGuide({ host, platform, language, onBack }) {
     closeZoom();
     const guide = platformImportGuides.find(item => item.id === current);
     if (!guide) throw new Error('Platform guide unavailable');
+    lastGuide.set(guide.group, current);
     view.dataset.importGuide = current; view.replaceChildren();
     const header = document.createElement('header'); header.className = 'archiver-guide-heading';
     const title = document.createElement('h1'); title.textContent = en() ? `${guide.name} · Import Guide` : `${guide.name} · 平台文件导入指南`;
     const back = document.createElement('button'); back.type = 'button'; back.className = 'cloudig-button cloudig-button-filled'; back.dataset.guideBack = '';
     back.textContent = en() ? 'Back to Import' : '返回导入'; header.append(title, back);
-    const tabs = document.createElement('nav'); tabs.className = 'archiver-guide-platforms'; tabs.setAttribute('aria-label', en() ? 'Platform guides' : '平台指南');
-    for (const item of platformImportGuides) {
+    const nav = document.createElement('nav'); nav.setAttribute('aria-label', en() ? 'Platform guides' : '平台指南');
+    const groups = document.createElement('div'); groups.className = 'archiver-guide-groups';
+    for (const [group, label] of [['official', en() ? 'Official exports' : 'AI 平台官方导出'], ['agent', 'Agent Tool']]) {
+      const button = document.createElement('button'); button.type = 'button'; button.dataset.guideGroup = group;
+      button.textContent = label; button.setAttribute('aria-pressed', String(guide.group === group)); groups.append(button);
+    }
+    const tabs = document.createElement('div'); tabs.className = 'archiver-guide-platforms';
+    for (const item of platformImportGuides.filter(g => g.group === guide.group)) {
       const button = document.createElement('button'); button.type = 'button'; button.dataset.guidePlatform = item.id;
       button.textContent = item.name; button.setAttribute('aria-pressed', String(item.id === current)); tabs.append(button);
     }
+    nav.append(groups, tabs);
     const body = document.createElement('div'); body.className = 'archiver-guide-scroll'; body.dataset.scrollRegion = ''; body.dataset.guideScroll = '';
+    if (guide.group === 'official' && !guide.methods.some(m => m.steps.some(step => step.figures.length))) {
+      const file = document.createElement('div'); file.className = 'archiver-guide-file';
+      const name = document.createElement('code'), label = document.createElement('strong'), icon = document.createElement('img');
+      icon.src = `/assets/platforms/${guide.icon}`; icon.alt = '';
+      label.textContent = en() ? 'File to import' : '要导入的文件';
+      name.textContent = guide.file;
+      file.innerHTML = importFileArt(guide.file.endsWith('.zip'));
+      file.prepend(icon, label); file.append(name);
+      body.append(file);
+    }
+    if (guide.shortcut) {
+      const info = document.createElement('p'); info.className = 'archiver-guide-shortcut';
+      appendGuideText(info, guide.shortcut[en() ? 'en' : 'zh']); body.append(info);
+    }
     for (const [methodIndex, method] of guide.methods.entries()) {
       const section = document.createElement('section'); section.className = 'archiver-guide-method';
       if (method.title) { const h2 = document.createElement('h2'); h2.textContent = method.title[en() ? 1 : 0]; section.append(h2); }
-      if (methodIndex === 0 && !guide.websiteInline) {
+      if (methodIndex === 0 && guide.website && !guide.websiteInline) {
         const website = document.createElement('p'), link = document.createElement('a'); website.className = 'archiver-guide-website';
         website.append(document.createTextNode(en() ? 'Sign in: ' : '登录网站：'));
         link.href = guide.website; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.dataset.guideWebsite = ''; link.textContent = guide.website;
@@ -61,12 +85,46 @@ export function mountPlatformImportGuide({ host, platform, language, onBack }) {
       }
       section.append(steps); body.append(section);
     }
-    view.append(header, tabs, body); body.scrollTop = positions.get(current) ?? 0;
+    if (guide.defaultPaths?.length) {
+      const paths = document.createElement('section'); paths.className = 'archiver-guide-paths';
+      const label = document.createElement('h2'); label.textContent = en() ? 'Default folders' : '默认目录';
+      const hint = document.createElement('p'); hint.textContent = en() ? 'Paste a path into the File Explorer address bar.' : '复制路径，粘贴到文件资源管理器的地址栏。';
+      paths.append(label, hint);
+      for (const path of guide.defaultPaths) {
+        const row = document.createElement('div'), code = document.createElement('code'), copy = document.createElement('button');
+        code.textContent = path; copy.type = 'button'; copy.dataset.guideCopy = ''; copy.textContent = en() ? 'Copy path' : '复制路径';
+        copy.setAttribute('aria-label', copy.textContent + ' ' + path);
+        row.append(code, copy); paths.append(row);
+      }
+      const status = document.createElement('span'); status.setAttribute('role','status'); paths.append(status);
+      body.append(paths);
+    }
+    view.append(header, nav, body); body.scrollTop = positions.get(current) ?? 0;
   }
-  view.addEventListener('click', event => {
+  view.addEventListener('click', async event => {
     if (event.target.closest('[data-guide-back]')) { onBack(); return; }
-    const target = event.target.closest('[data-guide-platform]');
-    if (target) { remember(); current = target.dataset.guidePlatform; render(); view.querySelector(`[data-guide-platform="${current}"]`).focus({ preventScroll: true }); return; }
+    const group = event.target.closest('[data-guide-group]')?.dataset.guideGroup;
+    const id = event.target.closest('[data-guide-platform]')?.dataset.guidePlatform;
+    if (group || id) {
+      remember();
+      current = id ?? lastGuide.get(group) ?? platformImportGuides.find(g => g.group === group).id;
+      render();
+      view.querySelector(group ? `[data-guide-group="${group}"]` : `[data-guide-platform="${current}"]`).focus({ preventScroll: true });
+      return;
+    }
+    const copy = event.target.closest('[data-guide-copy]');
+    if (copy) {
+      const code = copy.previousElementSibling, status = view.querySelector('.archiver-guide-paths [role=status]');
+      try {
+        await document.defaultView.navigator.clipboard.writeText(code.textContent);
+        status.textContent = en() ? 'Path copied.' : '已复制路径。';
+      } catch {
+        if (!code.isConnected) return;
+        document.getSelection()?.selectAllChildren(code);
+        status.textContent = en() ? 'Copy failed. Press Ctrl+C to copy the selected path.' : '复制失败，请按 Ctrl+C 复制选中的路径。';
+      }
+      return;
+    }
     const imageButton = event.target.closest('[data-guide-zoom]');
     if (!imageButton) return;
     closeZoom();

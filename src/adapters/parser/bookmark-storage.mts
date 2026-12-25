@@ -1,9 +1,11 @@
 import type { FileHandle } from "node:fs/promises";
+import type { ArchiveRanges } from "./archive-refs.mts";
 import { isJsonObject, type JsonObject, type JsonValue } from "../../core/contracts/types.mts";
 import { parseAttributes } from "./reading-evidence.mts";
+import type { BookmarkStyles } from "./bookmark-styles.mts";
 
 export const BYTE_SECTION_TYPE = "application/vnd.cloudig.bytes-v1+json";
-export type ScriptLocation = { start: number; end: number; packed: boolean };
+export type ScriptLocation = { start: number; end: number; packed: boolean; claudePacked?: boolean };
 type Owner = Record<string, string>;
 type Fragment = { html: string; article?: Owner; canvas?: Owner };
 const modes = new Map([
@@ -237,14 +239,20 @@ function project(data: JsonObject, field: string, main: ReturnType<typeof indexM
 }
 
 export async function restoreBookmarkSection(
-  handle: FileHandle,
+  handle: FileHandle | ArchiveRanges,
   locations: ReadonlyMap<string, ScriptLocation>,
   id: string,
   data: JsonObject,
   signal?: AbortSignal,
+  styles?: BookmarkStyles,
 ): Promise<void> {
   const location = locations.get(id);
   const projected = Object.hasOwn(data, "cloudig_ui_storage");
+  const css = Object.hasOwn(data, "cloudig_css_storage");
+  if (css && (id !== "chatgpt-export-data" || !projected || data["cloudig_css_storage"] !== 1 || styles?.attribute !== "data-cg-s"))
+    throw new TypeError("Missing or unsupported GPT style dictionary");
+  if (!css && id === "chatgpt-export-data" && styles?.attribute === "data-cg-s")
+    throw new TypeError("Missing GPT style storage declaration");
   if (!location || (!location.packed && !projected)) return;
   // Read the visible source between machine sections. In particular, never expand
   // the whole 193 MiB tree to a second HTML string just to recover one fragment.
@@ -281,6 +289,13 @@ export async function restoreBookmarkSection(
   if (projected) {
     const field = modes.get(id);
     if (!field) throw new TypeError("Unknown archive projection section " + id);
+    if (styles && (css || styles.attribute === "data-cg-p")) {
+      for (const fragment of markup.fragments.values()) fragment.html = styles.expand(fragment.html);
+      if (css) {
+        styles.expandTree(data);
+        delete data["cloudig_css_storage"];
+      }
+    }
     project(data, field, markup);
   }
 }

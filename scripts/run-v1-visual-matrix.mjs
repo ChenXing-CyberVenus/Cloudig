@@ -20,11 +20,16 @@ const indexReopen = argumentsList.includes("--index-reopen");
 const sourcePicker = argumentsList.includes("--source-picker");
 const readerResources = argumentsList.includes("--reader-resources");
 const geminiReview = argumentsList.includes("--gemini-review");
+const assistantReview=argumentsList.find(arg=>arg.startsWith("--assistant-review="))?.split("=")[1];
+if(assistantReview&&!["task-widgets","delivered-media","answer-image","dot","duet","duet-prose","place-gallery","tool-images","agent-card","agent-import","arrival-times","source-sort","source-rename","photo-strips","photo-places","profile-photo","agent-question","discussion-line","placed-file","figure-galleries","external-links-untrusted","external-links-standard","external-links-trusted","answer-records","long-nav","vibe-draft","vibe-data","zai-diagrams","duet-recommendations","duet-rules","quote","reply","site-icons","agent-text","muse-files","muse-project","vibe","canvas","trust","trust-files","trust-folders","offline-libraries","folder-isolation","inbox-filter","trust-map","work-lifetime","libraries","library-web","library-resolve","preview-components","optional","vibe-code","pronunciation","visualize","grok","gemini","gemini-info","muse","video","work","chat"].includes(assistantReview))throw Error("Unknown assistant review");
+const sourceDiscussion = argumentsList.includes("--source-discussion");
 const readingFixes = argumentsList.includes("--reading-fixes");
 const intelligentUiControls = argumentsList.includes("--intelligent-ui-controls");
 const dilFidelity = argumentsList.includes("--dil-fidelity");
 const functionGraphAudit = argumentsList.includes("--function-graph");
-const intelligentUi = argumentsList.includes("--intelligent-ui") || argumentsList.includes("--search-gallery-review") || argumentsList.includes("--dil-primitives") || intelligentUiControls || dilFidelity || functionGraphAudit;
+const nativeAlbums = argumentsList.includes("--native-albums");
+const savedImageGroups = nativeAlbums || argumentsList.includes("--saved-image-groups");
+const intelligentUi = savedImageGroups || argumentsList.includes("--intelligent-ui") || argumentsList.includes("--search-gallery-review") || argumentsList.includes("--dil-primitives") || intelligentUiControls || dilFidelity || functionGraphAudit;
 const intelligentUiGallery = argumentsList.includes("--intelligent-ui-gallery");
 const readerLayoutFixes = argumentsList.includes("--reader-layout-fixes");
 const claudeSourceIndex = argumentsList.indexOf("--claude-source");
@@ -32,6 +37,12 @@ const officialSourceIndex = argumentsList.indexOf("--official-source");
 const claudeSource = officialSourceIndex >= 0 ? argumentsList[officialSourceIndex + 1] : claudeSourceIndex >= 0 ? argumentsList[claudeSourceIndex + 1] : null;
 const quick = argumentsList.includes("--quick");
 const recordUi = argumentsList.includes("--record-ui");
+const guideIndex = argumentsList.indexOf("--version-guide");
+const versionGuide = guideIndex < 0 ? null : argumentsList[guideIndex+1];
+if (guideIndex >= 0 && (!recordUi || !["settings","dismiss","escape"].includes(versionGuide) ||
+    !["archiver","claude-container"].includes(argumentsList[argumentsList.indexOf("--surface")+1]) ||
+    !["--theme","--language","--viewport"].every(arg=>argumentsList.includes(arg))))
+  throw new Error("Version guide needs a single isolated Archiver or Claude scenario and a response");
 const sourceRecycle = argumentsList.includes("--source-recycle");
 if (sourceRecycle && (!recordUi || argumentsList[argumentsList.indexOf("--surface")+1] !== "archiver" ||
     !argumentsList.includes("--theme") || !argumentsList.includes("--language") || !argumentsList.includes("--viewport")))
@@ -66,6 +77,7 @@ const requestedSurface = surfaceIndex >= 0 ? argumentsList[surfaceIndex + 1] : n
 if (sourcePicker && (!recordUi || requestedSurface !== 'platform-json-entry')) throw new Error('--source-picker requires --record-ui and platform-json-entry');
 if (readerResources && (!realConversation || requestedSurface !== 'reader-conversation')) throw new Error('--reader-resources requires --real-conversation and reader-conversation');
 if (geminiReview && !readerResources) throw new Error('--gemini-review requires --reader-resources');
+if (sourceDiscussion && (!realConversation || requestedSurface !== 'reader-cards')) throw new Error('--source-discussion requires reader-cards and a real conversation');
 if (readingFixes && (!realConversation || requestedSurface !== 'reader-conversation')) throw new Error('--reading-fixes requires an owned canonical Conversation fixture');
 if (minimumLineBoundaries && requestedSurface !== "reader-conversation") throw new Error("Line geometry requires the reader-conversation surface");
 if (searchEntryOnly && !requestedSurface?.startsWith("search-")) throw new Error("--search-entry-only requires a search surface");
@@ -186,6 +198,7 @@ const surfaces = [
   { id: "archiver-parse-settings-directory", route: "archiver", fixture: "real", phase: "motion-freeze", interaction: "parse-settings-directory" },
   { id: "archiver-editor-modal", route: "archiver", fixture: "real", phase: "motion-freeze", interaction: "info-modal" },
   { id: "archiver-bookmark-install", route: "archiver", fixture: "archiver", phase: "motion-freeze", interaction: "bookmark-install" },
+  { id: "bookmark-upgrade", route: "welcome", fixture: "sample", phase: "start", interaction: "bookmark-upgrade" },
   { id: "reader-theme-roundtrip", route: "reader", fixture: "sample", phase: "motion-freeze", interaction: "theme-roundtrip" },
   { id: "welcome-theme-roundtrip", route: "welcome", fixture: "sample", phase: "start", interaction: "theme-roundtrip" },
   { id: "welcome-startup", route: "welcome", fixture: "sample", phase: "start", interaction: "startup" },
@@ -194,9 +207,10 @@ const surfaces = [
   { id: "archiver-profile-hover", route: "archiver", fixture: "archiver", phase: "motion-freeze", interaction: "bookmark-profile-hover" },
   { id: "archiver-bookmark-version", route: "archiver", fixture: "archiver", phase: "motion-freeze", interaction: "bookmark-version-hover" },
   { id: "claude-container", route: "claude", fixture: "archiver", phase: "motion-freeze" },
+  { id: "platform-antigravity-sessions", route: "archiver", fixture: "real", phase: "motion-freeze", interaction: "platform-json", jsonPlatform: "antigravity" },
   { id: "platform-json-entry", route: "archiver", fixture: "real", phase: "motion-freeze", interaction: "platform-json", jsonPlatform: "index" },
   { id: "platform-import-guide", route: "archiver", fixture: "real", phase: "motion-freeze", interaction: "platform-json", jsonPlatform: "index", jsonGuide: true },
-  ...["codex"].map(platform => ({ id: `platform-json-${platform}`, route: "archiver", fixture: "real", phase: "motion-freeze", interaction: "platform-json", jsonPlatform: platform })),
+  ...["codex","dsh","cline","sillytavern","kimi-code","claude-code"].map(platform => ({ id: `platform-json-${platform}`, route: "archiver", fixture: "real", phase: "motion-freeze", interaction: "platform-json", jsonPlatform: platform })),
   { id: "claude-settings", route: "claude", fixture: "archiver", phase: "motion-freeze", interaction: "claude-settings" },
   { id: "claude-parse-roundtrip", route: "claude", fixture: "real", phase: "motion-freeze", interaction: "claude-parse" },
   { id: "claude-title-hover", route: "claude", fixture: "archiver", phase: "motion-freeze", interaction: "title-hover" },
@@ -284,9 +298,33 @@ async function prepareReaderBoundary() {
 async function recordGraphFacts(root, relative) {
   const { readStoredConversationMetadata } = await import("../src/adapters/storage/record-store.mts");
   const { value } = await readStoredConversationMetadata(root, relative);
+  if (Array.isArray(value.messages)) {
+    const { visitSequence }=await import("../src/core/records/sequence.mts");
+    let messages=0, contentful_messages=0, branch_points=0;
+    visitSequence(value.messages,{message(m) { messages++; if(m.content.length)contentful_messages++; },fork(){branch_points++;}});
+    return {platform:value.platform, profile:value.source.profile,messages,contentful_messages,branch_points};
+  }
   const children = new Map();
   for (const message of value.messages.items) if (typeof message.parent === "string") children.set(message.parent, (children.get(message.parent) ?? 0) + 1);
   return { platform: value.platform, profile: value.source.profile, messages: value.messages.items.length, contentful_messages: value.messages.items.filter(message => message.content.length > 0).length, branch_points: [...children.values()].filter(count => count > 1).length };
+}
+
+async function buildLifetimeProbe(count=12){
+  const record=JSON.parse(await readFile(path.resolve("tests/v1/records/fixtures/04-1.json"),"utf8"));
+  record.schema="cloudig/conversation/1.0.5";
+  record.title={filename:"Work lifecycle",original:"Work lifecycle"};
+  record.style={message_alignment:"timeline",bubble_roles:["user"]};
+  const content=[];
+  record.messages=[{id:"m1",speaker:"assistant-1",content}];
+  record.resources=[];
+  for(let i=0;i<count;i++){
+    const bytes=Buffer.from(`<html><body style="height:335px;font:18px system-ui"><h2>Work ${i+1}</h2><input aria-label="notes"><p>120 ms / <span>0</span></p><script>window.probeIndex=${i}; window.probeTicks=0; window.big=new Uint8Array(6*1024*1024);big.fill(8);setInterval(()=>document.querySelector("span").textContent=++window.probeTicks,120)</script></body></html>`);
+    const id="r"+(i+1),name="work-"+(i+1)+".html";
+    content.push({type:"box",source:"codex_visualize",format:"html",entry:name,files:[{path:name,resource:id}]});
+    record.resources.push({id,kind:"file",availability:"embedded",mime:"text/html",name,bytes:bytes.length,
+      sha256:createHash("sha256").update(bytes).digest("hex"),data_base64:[bytes.toString("base64")]});
+  }
+  return record;
 }
 
 async function prepareRealLibrary() {
@@ -300,6 +338,51 @@ async function prepareRealLibrary() {
     const engine = startRecordEngine({ packageRoot: path.dirname(executable), libraryRoot: root });
     try {
       await engine.request("library.create");
+      if(assistantReview==="offline-libraries"||assistantReview==="folder-isolation"){
+        assert.equal(requestedSurface,"reader-cards");
+        assert.ok(argumentsList.includes("--work-offline"));
+        const {validateRecord}=await import("../src/core/records/index.mts");
+        const probe=await buildLifetimeProbe(0);
+        const bytes=await readFile(path.resolve("tests/fixtures/interactive-libraries.jsx"));
+        probe.title={filename:"Offline libraries",original:"Offline libraries"};
+        probe.messages[0].content=[{type:"box",source:"chat.mistral.ai_react",format:"react",title:"Offline library check",entry:"index.jsx",files:[{path:"index.jsx",resource:"r1"}]}];
+        if(assistantReview==="offline-libraries"){
+          probe.messages[0].content.push({...probe.messages[0].content[0],type:"window",source:"claude.ai_artifact",title:"Window preview"});
+        }
+        probe.resources=[{id:"r1",kind:"file",availability:"embedded",mime:"text/javascript",name:"index.jsx",bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),data_base64:[bytes.toString("base64")]}];
+        assert.ok(validateRecord("conversation",probe).ok);
+        await writeFile(path.join(root,"Conversations","Offline libraries.json"),JSON.stringify(probe),{flag:"wx"});
+        if(assistantReview==="folder-isolation"){
+          await engine.request("trust.directory.update",{action:"level",path:"Conversations",level:"untrusted",apply:false});
+        }
+        sourceEvidence={kind:assistantReview,works:probe.messages[0].content.length};
+        return;
+      }
+      if(assistantReview==="work-lifetime"){
+        assert.equal(requestedSurface,"reader-cards");
+        const {validateRecord}=await import("../src/core/records/index.mts");
+        const probe=await buildLifetimeProbe();
+        assert.ok(validateRecord("conversation",probe).ok);
+        await writeFile(path.join(root,"Conversations","Work lifecycle.json"),JSON.stringify(probe),{flag:"wx"});
+        sourceEvidence={kind:"synthetic-work-lifetime",works:12};
+        return;
+      }
+      if(assistantReview==="agent-import")await mkdir(path.join(root,"Inbox","Reading","Saved"),{recursive:true});
+      if(assistantReview==="agent-import"&&requestedSurface==="platform-json-codex"){
+        const dirIndex=argumentsList.indexOf("--agent-sample-dir");
+        assert(dirIndex>=0&&argumentsList[dirIndex+1]);
+        const directory=path.resolve(argumentsList[dirIndex+1]);
+        assert((await stat(directory)).isDirectory());
+        await mkdir(path.join(root,"appdata/device"),{recursive:true});
+        await writeFile(path.join(root,"appdata/device/agent-codex.json"), JSON.stringify({directory}),{flag:"wx"});
+      }
+      if (selectedSurfaces.some(s=>s.id==="platform-json-sillytavern")) {
+        const dir=path.join(outputRoot,"local-sessions");
+        await mkdir(dir);await mkdir(path.join(root,"appdata/device"),{recursive:true});
+        for (const name of ["Morning clouds","Night garden"]) await writeFile(path.join(dir,name+".jsonl"),
+          [JSON.stringify({chat_metadata:{},user_name:"User",character_name:"AI"}),JSON.stringify({is_user:true,name:"User",mes:name})].join("\n")+"\n");
+        await writeFile(path.join(root,"appdata/device","agent-sillytavern.json"), JSON.stringify({directory:dir}));
+      }
       if (claudeSource) {
         const { fingerprintFile } = await import("../src/adapters/storage/stream.mts");
         const original = await fingerprintFile(path.resolve(claudeSource));
@@ -330,16 +413,71 @@ async function prepareRealLibrary() {
         return;
       }
       if (emptyRecordUi) { sourceEvidence = { kind: "empty-library-through-packaged-record-engine", html: 0, claude_records: 0, custom_time_nodes: 0 }; return; }
+      if (versionGuide) {
+        const container = requestedSurface === "claude-container";
+        const html = (await readFile("tests/fixtures/chatgpt-light-items-v2.html","utf8"))
+          .replace('"platform": "chatgpt",','"platform": "chatgpt", "conversation_key":"visual-version-guide",');
+        const sample = (n) => container ? JSON.stringify([{uuid:"version-guide-fixture",name:"Two editions",
+          created_at:"2026-07-01T00:00:00Z",updated_at:"2026-08-01T00:00:00Z",
+          chat_messages:[{uuid:"q",sender:"human",text:"Question"},{uuid:"a",parent_message_uuid:"q",sender:"assistant",text:"Answer "+n}]}])
+          : html.replaceAll("请给出列表。","Edition "+n);
+        const file = path.join(root, "Inbox", container ? "conversations.json" : "first.html");
+        await writeFile(file,sample(1));
+        const sources = await engine.request("archiver.sources.query",{offset:0,limit:20});
+        const source = sources.items[0].capability;
+        if (container) {
+          const index = await engine.request("archiver.claude.index",{source});
+          const found = await engine.request("archiver.claude.records.query",{container:index.container,offset:0,limit:20});
+          const one = await engine.request("archiver.claude.extract.preview",{container:index.container,selectors:[found.items[0].selector]});
+          assert.equal((await engine.request("archiver.claude.extract.commit",{plans:[one.plan]})).completed,1);
+        } else {
+          const one=await engine.request("archiver.parse.plan",{sources:[source]});
+          assert.equal((await engine.request("archiver.parse.commit",{plan:one.plan})).completed,1);
+        }
+        const [row]=(await engine.request("reader.archives.query",{offset:0,limit:20})).items;
+        const info=await engine.request("reader.archive.info.query",{archive:row.capability});
+        info.draft.conversation_name={state:"set",value:"User's earlier edit"};
+        await engine.request("reader.archive.info.commit",{archive:row.capability,expected_conversation:info.revision.conversation,
+          expected_mark:info.revision.mark,draft:info.draft,touch_on_noop:false});
+        await writeFile(container?file:path.join(root,"Inbox","second.html"),sample(2));
+        sourceEvidence={kind:"two-editions-with-existing-mark",container,action:versionGuide};
+        return;
+      }
       await copyFile(path.resolve(guideCapture ? "src/ui/documents/examples/html/ChatGPT-整树-Chat.html" : "tests/fixtures/chatgpt-light-items-v2.html"), path.join(root, "Inbox", guideCapture ? "My first archive.html" : "视觉校验.html"));
+      const englishGuide = guideCapture && requestedLanguage === "en";
       await writeFile(path.join(root, "Inbox", "conversations.json"), JSON.stringify([
-        { uuid: "visual-claude-tree", name: "Claude UI · 分支与选择", created_at: "2026-06-16T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", chat_messages: [
+        { uuid: "visual-claude-tree", name: englishGuide ? "Branches and choices" : "Claude UI · 分支与选择", created_at: "2026-06-16T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", chat_messages: [
           { uuid: "u", sender: "human", text: "Question" }, { uuid: "a", parent_message_uuid: "u", sender: "assistant", text: "First branch" }, { uuid: "b", parent_message_uuid: "u", sender: "assistant", text: "Second branch" }
         ] },
-        { uuid: "visual-claude-empty", name: "Claude UI · 尚未解析", created_at: "2026-07-01T00:00:00Z", updated_at: "2026-08-01T00:00:00Z", chat_messages: [] }
+        { uuid: "visual-claude-empty", name: englishGuide ? "Empty conversation" : "Claude UI · 尚未解析", created_at: "2026-07-01T00:00:00Z", updated_at: "2026-08-01T00:00:00Z", chat_messages: [] }
       ]));
+      if(assistantReview==="source-sort"){
+        // All 134 arrive in one scan. The oldest capture is not the first filename.
+        for(let i=0;i<132;i++){
+          const target = path.join(root,"Inbox","Batch-"+String(i).padStart(3,"0")+".json");
+          await writeFile(target,"[]");
+          const captured = new Date(Date.UTC(2022,0,1+(i+1)%132));
+          await utimes(target,captured,captured);
+        }
+      }
       const plan = await engine.request("archiver.parse.plan", { sources: [], one_click: true });
       assert.equal(plan.total, 1); assert.equal((await engine.request("archiver.parse.commit", { plan: plan.plan })).completed, 1);
-      if (sourceRecycle) {
+      if(assistantReview==="source-sort"){
+        const rows=await engine.request("archiver.sources.query",{offset:0,limit:200});
+        assert.equal(rows.total,134);
+        assert.equal(new Set(rows.items.map(item=>item.imported_at)).size,1);
+      }
+      if(assistantReview==="inbox-filter"){
+        for(const sub of ["Work/Cloudig/Tests","Work/Notes","Work2","Friends"])await mkdir(path.join(root,"Inbox",sub),{recursive:true});
+        for(const [dir,title] of [["Work","Meeting"],["Work/Cloudig/Tests","Report"],["Work/Notes","Private"],["Work2","Outside"],["Friends","Shared"]]){
+          await writeFile(path.join(root,"Inbox",dir,title+".json"),JSON.stringify([{role:"user",content:title,ts:1},{role:"assistant",content:"Answer",ts:2}]));
+        }
+        await engine.request("trust.directory.update",{action:"level",path:"Inbox/Work/Cloudig",level:"trusted",apply:false});
+        await engine.request("trust.directory.update",{action:"level",path:"Inbox/Friends",level:"untrusted",apply:false});
+        sourceEvidence={kind:"inbox-filter",files:7,conversations:1};
+        return;
+      }
+      if (sourceRecycle || assistantReview==="trust-folders" || assistantReview==="trust-files") {
         const sources = await engine.request("archiver.sources.query",{offset:0,limit:20});
         const official = sources.items.find(s=>s.source_file === "conversations.json");
         const index = await engine.request("archiver.claude.index",{source:official.capability});
@@ -348,6 +486,7 @@ async function prepareRealLibrary() {
         const chosen = await engine.request("archiver.claude.extract.preview",{container:index.container,selectors:[one.selector]});
         assert.equal((await engine.request("archiver.claude.extract.commit",{plans:[chosen.plan]})).completed,1);
         const archives = await engine.request("reader.archives.query",{offset:0,limit:20});
+        if(assistantReview==="trust-folders" || assistantReview==="trust-files"){assert.equal(archives.items.length,2);sourceEvidence={kind:"trust-folders",files:2,conversations:2};return;}
         for (const row of archives.items) {
           const info = await engine.request("reader.archive.info.query",{archive:row.capability});
           info.draft.conversation_name = {state:"set",value:"Edit · " + row.title};
@@ -384,9 +523,13 @@ async function prepareRealLibrary() {
         return;
       }
       if (guideCapture) {
-        await copyFile(path.resolve("tests/fixtures/chatgpt-light-items-v2.html"), path.join(root, "Inbox", "准备收藏的对话.html"));
+        const filename = englishGuide ? "Reading notes.html" : "准备收藏的对话.html";
+        await copyFile(path.resolve("tests/fixtures/chatgpt-light-items-v2.html"), path.join(root, "Inbox", filename));
+        for (const [sample, title] of [["Qwen-轻装", englishGuide ? "A day in May" : "五月的一天"], ["Mistral-轻装", englishGuide ? "Travel plans" : "旅行计划"]]) {
+          await copyFile(path.resolve("src/ui/documents/examples/html", sample + ".html"), path.join(root, "Inbox", title + ".html"));
+        }
         const { updateRecordSystemLog } = await import("../src/adapters/library-data/record-system-log.mts");
-        await updateRecordSystemLog(root, [{ path: "Inbox/准备收藏的对话.html", recorded_at: timestamp, errors: [{ source: "exporter", code: "DEMO_ONLY", message: "演示记录 / Demonstration only: an image could not be downloaded." }] }]);
+        await updateRecordSystemLog(root, [{ path: "Inbox/" + filename, recorded_at: timestamp, errors: [{ source: "exporter", code: "DEMO_ONLY", message: "演示记录 / Demonstration only: an image could not be downloaded." }] }]);
       }
       if (selectedSurfaces.some(surface => surface.id === "archiver-workflow-normal"))
         await copyFile(path.resolve("tests/fixtures/chatgpt-light-items-v2.html"), path.join(root, "Inbox", "待解析颜色检查.html"));
@@ -427,6 +570,12 @@ async function prepareRealLibrary() {
     await writeFile(target, bytes);
     assert.equal(validateRecord("conversation", parseRecordJson(bytes.toString("utf8"))).ok, true, "Visual source must use the current Conversation Schema");
     sourceEvidence = { kind: realConversation ? "real-conversation-copy" : "derived-diagram-gallery-not-source-journey", file: path.basename(source), ...await fingerprintFile(source), ...await recordGraphFacts(root, `Conversations/${path.basename(source)}`) };
+    if (assistantReview?.startsWith("external-links-")) {
+      const level = assistantReview.slice("external-links-".length);
+      const { setTrust } = await import("../src/adapters/library-data/file-trust.mts");
+      await setTrust(root, [{ path: "Conversations/" + path.basename(source), sha256: sourceEvidence.sha256 }], level);
+      sourceEvidence.link_trust = level;
+    }
     if (sourceEmpty) assert.equal(sourceEvidence.contentful_messages, 0, "Empty-source audit must use a verified wholly empty original, not hide real branch content");
     if (searchCompanions) {
       const { prepareSearchAudit } = await import("./prepare-search-audit.mts");
@@ -561,7 +710,8 @@ function assertSurfaceGeometry(surface, viewport, page, viewportScale = 1) {
       // viewport-relative y then becomes negative; that is not evidence that
       // the 30,000px-long document suddenly stopped needing a scrollbar.
       const columnTop = Math.max(column.y, geometry.reader_toolbar.y + geometry.reader_toolbar.height);
-      const hasBodyOverflow = columnTop + column.height + 84 > viewport.height + .5;
+      // getBoundingClientRect already includes the column's 84px bottom padding.
+      const hasBodyOverflow = columnTop + column.height > viewport.height + .5;
       assert.ok(Math.abs(column.width - Math.min(900, tracks.main - 40 - (hasBodyOverflow ? 8 : 0))) <= .05, "Reader message column width drifted");
       const layout = page.reader_title_layout;
       assert.ok(layout, "Reader title measurement is absent");
@@ -621,15 +771,31 @@ function assertSurfaceGeometry(surface, viewport, page, viewportScale = 1) {
     if (geometry.archiver_selected_actions && geometry.archiver_delete_action) {
       const bar = geometry.archiver_selected_actions, last = geometry.archiver_delete_action;
       assert.ok(last.x + last.width <= bar.x + bar.width, "The final Delete action is clipped from the archive action bar");
-      const directory = geometry.archiver_new_directory;
-      for (const control of [geometry.archiver_manage_directories, bar, geometry.archiver_export_action, geometry.archiver_move_action, geometry.archiver_archive_action, last]) {
+      const directory = geometry.archiver_manage_directories;
+      for (const control of [geometry.archiver_manage_inbox, geometry.archiver_trust_source, geometry.archiver_trust_archive, bar, geometry.archiver_export_action, geometry.archiver_move_action, geometry.archiver_archive_action, last]) {
         assert.equal(control.height, directory.height, "Archive controls must share the directory button height");
         assert.equal(control.font_size, directory.font_size, "Archive action labels must share the directory button type size");
         assert.ok(control.scroll_width <= control.client_width + 1, "Archive action text must fit its control");
       }
       assert.equal(last.y, bar.y, "Delete must align vertically within the archive action group");
+      for(const [left,right] of [[geometry.archiver_open_inbox,geometry.archiver_manage_inbox],[geometry.archiver_open_conversations,directory],
+        [geometry.archiver_trust_source,geometry.archiver_source_delete],[geometry.archiver_trust_archive,geometry.archiver_export_action]]){
+        assert.ok(left.x+left.width<=right.x+1 && Math.abs(left.y-right.y)<=1,"Folder and trust controls must be adjacent and aligned");
+      }
+      for (const manager of [geometry.archiver_manage_inbox,directory])
+        assert.equal(manager.color,page.theme==="star-night"?"rgb(255, 169, 46)":"rgb(255, 255, 255)");
+      assert.ok(Math.abs(directory.y-geometry.archiver_manage_inbox.y)<=1, "Both directory buttons must align");
+      assert.ok(Math.abs(geometry.archiver_trust_source.y-bar.y)<=1,"Selection actions must share a baseline");
       const sourceDelete = geometry.archiver_source_delete;
-      assert.equal(sourceDelete.color, page.theme === "star-night" ? "rgb(255, 169, 46)" : last.color, "Source Delete must use the theme's action color");
+      assert.equal(sourceDelete.color, last.color, "Delete must use the same red in both areas");
+      assert.equal(last.color, page.theme==="star-night"?"rgb(255, 150, 142)":"rgb(165, 37, 37)");
+      assert.equal(geometry.archiver_trust_source.color,geometry.archiver_trust_archive.color);
+      const buttons=[geometry.archiver_trust_archive,geometry.archiver_export_action,geometry.archiver_move_action,geometry.archiver_archive_action,last];
+      const gaps=buttons.slice(1).map((button,i)=>button.x-buttons[i].x-buttons[i].width);
+      assert.ok(Math.max(...gaps.slice(0,3))-Math.min(...gaps.slice(0,3))<1.5, "Regular actions need equal spacing");
+      assert.ok(Math.abs(gaps[3]-gaps[0]-8)<1,"Delete needs an extra 8px");
+      const folderFilter=geometry.archiver_inbox_filter, order=geometry.archiver_source_sort;
+      assert.ok(folderFilter.x+folderFilter.width<=order.x && order.x-folderFilter.x-folderFilter.width<=10,"Inbox filter belongs beside the sort button");
       assert.equal(Number(sourceDelete.opacity), sourceDelete.disabled ? 0.48 : 1, "Source Delete must brighten only when available");
     }
     const bookmarks = viewport.width > 1600 ? 400 : viewport.width > 1320 ? 320 : 64;
@@ -669,9 +835,11 @@ function assertSurfaceGeometry(surface, viewport, page, viewportScale = 1) {
           assert(Math.abs(button.y + button.height / 2 - (gear.y + gear.height / 2)) < 1, `${name} import must align with settings`);
         }
         assert(Math.abs(platform.x - html.x - html.width - 9.4) < 1, "Import entries must retain their shared gap");
-        const remove = geometry.archiver_source_delete;
-        assert(Math.abs(remove.x - platform.x - platform.width - 9.4) < 1, "Delete follows both import controls");
-        assert(Math.abs(gear.x - remove.x - remove.width - 9.4) < 1, "Delete must remain immediately left of settings");
+        const trust = geometry.archiver_trust_source, remove = geometry.archiver_source_delete;
+        const group=geometry.archiver_file_actions;
+        assert(Math.abs(group.x-platform.x-platform.width-9.4)<1, "File group follows both import controls");
+        assert(Math.abs(remove.x-trust.x-trust.width)<1, "Trust and Delete share one outline");
+        assert(Math.abs(gear.x-group.x-group.width-9.4)<1, "File group must remain immediately left of settings");
         exactGeometry(geometry.archiver_parse_settings_button, { x: 887.2, y: 133.3, width: 26.2, height: 26.2 }, "Archiver parse settings");
         exactGeometry(geometry.archiver_parse_all, { x: 922.79, y: 132.41, width: 89.21, height: 28 }, "Archiver parse all");
       }
@@ -697,6 +865,8 @@ function visualQuery(surface, theme, language) {
   if (argumentsList.includes("--import-guide")) query.set("import-guide", "true");
   if (surface.interaction === "schedule-cards") query.set("task-card-count", String(taskCardCount));
   if (sourcePicker) query.set("source-picker", "true");
+  if (argumentsList.includes("--bookmark-later")) query.set("bookmark-later","1");
+  if (argumentsList.includes("--bookmark-automatic")) query.set("bookmark-automatic","1");
   if (searchEntryOnly) query.set("search-entry-only", "1");
   if (surface.directoryFonts) query.set("directory-fonts", "1");
   if (realConversation && !surface.interaction && !minimumLineBoundaries && !readerResources) query.set("interaction", "branch-only");
@@ -705,9 +875,14 @@ function visualQuery(surface, theme, language) {
   if (geminiReview) query.set("gemini-review", "1");
   if (argumentsList.includes("--native-diagrams")) query.set("native-diagrams", "1");
   if (argumentsList.includes("--math-glyphs")) query.set("math-glyphs","1");
+  if(assistantReview) query.set("assistant-review",assistantReview);
+  if(batchSamples && argumentsList.includes("--partial-batch"))query.set("partial-batch","1");
+  if (sourceDiscussion) query.set("source-discussion","1");
   if (readingFixes) query.set("reading-fixes", "1");
   if (argumentsList.includes("--reader-seven")) query.set("reader-seven", "1");
   if (intelligentUi) query.set("intelligent-ui", "1");
+  if (savedImageGroups) query.set("saved-image-groups", "1");
+  if (nativeAlbums) query.set("native-albums", "1");
   if (functionGraphAudit) query.set("function-graph", "1");
   if (argumentsList.includes("--search-gallery-review")) query.set("search-gallery-review", "1");
   if (dilFidelity) query.set("dil-fidelity", "1");
@@ -724,10 +899,11 @@ function visualQuery(surface, theme, language) {
   if (argumentsList.includes("--work-deliveries")) query.set("work-deliveries", "1");
   if (argumentsList.includes("--file-info")) query.set("file-info", "1");
   if (sourceRecycle) query.set("source-recycle","1");
+  if (versionGuide) query.set("version-guide",versionGuide);
   const archiveProbe = argumentsList.indexOf("--archive-content");
   if (archiveProbe !== -1) {
     const kind = argumentsList[archiveProbe + 1];
-    assert.ok(["activity", "space", "schedule", "snapshot"].includes(kind));
+    assert.ok(["activity", "space", "schedule", "snapshot", "muse-counter", "muse-space", "muse-delegation", "muse-chat", "muse-workspace", "duet-map"].includes(kind));
     query.set("archive-content", kind);
   }
   if (argumentsList.includes("--work-review")) query.set("work-review", "1");
@@ -813,13 +989,13 @@ for (const viewport of viewports) {
     }
     for (const theme of themes) {
       for (const surface of selectedSurfaces) {
-        if ((recordUi && (surface.interaction === "english-layout" || ["archiver-parse-settings-directory", "archiver-capture-time"].includes(surface.id))) || surface.interaction === "search-copy") {
+        if ((recordUi && (surface.interaction === "english-layout" || ["archiver-parse-settings-directory", "archiver-capture-time"].includes(surface.id) || assistantReview==="arrival-times" || assistantReview==="source-sort" || assistantReview==="source-rename")) || surface.interaction === "search-copy") {
           // Real settings/navigation reload Library preferences; screenshot-only theme overrides are insufficient.
           const { RecordLibraryEngineCommands } = await import("../src/engine/record-library-commands.mts");
           const commands = new RecordLibraryEngineCommands(path.join(outputRoot, "Library")).handlers();
           const context = { request: "q_visual_settings_theme", signal: new AbortController().signal, emit: async () => {} };
           const current = await commands["library.preferences.query"]({}, context);
-          if (current.theme !== theme || surface.id === "archiver-capture-time") await commands["library.preferences.commit"]({ expected_revision: current.revision, theme, ...(surface.id === "archiver-capture-time" ? { workflow_parser: { sort: "time_desc" } } : {}) }, context);
+          if (current.theme !== theme || surface.id === "archiver-capture-time") await commands["library.preferences.commit"]({ expected_revision: current.revision, theme, ...(surface.id === "archiver-capture-time" ? { workflow_parser: { sort: "time_desc",time_field:"imported_at" } } : {}) }, context);
         }
         // The prior scenario really cleared the records. Restore only this
         // owned fixture's observation index after its process has exited.
@@ -836,6 +1012,7 @@ for (const viewport of viewports) {
         ], errorFile);
         const nativeTrace = await readFile(output.replace(/\.png$/u, ".trace.txt"), "utf8");
         if (sourceRecycle) assert.match(nativeTrace,/source-recycle-passed/u);
+        if (versionGuide) assert.match(nativeTrace,/version-guide-pointer-passed/u);
         if (minimumLineBoundaries) {
           const layout = JSON.parse(await readFile(output.replace(/\.png$/u, ".text-layout.json"), "utf8"));
           assert.ok(layout.boundaries >= minimumLineBoundaries, "No vacuous pass: the real source must expose the expected user line boundaries");
@@ -844,7 +1021,7 @@ for (const viewport of viewports) {
         if (surface.interaction === "search-copy") assert.match(nativeTrace, searchEntryOnly ? /search-entry-pointer-passed/u : /search-copy-pointer-passed/u);
         if (surface.interaction === "saved-map") assert.match(nativeTrace, /reader-saved-map-pointer-passed/u);
         if (surface.interaction === "saved-works") assert.match(nativeTrace, /reader-saved-works-pointer-passed/u);
-        if (surface.interaction === "saved-cards") assert.match(nativeTrace, /reader-saved-cards-pointer-passed/u);
+        if (surface.interaction === "saved-cards") assert.match(nativeTrace, assistantReview ? /reader-assistant-pointer-passed/u : sourceDiscussion ? /reader-discussion-pointer-passed/u : /reader-saved-cards-pointer-passed/u);
         if (surface.interaction === "summary-sequences") assert.match(nativeTrace, /reader-summary-sequence-pointer-passed/u);
         if (surface.jsonGuide) assert.match(nativeTrace, /platform-import-guide-pointer-passed/u);
         if (surface.interaction === "record-compatibility") assert.match(nativeTrace, /record-compatibility-passed/u);
@@ -864,18 +1041,25 @@ for (const viewport of viewports) {
         if (surface.interaction === "history-document") assert.match(nativeTrace, /history-document-pointer-roundtrip-passed/u);
         if (surface.interaction === "license-document") assert.match(nativeTrace, /license-document-pointer-roundtrip-passed/u);
         if (surface.interaction === "bookmark-document") assert.match(nativeTrace, /bookmark-document-pointer-roundtrip-passed/u);
+        if (surface.interaction === "bookmark-upgrade") assert.match(nativeTrace, /bookmark-upgrade-passed/u);
         if (surface.interaction === "features-document") assert.match(nativeTrace, /features-document-pointer-roundtrip-passed/u);
         if (surface.interaction === "author-contact") assert.match(nativeTrace, /author-contact-native-external-passed/u);
         if (surface.interaction === "update-check") assert.match(nativeTrace, /update-check-pointer-roundtrip-passed/u);
         if (claudeContext) assert.match(nativeTrace, /claude-context-pointer-passed/u);
         if (geminiReview) assert.match(nativeTrace, /gemini-review-passed/u);
         if (argumentsList.includes("--native-diagrams")) assert.match(nativeTrace, /native-diagrams-passed/u);
+        if (savedImageGroups) assert.match(nativeTrace, /saved-image-groups-passed/u);
         if (sourceEmpty) assert.match(nativeTrace, /reader-empty-source-passed/u);
         if (claudeSource && (parserStatus || officialSourceIndex < 0)) assert.match(nativeTrace, parserStatus ? /parser-status-pointer-passed/u : /claude-empty-source-pointer-passed/u);
         if (indexReopen) assert.match(nativeTrace, /container-reopen-pointer-passed/u);
         if (sourcePicker) {
-          for (const platform of ['chatgpt', 'claude']) assert.match(nativeTrace, new RegExp(`source-picker-native-passed\\s+\\{"platform":"${platform}"`, 'u'));
-          assert.match(nativeTrace, /Official export ZIP/u); assert.match(nativeTrace, /Platform JSON/u);
+          const pickerFacts = event => nativeTrace.split(/\r?\n/u).filter(line=>line.includes("\t"+event+"\t")).map(line=>JSON.parse(line.split("\t").at(-1)));
+          const opened = pickerFacts("source-picker-native-passed"), requests = pickerFacts("source-picker-request");
+          for (const platform of ["chatgpt","deepseek","muse","gemini","claude"]) {
+            const picker=requests.find(p=>p.platform===platform);
+            assert.ok(picker && opened.some(p=>p.platform===platform && p.cancelled && p.dialog===picker.title));
+            assert.equal(picker.filter.split("|").at(-1), ["muse","gemini"].includes(platform) ? "*.zip" : "*.zip;*.json");
+          }
         }
         if (surface.interaction === "platform-json" && !surface.jsonGuide) assert.match(nativeTrace, /platform-json-pointer-passed/u);
         if (surface.interaction === "english-layout") assert.match(nativeTrace, /english-layout-language-roundtrip-passed/u);
@@ -884,7 +1068,10 @@ for (const viewport of viewports) {
         // switching. Do not demand an event that their dispatcher never runs.
         // An explicit branch gate remains strict; the normal Reader journey
         // still switches/restores branching inputs as before.
-        const dedicatedContentJourney = ["saved-cards", "saved-works", "saved-map", "schedule-cards", "analysis-links"].includes(surface.interaction);
+        if (assistantReview?.startsWith("external-links-")) assert.match(nativeTrace, /external-link-clicks-passed/u);
+        if (assistantReview === "long-nav") assert.match(nativeTrace, /long-navigation-passed/u);
+        if (assistantReview === "source-rename") assert.match(nativeTrace, /source-rename-passed/u);
+        const dedicatedContentJourney = assistantReview === "long-nav" || ["saved-cards", "saved-works", "saved-map", "schedule-cards", "analysis-links"].includes(surface.interaction);
         if (surface.route === "conversation" && sourceEvidence?.branch_points > 0 && !sourceEmpty && (!dedicatedContentJourney || requireBranch)) assert.match(nativeTrace, /reader-branch-switch-and-restore-passed/u, "A genuinely branching source must switch and restore a real Reader path; a skipped branch probe is not evidence");
         if (surface.interaction === "reader-catalog-open") {
           assert.match(nativeTrace, /reader-catalog-open-passed\s+\{"native_clicks":2,"archiver_roundtrip":true/u);
@@ -929,7 +1116,9 @@ for (const viewport of viewports) {
         }
         assert.equal(manifest.page.theme, theme);
         for (const card of manifest.page.platform_cards ?? []) {
-          assert.equal(card.background, ["kimi", "kimi-code", "claude-code"].includes(card.platform) ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)", "Use the designed logo backing, not a theme-wide inversion");
+          const backing = card.platform === "dsh" ? "rgb(16, 37, 76)"
+            : ["kimi", "kimi-code", "claude-code"].includes(card.platform) ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)";
+          assert.equal(card.background, backing, "Unexpected logo backing for " + card.platform);
           assert.equal(card.filter, "none", "Platform SVG colors must remain original");
         }
         for (const title of manifest.page.information_titles ?? []) {

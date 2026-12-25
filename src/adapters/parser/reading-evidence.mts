@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 
 import type { ByteFingerprint } from "../storage/stream.mts";
 import { inertStandaloneSvg } from "./inert-html.mts";
+import type { BookmarkStyles } from "./bookmark-styles.mts";
 
 const CARD_CLASS = "osis-mermaid-card";
 const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
@@ -146,7 +147,8 @@ export function extractMermaidCardsFromFragment(
 
 export async function extractStaticReadingEvidence(
   source: Readable,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  styles?: BookmarkStyles
 ): Promise<Readonly<{
   mermaid: readonly Readonly<{ messageId: string; messageVersion?: string; resourceKey?: string; source: string; dataUrl: string }>[];
   images: readonly Readonly<{
@@ -201,7 +203,8 @@ export async function extractStaticReadingEvidence(
 
   const finishMessage = (): void => {
     if (!messageCapture) return;
-    fragments.push({ messageId: messageCapture.messageId, ...(messageCapture.messageVersion ? { messageVersion: messageCapture.messageVersion } : {}), html: messageCapture.chunks.join("") });
+    const html = messageCapture.chunks.join("");
+    fragments.push({ messageId: messageCapture.messageId, ...(messageCapture.messageVersion ? { messageVersion: messageCapture.messageVersion } : {}), html: styles?.expand(html) ?? html });
     messageCapture = undefined;
   };
 
@@ -236,7 +239,7 @@ export async function extractStaticReadingEvidence(
         const piece = buffer.slice(0, close + "</section>".length);
         captured += piece;
         appendMessage(piece);
-        const record = parseCard(captured, currentMessageId, currentMessageVersion);
+        const record = parseCard(styles?.expand(captured) ?? captured, currentMessageId, currentMessageVersion);
         if (record) records.push(record);
         buffer = buffer.slice(close + "</section>".length);
         captured = "";
@@ -296,6 +299,8 @@ export async function extractStaticReadingEvidence(
       if (!opening) continue;
       const name = opening[1]!.toLowerCase();
       const attrs = parseAttributes(tag);
+      if (name === "script" && tag.startsWith("<script data-cloudig-paint-reader>") && styles?.attribute !== "data-cg-p")
+        throw new TypeError("Missing reading style dictionary");
       const owner = attrs["data-message-id"] ?? attrs["data-source-id"];
       const ownerVersion = attrs["data-message-version"];
       const previousId = currentMessageId;

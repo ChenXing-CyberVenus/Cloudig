@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Cloudig.Bookmarks;
 
-public sealed class BookmarkManager
+public sealed partial class BookmarkManager
 {
     private readonly string _manifestPath;
     private readonly string _artifactRoot;
@@ -24,7 +24,7 @@ public sealed class BookmarkManager
         _changelogPath = string.IsNullOrWhiteSpace(changelogPath) ? null : Path.GetFullPath(changelogPath);
     }
 
-    // Compatibility entry point: null is expanded internally to the package's 12-platform default profile.
+    // Compatibility entry point: null is expanded internally to the package's default profile.
     public Task<BookmarkManagerSummary> SummarizeAsync(CancellationToken cancellationToken = default) =>
         SummarizeCoreAsync(null, null, cancellationToken);
 
@@ -176,7 +176,7 @@ public sealed class BookmarkManager
     }
 
     // Compatibility entry point. selectedBookmarkIds == null deliberately expands to the
-    // 12 platform ids; it never expands to the 32 variant ids.
+    // platform ids; it never expands to all variant ids.
     public async Task<BookmarkTransactionResult> ExecuteAsync(
         IEnumerable<string> selectedStorePaths,
         BookmarkOperation operation,

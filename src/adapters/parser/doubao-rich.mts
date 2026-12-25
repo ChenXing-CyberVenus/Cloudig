@@ -101,7 +101,7 @@ export class DoubaoRichContent {
     let id = this.#ids.get(key); if (id) return id;
     const data = this.#urls.get(key), size = raw["embedded_bytes"];
     if (raw["status"] === "embedded" && !data) throw new TypeError("Doubao embedded resource has no saved DOM bytes");
-    id = this.pool.add({ name: raw["name"] ?? "", mime: raw["mime_type"] ?? "application/octet-stream", ...(data ? { data_url: data, ...(typeof size === "number" ? { size } : {}) } : {}),
+    id = this.pool.add({ name: raw["name"] ?? "", mime: raw["mime_type"] ?? null, ...(data ? { data_url: data, ...(typeof size === "number" ? { size } : {}) } : {}),
       ...(raw["status"] === "metadata_only" && raw["kind"] !== "image" && raw["resource_locator"] ? {metadata_only:true,identity:key} : {}),
       ...(text(raw["url"]) ? { source_url: raw["url"]! } : {}) });
     this.#ids.set(key, id); return id;

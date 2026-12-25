@@ -27,7 +27,9 @@ public static class ArchiveRecycleBoundary
             throw new InvalidDataException("Recycle path is not a managed relative path.");
         }
         var segments = managedPath.Split('/', StringSplitOptions.None);
-        bool inScope = inboxSource ? segments.Length == 2 && segments[0] == "Inbox"
+        var companion = Array.FindIndex(segments,s=>s.EndsWith(".json.assets",StringComparison.OrdinalIgnoreCase));
+        bool inScope = inboxSource ? segments[0] == "Inbox" && segments.Length>=2 && (companion<0 ||
+            companion==segments.Length-2 && segments[companion].Length > ".json.assets".Length && Regex.IsMatch(segments[^1], @"\A[a-f0-9]{64}\.bin\z"))
             : segments.Length >= 2 && segments[^1].EndsWith(".json", StringComparison.OrdinalIgnoreCase)
               && (segments[0] is "Conversations" or "Archives" || (segments[0] == "Marks" && segments.Length == 2 && MarkName.IsMatch(segments[1])));
         if (!inScope || segments.Any(segment => string.IsNullOrEmpty(segment) || segment is "." or ".." || InvalidSegment.IsMatch(segment)))
@@ -78,10 +80,13 @@ public static class ArchiveRecycleBoundary
             var bytes = file.GetProperty("bytes").GetInt64();
             var sha = file.GetProperty("sha256").GetString() ?? throw new InvalidDataException("Recycle fingerprint is missing.");
             if (kind is not ("conversation" or "mark") || !kinds.Add(kind) || !paths.Add(relative) || (kind == "mark") != relative.StartsWith("Marks/", StringComparison.Ordinal)) throw new InvalidDataException("Recycle record kinds are inconsistent.");
-            await VerifyExactFileAsync(libraryRoot, relative, bytes, sha, cancellationToken);
+            // Check later entries (the paired Mark) before the first removal.
+            // The first file is checked immediately below, with no intervening
+            // deletion. Hashing a large Conversation here too doubles its I/O.
+            if (targets.Count > 0) await VerifyExactFileAsync(libraryRoot, relative, bytes, sha, cancellationToken);
             targets.Add((relative, bytes, sha));
         }
-        // Verify every file before the first deletion, then recheck each exact file at its turn.
+        // Recheck the Mark at its own turn in case it changed after the first removal.
         var completed = 0;
         foreach (var target in targets)
         {

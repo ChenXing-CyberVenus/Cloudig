@@ -796,11 +796,17 @@ function treeMessages(payload: JsonObject, limitations: JsonObject[]): JsonObjec
     byId.set(id, node);
     order.set(id, index);
   }
+  const zero = "00000000-0000-0000-0000-000000000000";
+  const virtual = new Set(nodes.filter(n=>n["parent_id"] === zero && !byId.has(zero) && n["role"] === "system"
+    && !messages.has(String(n["id"])) && n["id"] === object(payload["chat"])?.["id"]).map(n=>String(n["id"])));
   const children = new Map<string, string[]>();
   const roots: string[] = [];
   for (const node of nodes) {
     const id = sourceText(node["id"])!;
-    const parent = sourceText(node["parent_id"]);
+    const rawParent = sourceText(node["parent_id"]);
+    if (virtual.has(id)) continue;
+    const parent = rawParent && (virtual.has(rawParent) || rawParent === zero && !byId.has(zero)) ? undefined : rawParent;
+    if (rawParent && !parent) byId.set(id,{ ...node, parent_id:"" });
     if (!parent || !byId.has(parent)) {
       roots.push(id);
       if (parent) limitations.push({ code: "source_parent_omitted", detail: "A Kimi Tree node referenced a parent omitted by the source payload" });
@@ -835,7 +841,7 @@ function treeMessages(payload: JsonObject, limitations: JsonObject[]): JsonObjec
     active.delete(id);
   };
   for (const root of roots) visit(root);
-  if (visited.size !== byId.size) throw new TypeError("Kimi Tree has no complete parent-first traversal");
+  if (visited.size + virtual.size !== byId.size) throw new TypeError("Kimi Tree has no complete parent-first traversal");
   for (const message of messages.values()) {
     const id = sourceText(message["id"])!;
     if (visited.has(id)) continue;
@@ -955,11 +961,11 @@ async function parseKimi(context: AdapterParseContext, profile: Profile, payload
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
   return {
     id,
-    version: "3.0.12",
+    version: profile === "tree" ? "3.0.14" : "3.0.13",
     family: "kimi",
     routes: [{ format: "exporter-html", platform: "kimi", payload, profile }],
     target: "cloudig/conversation/1.0.2",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", ...(profile === "tree" ? ["3.0.13"] : [])].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
   };
 }
 

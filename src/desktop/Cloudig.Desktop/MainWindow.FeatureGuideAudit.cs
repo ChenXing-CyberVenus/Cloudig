@@ -127,7 +127,7 @@ public partial class MainWindow
         switch (query["route"])
         {
             case "welcome":
-                await Shot("01-welcome", ".welcome-identities,.welcome-primary-actions", false);
+                await Shot("01-welcome", ".welcome-identities,.welcome-primary-actions,.welcome-introduction,.welcome-footer", false);
                 await Shot("09a-entry", ".welcome-identity-user");
                 await Pointer(".welcome-identity-user"); await Wait("document.querySelector('[data-identity-dialog]')");
                 await Shot("09a-identity-global", ".identity-editor-global");
@@ -140,23 +140,49 @@ public partial class MainWindow
                 await Shot("03-batch-settings", "[data-archiver-parse-settings-popover]");
                 await Pointer("[data-parse-settings-cancel]");
                 await Pointer("[data-archiver-parse-all]"); await Wait("document.querySelector('.cloudig-dialog')");
+                await Wait("document.querySelectorAll('.cloudig-parse-confirmation li input').length === 3");
+                await Pointer(".cloudig-parse-confirmation li:nth-child(2) input");
+                await Wait("document.querySelector('.cloudig-parse-selection output').textContent.endsWith('2 / 3')");
                 await Shot("03b-batch-confirm", ".cloudig-dialog"); await Pointer(".cloudig-dialog footer .cloudig-button-outline");
-                await Shot("04-entry", "[data-source-claude]");
                 await Pointer("[data-source-claude]"); await Wait("document.querySelector('[data-claude-row]')");
                 await Pointer("[data-claude-select-all]");
-                await Shot("04-claude-json", "[data-claude-search],.archiver-claude-columns,[data-claude-row],[data-claude-one-click]", false);
+                await Wait("""
+                    (() => {
+                        const button = document.querySelector('[data-claude-select-all]');
+                        const label = document.createRange();
+                        label.selectNodeContents(button);
+                        return button.getAttribute('aria-pressed') === 'true' &&
+                            label.getBoundingClientRect().right + 6 <= button.nextElementSibling.getBoundingClientRect().left;
+                    })()
+                    """);
+                await Shot("04-platform-conversations", "[data-claude-search],.archiver-claude-columns,[data-claude-row],[data-claude-one-click]", false);
                 await Pointer("[data-claude-return]");
                 await Shot("12-entry", "[data-archiver-shell-action=change-library]");
                 await Shot("13-entry", "[data-route-target='system/log']");
                 await Pointer("[data-route-target='system/log']"); await Wait("document.querySelector('[data-system-log-dialog]')");
                 await Shot("13-system-log", ".system-log-header,.system-log-error-row,.system-log-file-heading", false); await Pointer("[data-system-log-close]"); break;
             case "reader":
-                await Shot("05-reader-cover", ".reader-catalog", false);
+                await Shot("05-reader-cover", ".reader-page", false);
+                if (audit.Query.Contains("import-guide=true", StringComparison.Ordinal)) break;
                 await Pointer(".reader-row-open"); await Wait("document.querySelector('[data-reader-conversation-scroll] .cloudig-message')");
-                await Shot("06-conversation", "[data-reader-conversation-scroll]", false);
+                await Shot("06-conversation", ".reader-conversation-title,[data-reader-conversation-scroll]", false);
                 await Shot("07-toolbar", ".reader-conversation-toolbar", false);
                 await Shot("07-navigation", ".reader-conversation-navigation", false);
-                await Shot("07-branches", "[data-branch-parent]");
+                // The conversation can still change height as deferred messages are measured.
+                await Wait("""
+                    (() => {
+                        const scroll = document.querySelector('[data-reader-conversation-scroll]');
+                        const branch = scroll?.querySelector('[data-branch-parent]');
+                        if (!branch) return false;
+                        const viewport = scroll.getBoundingClientRect(), rect = branch.getBoundingClientRect();
+                        if (rect.height && rect.top >= viewport.top + 12 && rect.bottom <= viewport.bottom - 12)
+                            return true;
+                        scroll.scrollTop += (rect.top - viewport.top - 32) * scroll.offsetHeight / viewport.height;
+                        return false;
+                    })()
+                    """);
+                await Shot("07-branches", "[data-branch-parent]", false);
+                await Wait("(() => { const s=document.querySelector('[data-reader-conversation-scroll]'); if(s.scrollTop===0) return true; s.scrollTop=0; return false; })()");
                 await Shot("14-entry", ".cloudig-message-identity");
                 await Pointer(".cloudig-message-identity"); await Wait("document.querySelector('[data-identity-dialog]')");
                 await Shot("14-rename-in-conversation", ".identity-editor-header,.identity-editor-conversation"); await Pointer("[data-identity-cancel]");

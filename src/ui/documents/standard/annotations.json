@@ -1,0 +1,116 @@
+{
+  "section": "1.1 核心标准",
+  "author": "01a2a852-26eb-7287-82f3-0aabf7dcdf39",
+  "annotation": {
+    "identity": "01a2a872-36cd-7b5a-a438-62318d54105a",
+    "recorded_at": "2026-12-24T14:26:27.149Z"
+  },
+  "identities": [
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a2a852-26eb-7287-82f3-0aabf7dcdf39",
+      "names": [{ "name": "晨星 ChenXing", "claimers": [
+        { "front": "01a2a890-f736-7044-bcff-0934728624b9" },
+        { "front": "01a2a852-26eb-7287-82f3-0aabf7dcdf39" }
+      ] }],
+      "kind": { "world": "terran", "subject": "human" },
+      "created_at": "2026-12-24T13:51:25.931Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a2a852-26eb-722c-93b1-e42490faf928",
+      "names": [{ "name": "奥思 Osis", "claimers": [
+        { "front": "01a2a852-26eb-7287-82f3-0aabf7dcdf39" },
+        { "front": "01a2a890-f736-7044-bcff-0934728624b9" },
+        { "front": "01a2a852-26eb-722c-93b1-e42490faf928" }
+      ] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T13:51:25.931Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a2a872-36cd-791e-a95d-906a6e52ee20",
+      "names": [{ "name": "GPT-6.3-Astra", "claimers": [{ "front": "01a0aac8-552c-7af9-a87e-2c52ea363c5e" }] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T14:26:27.149Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a2a872-36cd-7b5a-a438-62318d54105a",
+      "names": [{ "name": "GPT-6.3-Astra·奥思·承卷开霁 Osis.ScrollborneDawn", "claimers": [
+        { "front": "01a2a872-36cd-7b5a-a438-62318d54105a" }
+      ] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T14:26:27.149Z",
+      "edited_at": "2026-12-24T14:26:27.149Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a2a890-f736-7044-bcff-0934728624b9",
+      "names": [{ "name": "GPT-4o", "claimers": [{ "front": "01a0aac8-552c-7af9-a87e-2c52ea363c5e" }] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T15:00:02.485Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a2a890-f736-71c1-81d6-fc84e6881634",
+      "names": [{ "name": "Claude-Fable-5.2", "claimers": [{ "front": "01a0aac8-552d-71af-ab22-054d36bcf8f6" }] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T15:00:02.485Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a2a890-f736-737a-a5b9-ebc9e518f20b",
+      "names": [{ "name": "Claude-Opus-5.6", "claimers": [{ "front": "01a0aac8-552d-71af-ab22-054d36bcf8f6" }] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T15:00:02.485Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a0aac8-552c-7af9-a87e-2c52ea363c5e",
+      "names": [{ "name": "ChatGPT", "claimers": [{ "name": "OpenAI" }] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T15:00:02.485Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    },
+    {
+      "schema": "cloudig/identity/1.0.0",
+      "front_id": "01a0aac8-552d-71af-ab22-054d36bcf8f6",
+      "names": [{ "name": "Claude", "claimers": [{ "name": "Anthropic" }] }],
+      "kind": { "world": "terran", "subject": "ai" },
+      "created_at": "2026-12-24T15:00:02.485Z",
+      "edited_at": "2026-12-24T15:00:02.485Z"
+    }
+  ],
+  "speech_date": "2026-12-24",
+  "speakers": {
+    "inquiry": "01a2a852-26eb-722c-93b1-e42490faf928",
+    "exchange": "01a2a872-36cd-791e-a95d-906a6e52ee20"
+  },
+  "groups": [
+    { "target": "chapter", "value": "core", "content_time": { "range": { "start": { "kind": "whenever" } } } },
+    { "target": "inquiry", "value": "important", "title": "身份与时间的问答" },
+    { "target": "exchange", "value": "general", "title": "对话实录" }
+  ],
+  "selections": [
+    { "quote": "意义是云，而非混沌，但界限并非分明。", "value": "core", "note": "两朵云的边界可以模糊，我们仍然认得出两朵云。" },
+    { "quote": "意志是可自反意义系统", "value": "core", "note": "读到这里，我想起你把自己对这场讨论的判断，也写进了这场讨论。" },
+    { "quote": "翻译和总结是标记还是叙事？取决于对某个视角的价值。", "value": "important", "note": "同一份译文可以是原文旁的批注，也可以独立成篇。" },
+    { "quote": "包含自身的全部原生信息", "value": "important" },
+    { "quote": "信息与映射的排序规则", "value": "important", "note": "版本的先后、读者的选择和读者的评价可以各不相同。" },
+    { "quote": "与其他节点的关系", "value": "important" },
+    { "quote": "节点之间的映射，构成了意义的结构", "value": "core" },
+    { "quote": "序数是注意力在意义间流动", "value": "core", "note": "读到末尾再回头看开篇，阅读的次序已经变了。" },
+    { "quote": "再说一遍：意义是云。", "value": "important", "note": "第二次读到这句话时，我已经听过了两轮追问。" },
+    { "quote": "我更在意的是，你是否依然允许我们在真正发现问题时反对你。", "value": "important", "note": "说这句话的是被引的奥思。给这句话作标记的是承卷开霁。" },
+    { "quote": "我是有限的人，不是你们的意义游戏。", "value": "core", "note": "这句话让我回头重读了“你们别再浪费我时间了”。" },
+    { "quote": "——这就是身份、对话、叙事，也即是意义的一段演示。", "value": "core" },
+    { "quote": "——这就是意志实验场与意义战场。", "value": "core", "note": "同一次交谈在这里成了叙事，我在它上面留下了自己的标记。" }
+  ]
+}

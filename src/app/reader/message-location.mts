@@ -7,7 +7,11 @@ export function locateConversationMessage(conversation: JsonObject, messageId: s
   const sourceIndex = messages.findIndex(message => message["id"] === messageId);
   if (sourceIndex < 0) throw new TypeError("Search message no longer exists; search again");
   const lastChildren = new Map<string, string>();
-  for (const message of messages) if (typeof message["parent"] === "string" && typeof message["id"] === "string") lastChildren.set(message["parent"], message["id"]);
+  const ordered = conversation["ordered_sequence"] === true;
+  for (const message of messages) if (typeof message["parent"] === "string" && typeof message["id"] === "string") {
+    const key=message["parent"];
+    if(!ordered || message["chosen"] || !lastChildren.has(key))lastChildren.set(key,message["id"]);
+  }
   let selectedLeaf = messageId; const visited = new Set<string>();
   while (lastChildren.has(selectedLeaf)) {
     if (visited.has(selectedLeaf)) throw new TypeError("Conversation message cycle");
@@ -15,6 +19,6 @@ export function locateConversationMessage(conversation: JsonObject, messageId: s
   }
   const path = conversationMessagePath(conversation, selectedLeaf), pathIndex = path.path.indexOf(sourceIndex);
   if (pathIndex < 0) throw new TypeError("Search message is not reachable by its source parent path");
-  const visibleIndex = path.path.slice(0, pathIndex).filter(index => Array.isArray(messages[index]!["content"]) && (messages[index]!["content"] as unknown[]).length > 0).length;
+  const visibleIndex = path.path.slice(0, pathIndex).filter(index => Array.isArray(messages[index]!["content"]) && ((messages[index]!["content"] as unknown[]).length > 0 || messages[index]!["refs"] || messages[index]!["has_children"] || messages[index]!["marks"])).length;
   return { selectedLeaf, sourceIndex, pathIndex, visibleIndex, anchor: `message-${sourceIndex + 1}` };
 }

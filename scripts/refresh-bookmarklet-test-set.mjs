@@ -17,6 +17,7 @@ import {
 } from "./archive-bookmarklet-targets.mjs";
 import {
   bookmarkletPlatforms,
+  platformTrials,
   claudeLayoutVariants
 } from "./bookmarklet-layout.mjs";
 import {
@@ -50,7 +51,8 @@ const platformLabels = Object.freeze({
   qwen: "Qwen",
   zai: "Z.ai",
   yuanbao: "腾讯元宝",
-  claude: "Claude"
+  claude: "Claude",
+  muse: "Muse"
 });
 
 const profileLabels = Object.freeze({
@@ -74,10 +76,11 @@ const profileNumbers = Object.freeze({
  * This list controls acceptance metadata only. It must never reduce the files
  * copied into candidate/test: the one-click installer treats its sibling
  * .min.js files as the complete managed set and removes managed bookmarks that
- * are absent. The generated directory must therefore always contain all 32
+ * are absent. The generated directory must therefore always contain all
  * current artifacts and must never be edited by hand.
  */
-export const pendingBookmarkletTestIds = Object.freeze([]);
+export const pendingBookmarkletTestIds = Object.freeze([
+]);
 
 function currentTargets() {
   validateBookmarkletTargets(bookmarkletTargets);
@@ -89,6 +92,7 @@ function currentTargets() {
   assert.ok(claudeLight, "Claude candidate Light target is missing");
 
   const targets = [
+    ...platformTrials,
     ...bookmarkletTargets.map((target) => ({
       id: `${target.id}:light`,
       platform: target.id,
@@ -114,9 +118,9 @@ function currentTargets() {
       }))
   ];
 
-  assert.equal(targets.length, 32, "Current acceptance matrix must contain 32 artifacts");
-  assert.equal(targets.filter((target) => target.profile === "light").length, 12);
-  assert.equal(targets.filter((target) => target.profile === "full").length, 12);
+  assert.equal(targets.length, 34, "Current acceptance matrix must contain 34 artifacts");
+  assert.equal(targets.filter((target) => target.profile === "light").length, 13);
+  assert.equal(targets.filter((target) => target.profile === "full").length, 13);
   assert.equal(targets.filter((target) => target.profile === "all-branches").length, 8);
   assert.equal(new Set(targets.map((target) => target.id)).size, targets.length);
   return targets;

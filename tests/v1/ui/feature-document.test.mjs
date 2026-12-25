@@ -5,6 +5,24 @@ import { JSDOM } from 'jsdom';
 import { compileFeatureDocument,featureFigures } from '../../../scripts/build-feature-document.mjs';
 import { mountFeatureDocument,screenshotNeedsZoom } from '../../../src/ui/shell/pages/document/features.js';
 
+test('new feature manuscripts keep their own captions and never receive an old extra figure',()=>{
+  for (const language of ['zh-CN','en']) {
+    const input = '# Guide\n\n### 4.2 Person\n\nText\n\n![Diagram](02-archiver.webp)\n\n*Author caption*\n\n![Name](14-rename-in-conversation.png)';
+    const result = compileFeatureDocument(input, language).sections.map(s=>s.html).join('');
+    assert.match(result, /<figcaption>Author caption<\/figcaption>/);
+    assert.equal(result.match(/data-feature-figure=/g).length,2);
+  }
+});
+
+test('the folder reference keeps its reading level when the trust chapter shifts the numbering',()=>{
+  for (const [lang, label] of [['zh-CN','九、采云文件夹里有什么'],['en','9. Inside the Cloudig Folder']]) {
+    const input = '# Guide\n\nIntro\n\n## Contents\n\n## 8. System Log\n\n## ' + label;
+    const sections = compileFeatureDocument(input,lang).sections;
+    assert.equal(sections.at(-2).value,'important');
+    assert.equal(sections.at(-1).value,'general');
+  }
+});
+
 test('Zoom requires a visible image and a useful actual size gain',()=>{
   assert.equal(screenshotNeedsZoom(220,70,220,70),false);
   assert.equal(screenshotNeedsZoom(220,70,219.5,69.8),false);
@@ -17,10 +35,12 @@ test('Zoom requires a visible image and a useful actual size gain',()=>{
 test('Features retains the complete authored sections; only publication scaffolding and captions change',async()=>{
   const source=await readFile('src/ui/documents/features/zh-CN.md','utf8'),publication=compileFeatureDocument(source,'zh-CN');
   assert.equal(publication.sections.filter(s=>s.rank===3).length,[...source.matchAll(/^### /gmu)].length);
-  assert.equal(publication.sections.filter(s=>s.rank===2).length,11);
+  assert.equal(publication.sections.filter(s=>s.rank===2).length,1+[...source.matchAll(/^## (?!配图清单)/gmu)].length);
   const text=new JSDOM(publication.sections.map(s=>s.html).join('')).window.document.body.textContent;
   for(const required of ['新档案默认没有内容时间','前三个开关共同圈定范围','这一篇对话里的身份','CloudigLibrary.json','Osis.FuckOrFlee','Osis.ClearWordsCarryCloud','晨星.CyberVenus'])assert(text.includes(required));
-  assert(!text.includes('配图清单'));assert(source.includes('配图清单'));
+  assert(!text.includes('配图清单'));
+  const withChecklist=compileFeatureDocument(source+'\n\n## 配图清单\n\n制作备注不应出现在阅读版。\n','zh-CN');
+  assert.deepEqual(withChecklist.sections,publication.sections);
   const doc=new JSDOM(publication.sections.map(s=>s.html).join('')).window.document;
   assert.equal(doc.querySelectorAll('[data-feature-figure]').length,17);
   assert.deepEqual(new Set([...doc.querySelectorAll('[data-feature-figure]')].map(n=>n.dataset.featureFigure)),new Set(Object.keys(featureFigures)));

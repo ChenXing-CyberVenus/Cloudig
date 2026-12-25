@@ -1,3 +1,4 @@
+import { selectedSequence } from "../../core/records/reading-sequence.mts";
 import { containerDisplay } from "../../core/records/content-container.mts";
 // Shared, side-effect-free projection of already validated conversations.
 // Desktop validation stays in view-model.mts; the documentation site validates
@@ -9,7 +10,7 @@ import { isJsonObject } from "../../core/contracts/types.mts";
 import resourceLimits from "../../core/contracts/machine/resource-limits.json" with { type: "json" };
 import type { RecordPresentation } from "../../core/records/presentation.mts";
 import { blockHtml, htmlResourceImages } from "../../core/records/html-resources.mts";
-import { conversationImages } from '../../core/records/conversation-images.mts';
+import { conversationIllustrations } from '../../core/records/conversation-images.mts';
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { blockCategory } from "./content-selection.mts";
 import { isSummaryContent } from "./summary-sequence.mts";
@@ -88,6 +89,7 @@ export function conversationMessagePath(conversation: JsonObject, selectedLeaf?:
   controls: ReadonlyMap<number, JsonObject>;
 }> {
   const messages = conversation["messages"] as JsonObject[];
+  if (conversation["ordered_sequence"]===true) return selectedSequence(messages,selectedLeaf,branchChoices);
   const hasIds = messages.some((message) => typeof message["id"] === "string");
   if (!hasIds) return { tree: false, path: messages.map((_, index) => index), leaves: [], controls: new Map() };
   const byId = new Map<string, number>();
@@ -256,7 +258,15 @@ function primarySummary(block: JsonObject): string | undefined {
   if (type === "attachment") return text(block["text"]);
   if (type === "diagram") return text(block["source"]) ?? (text(block["html"]) ? htmlSummary(text(block["html"])!) : undefined);
   if (type === "unknown") return text(block["text"]);
-  if (containerDisplay(block)) return text(block["title"]) ?? text(block["source"]);
+  if (containerDisplay(block)) {
+    const data = object(block["data"]), input = object(data?.["input"]);
+    // Quoted context, a cover or a voice label must not displace the author's
+    // own words. A schema discriminator is never a human-facing caption.
+    if (["muse.ai_reply","muse.ai_voice","muse.ai_file_cover","claude.ai_duet_thread"].includes(String(block["source"]))) return;
+    const caption = text(block["title"] ?? data?.["title"] ?? data?.["choice"] ?? data?.["summary"] ??
+      input?.["title"] ?? input?.["header_title"] ?? data?.["fallback_text"] ?? data?.["fallback"]);
+    return caption ? markdownSummary(caption).trim() || undefined : undefined;
+  }
   return undefined;
 }
 
@@ -282,6 +292,29 @@ function excerpt(value: string | undefined, limit: number): string | undefined {
   const points: string[] = [];
   for (const point of normalized) { points.push(point); if (points.length > limit) break; }
   return points.length <= limit ? normalized : `${points.slice(0, Math.max(1, limit - 1)).join("")}…`;
+}
+
+/** Quote only public content. A hidden process, raw payload or an unrelated
+ * adjacent message cannot stand in for a source that did not survive. */
+function quotedText(message: JsonObject, resources: ReadonlyMap<string,JsonObject>): string | undefined {
+  const blocks = Array.isArray(message["content"]) ? message["content"].filter(isJsonObject) : [];
+  let caption: string | undefined;
+  for (const block of blocks) {
+    if (blockCategory(block) !== "content") continue;
+    const kind = block["type"];
+    if (kind === "text" || kind === "markdown" || kind === "html") {
+      const line = primarySummary(block);
+      if (line) return line;
+    }
+    if (caption) continue;
+    const resource = resources.get(String(block["resource"] ?? ""));
+    const data = object(block["data"]), input = object(data?.["input"]);
+    const title = Array.isArray(input?.["blocks"]) ? input["blocks"].filter(isJsonObject).find(b => b["type"] === "header") : undefined;
+    caption = text(block["caption"]) ?? text(block["alt"]) ?? text(resource?.["name"])
+      ?? text(title?.["text"]) ?? text(input?.["title"]) ?? text(input?.["name"]) ?? text(input?.["text"])
+      ?? primarySummary(block);
+  }
+  return caption;
 }
 
 function party(message: JsonObject, resolved: ResolvedArchiveView | RecordPresentation): JsonObject {
@@ -324,18 +357,9 @@ function navigation(
   return result;
 }
 
-export function buildConversationPageCore(
-  input: ConversationViewSource & ConversationViewPageInput,
-  conversation: JsonObject
-): JsonObject {
-  boundedPage(input.page, resourceLimits.reader_message_page_max);
-  boundedPage(input.navigationPage, resourceLimits.reader_navigation_page_max);
-  boundedPage(input.branchPage, resourceLimits.reader_branch_page_max);
-  const summaryCharacters = input.navigationSummaryCharacters ?? 96;
-  if (!Number.isSafeInteger(summaryCharacters) || summaryCharacters < 8) {
-    throw new RangeError("Navigation summary limit must be a safe integer of at least eight characters");
-  }
-  const session = input.session ?? DEFAULT_READER_SESSION;
+// One layout per open record. A new path, visibility filter or summary width
+// replaces it. Paging reuses the indices, never previously returned UI rows.
+function prepareLayout(input: ConversationViewSource, conversation: JsonObject, session: ReaderSessionPreferences, summaryCharacters: number) {
   const messages = conversation["messages"] as JsonObject[];
   const resources = new Map<string, JsonObject>();
   for (const raw of Array.isArray(conversation["resources"]) ? conversation["resources"] : []) {
@@ -366,18 +390,34 @@ export function buildConversationPageCore(
       // Keep source references here. Expensive clones and reference expansion belong only to the requested page.
       return [{ value: block, anchor: `${messageAnchor}-process-${blockIndex + 1}` }];
     });
-    if (blocks.length === 0) return [];
+    if (blocks.length === 0 && !(entry.blocks.length === 0 && (entry.message["marks"] || entry.message["refs"] || entry.message["has_children"]))) return [];
     return [{
       anchor: messageAnchor,
       source_index: entry.sourceIndex,
       ...(typeof entry.message["id"] === "string" ? { id: entry.message["id"] } : {}),
-      party: party(entry.message, input.resolved),
+      party: (() => {
+        const actor=party(entry.message,input.resolved);
+        const portrait=resources.get(String(actor["portrait"]));
+        return portrait ? {...actor, portrait:resourceView(portrait)} : actor;
+      })(),
+      ...Object.fromEntries(["marks","refs","inside","level","included_id","has_children"].filter(k=>entry.message[k]!==undefined).map(k=>[k,entry.message[k]!])) ,
       ...(entry.mode ? {request_mode:entry.mode["text"]!} : {}),
       ...(text(entry.message["model"]) ? { model: text(entry.message["model"])! } : {}),
       ...(text(entry.message["timestamp"]) ? { timestamp: text(entry.message["timestamp"])! } : {}),
       blocks
     }];
   });
+  const discussionOwners=new Map<string,JsonObject>();
+  for(const item of visible)if(typeof item.id==="string")discussionOwners.set(item.id,item);
+  for (const [i,item] of visible.entries()){
+    const current:JsonObject=item, previous:JsonObject|undefined=visible[i-1];
+    if (current["inside"] && current["inside"]!==previous?.["inside"]) current["discussion_start"]=true;
+    const owner=discussionOwners.get(String(current["inside"]??""));
+    if(owner&&current["id"]){
+      owner["first_child"]??=current["id"];
+      owner["discussion_count"]=Number(owner["discussion_count"]??0)+1;
+    }
+  }
   const visibleBySource = new Map(visible.map((entry) => [entry.source_index, entry as JsonObject]));
   for (const [sourceIndex, control] of branch.controls) {
     const start = branch.path.indexOf(sourceIndex);
@@ -407,7 +447,7 @@ export function buildConversationPageCore(
   for (const entry of visible) {
     const sourceMessage = messages[entry.source_index]!;
     const rawBlocks = sourceMessage["content"] as JsonObject[];
-    const eligible = entry.party["role"] === "assistant" && rawBlocks.length > 0 && rawBlocks.every(isSummaryContent)
+    const eligible = !sourceMessage["inside"] && !sourceMessage["refs"] && !sourceMessage["marks"] && !sourceMessage["has_children"] && entry.party["role"] === "assistant" && rawBlocks.length > 0 && rawBlocks.every(isSummaryContent)
       && !Array.isArray((entry as JsonObject)["branch_controls"]);
     if (!eligible) { previousSummary = undefined; continue; }
     if (previousSummary) {
@@ -433,7 +473,7 @@ export function buildConversationPageCore(
     const source = messages[entry.source_index]!, content = source['content'] as JsonObject[];
     const statusOnly = content.length > 0 && content.every(b => b['type'] === 'status');
     const ownThinking = content.length > 0 && content.every(b => blockCategory(b) === 'reasoning' && !(isJsonObject(b['party']) && b['party']['role'] === 'system'));
-    const eligible = entry.party['role'] === 'assistant' && !Array.isArray((entry as JsonObject)['branch_controls']);
+    const eligible = !source['inside'] && !source['marks'] && !source['refs'] && !source['has_children'] && entry.party['role'] === 'assistant' && !Array.isArray((entry as JsonObject)['branch_controls']);
     const previous = previousProcess && messages[previousProcess.source_index]!;
     const directlyNext = previous && (text(source['id']) && text(previous['id']) ? source['parent'] === previous['id'] : entry.source_index === previousProcess!.source_index + 1);
     const continued = eligible && previousProcess && directlyNext && JSON.stringify(entry.party) === JSON.stringify(previousProcess.party)
@@ -445,28 +485,97 @@ export function buildConversationPageCore(
       previousProcess = entry;
     } else { previousProcess = undefined; processActor = undefined; }
   }
-  const pageMessages = visible.slice(input.page.offset, input.page.offset + input.page.limit).map(entry => ({
-    ...entry,
-    ...(summarySequences.has(entry.source_index) ? { summary_sequence: summarySequences.get(entry.source_index)! } : {}),
-    ...(assistantContinuations.has(entry.source_index) ? { assistant_continuation: true } : {}),
-    blocks: entry.blocks.map(block => ({ ...blockView(block.value, resources, sources, session)!, anchor: block.anchor }))
-  }));
   const messageIndex = new Map(messages.map((message, index) => [message["id"], index]));
+  const previews = new Map<string,JsonObject>();
+  function preview(id: string): JsonObject {
+    const known = previews.get(id);
+    if (known) return known;
+    const index = messageIndex.get(id), target = index === undefined ? undefined : messages[index];
+    if (!target) return { missing:true };
+    const author = party(target, input.resolved);
+    const line = excerpt(quotedText(target, resources), 160);
+    const result: JsonObject = {
+      ...(author["name"] ? {name:author["name"]} : {}),
+      ...(line ? {excerpt:line} : {})
+    };
+    previews.set(id,result);
+    return result;
+  }
   const leaves = branch.leaves.map((id) => {
     const index = messageIndex.get(id) ?? -1;
     const content = index >= 0 ? messages[index]!["content"] as JsonObject[] : [];
     const summary = content.map((block) => primarySummary(block)).find((value) => value !== undefined);
     return { id, source_index: index, ...(excerpt(summary, summaryCharacters) ? { text: excerpt(summary, summaryCharacters)! } : {}) };
   });
-  const branchLeaves = leaves.slice(input.branchPage.offset, input.branchPage.offset + input.branchPage.limit);
   const visibleOffsets = new Map(visible.map((entry, offset) => [entry.source_index, offset]));
   const allNavigation = navigation(pathMessages, session, summaryCharacters).map(entry => ({ ...entry,
     ...(visibleOffsets.has(Number(entry["source_index"])) ? { message_offset: visibleOffsets.get(Number(entry["source_index"]))! } : {}) }));
+  const source = object(conversation["source"])!;
+  const museExport = conversation["platform"] === "muse" && source["format"] === "zip-container";
+  const workspace = museExport ? [...resources.values()].filter(resource => {
+    const name = object(resource["original"])?.["name"];
+    return typeof name === "string" && name.startsWith("workspace/");
+  }) : [];
+  const illustrations = conversationIllustrations(conversation);
+  const art = illustrations.art.map(({ image, caption, frames }) => ({
+    ...resourceView(image), caption, ...(frames ? { frames: resourceView(frames) } : {})
+  }));
+  const workspaceIds = new Set(workspace.map(resource => resource["id"]));
+  const totals = {
+    total_canonical: messages.filter(m=>!m["included_id"]).length,
+    total_contentful: messages.filter(message => Array.isArray(message["content"]) && message["content"].length > 0).length,
+    empty_messages: messages.filter(message => ["user", "assistant"].includes(String(message["role"])) && Array.isArray(message["content"]) && message["content"].length === 0).length
+  };
+  return { branch, visible, preview, summarySequences, assistantContinuations, resources, sources, leaves, allNavigation, source, museExport, workspace, illustrations, art, workspaceIds, totals };
+}
+
+type PageLayoutCache = { current?: { key: string; conversation: JsonObject; resolved: ConversationViewSource["resolved"]; layout: ReturnType<typeof prepareLayout> } };
+
+export function buildConversationPageCore(
+  input: ConversationViewSource & ConversationViewPageInput,
+  conversation: JsonObject, cache?: PageLayoutCache
+): JsonObject {
+  boundedPage(input.page, resourceLimits.reader_message_page_max);
+  boundedPage(input.navigationPage, resourceLimits.reader_navigation_page_max);
+  boundedPage(input.branchPage, resourceLimits.reader_branch_page_max);
+  const summaryCharacters = input.navigationSummaryCharacters ?? 96;
+  if (!Number.isSafeInteger(summaryCharacters) || summaryCharacters < 8) {
+    throw new RangeError("Navigation summary limit must be a safe integer of at least eight characters");
+  }
+  const session = input.session ?? DEFAULT_READER_SESSION;
+  const key = JSON.stringify([session,summaryCharacters]);
+  const cached = cache?.current;
+  const layout = cached?.key === key && cached.conversation === conversation && cached.resolved === input.resolved
+    ? cached.layout : prepareLayout(input, conversation, session, summaryCharacters);
+  if (cache && cache.current?.layout !== layout) cache.current = { key, conversation, resolved:input.resolved, layout };
+  const { branch, visible, preview, summarySequences, assistantContinuations, resources, sources, leaves, allNavigation, source, museExport, workspace, illustrations, art, workspaceIds, totals } = layout;
+  const pageMessages = visible.slice(input.page.offset, input.page.offset + input.page.limit).map(entry => {
+    const row: JsonObject = entry;
+    const owner = row["discussion_start"] && text(row["inside"]);
+    const original = text(row["included_id"]);
+    return {
+      ...entry, party: { ...entry.party },
+      ...(owner ? {parent_preview:preview(owner)} : {}),
+      ...(original ? {original_preview:preview(original)} : {}),
+      ...(Array.isArray(row["refs"]) ? {refs:row["refs"].filter(isJsonObject).map(ref =>
+        ({...preview(String(ref["id"])), ...ref}))} : {}),
+      ...(summarySequences.has(entry.source_index) ? { summary_sequence: summarySequences.get(entry.source_index)! } : {}),
+      ...(assistantContinuations.has(entry.source_index) ? { assistant_continuation: true } : {}),
+      blocks: entry.blocks.map(block => {
+        const view = blockView(block.value, resources, sources, session)!;
+        // The callback belongs to this source message. Its human respondent
+        // uses the same resolved Library/Mark presentation even across pages.
+        if (block.value["source"] === "chat.mistral.ai_callback")
+          view["respondent"] = party({role:"user"}, input.resolved);
+        return { ...view, anchor: block.anchor };
+      })
+    };
+  });
+  const branchLeaves = leaves.slice(input.branchPage.offset, input.branchPage.offset + input.branchPage.limit).map(item=>({...item}));
   const navigationEntries = allNavigation.slice(
     input.navigationPage.offset,
     input.navigationPage.offset + input.navigationPage.limit
-  );
-  const source = object(conversation["source"])!;
+  ).map(item=>({...item}));
   return {
     schema: "cloudig/conversation-view/1.0.0",
     ...(conversation["conversation_id"] ? { conversation_id: conversation["conversation_id"]! } : { archive: conversation["archive"]! }),
@@ -474,6 +583,8 @@ export function buildConversationPageCore(
       ...(input.resolved.conversationName ? { title: input.resolved.conversationName } : {}),
       ...(conversation["provider"] !== undefined ? { provider: conversation["provider"]! } : {}),
       platform: conversation["platform"]!,
+      ...(conversation["style"] ? { style: conversation["style"] } : {}),
+      ...(conversation["marks"]?{marks:conversation["marks"]}:{}),
       models: [...("headerModels" in input.resolved ? input.resolved.headerModels ?? input.resolved.models : input.resolved.models)],
       content_time: structuredClone(input.resolved.contentTime as unknown as JsonObject),
       source_file: source["file"]!,
@@ -504,14 +615,14 @@ export function buildConversationPageCore(
       limit: input.page.limit,
       returned: pageMessages.length,
       total_visible: visible.length,
-      total_canonical: messages.length,
-      total_contentful: messages.filter(message => Array.isArray(message["content"]) && message["content"].length > 0).length,
-      empty_messages: messages.filter(message => ["user", "assistant"].includes(String(message["role"])) && Array.isArray(message["content"]) && message["content"].length === 0).length,
+      ...totals,
       has_previous: input.page.offset > 0,
       has_next: input.page.offset + pageMessages.length < visible.length
     },
     messages: pageMessages,
-    conversation_images: conversationImages(conversation).map(resourceView),
+    ...(art.length?{conversation_art:art}:{}),
+    conversation_images: illustrations.unplaced.filter(r => !workspaceIds.has(r["id"])).map(resourceView),
+    ...(museExport ? { workspace_files: workspace.map(resourceView) } : {}),
     navigation: {
       offset: input.navigationPage.offset,
       limit: input.navigationPage.limit,

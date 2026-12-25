@@ -32,6 +32,10 @@ public sealed class ExampleDownloadClient(HttpClient? http = null)
     }
     public async Task<VerifiedDownloadResult> DownloadAsync(string catalogFile, string libraryRoot, string example, string format, Action<DownloadProgress>? progress, CancellationToken token)
     {
+        if (new FileInfo(catalogFile).Length > MaximumCatalogBytes) throw new InvalidDataException("Example catalog exceeds its bound.");
+        using var local=JsonDocument.Parse(await File.ReadAllBytesAsync(catalogFile,token));
+        if(local.RootElement.TryGetProperty("transport",out _))
+            return await new ExamplePacks(_http).Save(local.RootElement,libraryRoot,example,format,progress,token);
         var file = await PublishedFileAsync(catalogFile,example,format,token);
         var relative = file.GetProperty("path").GetString()!;
         var segment = format == "html" ? "html" : "records";

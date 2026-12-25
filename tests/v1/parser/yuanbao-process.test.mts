@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -53,7 +54,7 @@ test("latest Yuanbao source preserves every old/new public reasoning group, para
       const payload = bookmarkPayload(source,"yuanbao-export-data") as JsonObject;
       const extracted = await extractHtmlRecord({ filePath, temporaryRoot: path.resolve("tests/private/schema-rebuild") });
       const record = assembleConversationRecord({ ...extracted, parserVersion: PARSER_VERSION, timestamp: "2026-09-19T00:00:00Z" });
-      const records = (record["messages"] as JsonObject)["items"] as JsonObject[];
+      const records = messageDefinitions(record);
       assert.equal(records.length, (payload["messages"] as JsonObject[]).length);
       for (const message of payload["messages"] as JsonObject[]) {
         if (!message["public_reasoning_html"]) continue;

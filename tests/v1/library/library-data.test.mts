@@ -83,8 +83,8 @@ test("clean Library creation uses one transaction and freezes Dawn defaults", as
     assert.deepEqual(parse["claude"], parse["ordinary"]);
     assert.deepEqual(pair.library["workflow"], {
       parser: { sort: "time_desc", time_field: "file_modified_at" },
-      archiver: { sort: "time_desc", time_field: "cloudig_edited_at" },
-      reader: { sort: "time_desc", time_field: "cloudig_edited_at" },
+      archiver: { sort: "time_desc", time_field: "file_modified_at" },
+      reader: { sort: "time_desc", time_field: "file_modified_at" },
       claude: { sort: "time_desc", time_field: "updated_at" }
     });
     const terran = pair.time["terran_values"] as JsonObject;

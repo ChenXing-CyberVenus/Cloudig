@@ -35,6 +35,55 @@ export class ChatGptWork {
     }
   }
 
+  // Each caller supplies exactly one linear path or one tree turn. A link
+  // must name a unique group and step here. Never join across branches.
+  readonly #operations = new WeakMap<JsonObject, JsonObject[]>();
+  readonly #joined = new WeakSet<JsonObject>();
+  linkSteps(items: JsonObject[]): void {
+    let first = 0;
+    for (let i = 0; i <= items.length; i++) {
+      if (i < items.length && items[i]!["kind"] !== "user") continue;
+      if (first < i) this.#linkRun(items.slice(first, i));
+      first = i + 1;
+    }
+  }
+
+  #linkRun(items: JsonObject[]): void {
+    const steps = new Map<string, JsonObject | null>();
+    for (const item of items) {
+      const group = item["activity_group"], owner = text(item["message_id"]);
+      if (item["kind"] !== "thinking" || !owner || !isJsonObject(group)) continue;
+      for (const step of rows(group["items"])) {
+        const key = JSON.stringify([owner, step["id"]]);
+        steps.set(key, steps.has(key) ? null : step);
+      }
+    }
+    for (const item of items) {
+      const data = item["tool_activity"];
+      if (!isJsonObject(data) || !text(data["group_step_id"])) continue;
+      const step = steps.get(JSON.stringify([data["group_message_id"], data["group_step_id"]]));
+      if (!step || item["text"] || item["kind"] !== "tool") continue;
+      const operations = this.#operations.get(step) ?? [];
+      operations.push(...this.operations(item));
+      this.#operations.set(step, operations);
+      this.#joined.add(item);
+    }
+  }
+  operations(item: JsonObject): JsonObject[] {
+    const data = item["tool_activity"];
+    if (!isJsonObject(data) || this.#joined.has(item)) return [];
+    const tool = isJsonObject(data["invoked_resource"]) ? data["invoked_resource"] : {};
+    const name = text(item["name"]) || text(tool["app_name"]);
+    const screens = rows(data["browser_screenshots"]);
+    const details = screens.map(r => text(r["tool_summary"])).filter(Boolean);
+    const providers = [...new Set(screens.map(r => text(r["provider"])).filter(Boolean))];
+    const status = text(data["status"]);
+    const output = [text(item["text"]), ...providers, status].filter(Boolean).join("\n");
+    return [{ type: "tool", kind: "activity", ...(name ? {name} : {}),
+      ...(details.length ? {title:details.join("\n")} : name ? {title:name} : {}),
+      ...(status ? {status} : {}), ...(output ? {output} : {}) }];
+  }
+
   publicSteps(item: JsonObject, reference: (source: JsonObject) => string | undefined): JsonObject | undefined {
     const group = item["activity_group"];
     if (!isJsonObject(group)) return;
@@ -42,10 +91,12 @@ export class ChatGptWork {
     for (const step of rows(group["items"])) {
       const title = text(step["label"]) || text(step["toolName"]) || text(step["type"]);
       const queries = Array.isArray(step["queries"]) ? step["queries"].map(q => isJsonObject(q) ? text(q["query"] ?? q["text"]) : text(q)).filter(Boolean) : [];
-      const detail = [text(step["toolName"]), ...queries].filter(v => v && v !== title).join("\n");
+      const service=text(step["namespace"])||text(step["connectorId"]);
+      const detail = [...new Set([service,text(step["toolName"]),...queries].filter(v=>v&&v!==title))].join("\n");
       const refs = [...new Set(rows(step["resources"]).flatMap(row => reference(row) ?? []))];
       if (title) content.push({ type: "text", text: [title, detail].filter(Boolean).join("\n") });
       else if (detail) content.push({ type: "text", text: detail });
+      content.push(...this.#operations.get(step) ?? []);
       if (refs.length) content.push({ type: "citations", sources: refs });
     }
     if (content.length) return { type: "status", title: text(group["title"]) || text(item["title"]) || "Work", content };

@@ -3,7 +3,7 @@ import type { RecordPresentation } from "../../core/records/presentation.mts";
 import { recordContentTimeOrder, compareRecordContentTimes } from "../../core/records/time-display.mts";
 
 export type RecordArchiveFact = Readonly<{ path: string; id: string; sha256: string; markSha: string | null; bytes: number; mtimeNs: string; messages: number; resources: number; header: JsonObject; mark?: JsonObject; resolved: RecordPresentation; access: "normal" | "read_only_conflict" }>;
-export const RECORD_ARCHIVE_TIME_FIELDS = Object.freeze(["json_modified", "cloudig_edited", "json_created", "source_captured", "message_start", "message_end", "content_start", "content_end"] as const);
+export const RECORD_ARCHIVE_TIME_FIELDS = Object.freeze(["json_modified", "cloudig_edited", "json_created", "last_parsed_at", "source_captured", "message_start", "message_end", "content_start", "content_end"] as const);
 export type RecordArchiveTimeField = typeof RECORD_ARCHIVE_TIME_FIELDS[number];
 export const RECORD_ARCHIVE_LOCATIONS = Object.freeze(["conversations", "archives"] as const);
 export type RecordArchiveLocation = typeof RECORD_ARCHIVE_LOCATIONS[number];
@@ -14,7 +14,7 @@ const compare = (a: string | bigint | number, b: typeof a) => a === b ? 0 : a < 
 export const recordArchiveDirectory = (file: string) => file.split("/").slice(1, -1).join("/");
 export function recordArchiveTimes(fact: RecordArchiveFact): JsonObject {
   const lifecycle = object(fact.header["lifecycle"]), source = object(fact.header["source"]), messages = object(fact.header["message_time"]), result: JsonObject = {};
-  for (const [key, value] of Object.entries({ json_created_at: lifecycle["first_parsed_at"], json_edited_at: fact.resolved.effectiveEditedAt, source_captured_at: source["captured_at"], message_start: messages["start"], message_end: messages["end"] ?? messages["start"] })) if (value !== undefined) result[key] = value;
+  for (const [key, value] of Object.entries({ json_created_at: lifecycle["first_parsed_at"], last_parsed_at: lifecycle["last_parsed_at"], json_edited_at: fact.resolved.effectiveEditedAt, source_captured_at: source["captured_at"], message_start: messages["start"], message_end: messages["end"] ?? messages["start"] })) if (value !== undefined) result[key] = value;
   return result;
 }
 export function queryRecordArchives(facts: readonly RecordArchiveFact[], query: RecordArchiveQuery): Readonly<{ total: number; rows: readonly RecordArchiveFact[] }> {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { archiveRanges, REF_TYPE } from "./archive-refs.mts";
 import { createReadStream } from "node:fs";
 import { mkdir, mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
 import path from "node:path";
@@ -11,8 +12,10 @@ import { adapterBundleSnapshot, fallbackPayloadId, findSourceAdapter } from "../
 import type { ExporterExtensions, SourceAdapter } from "../../app/parser/adapter.mts";
 import type { ByteFingerprint } from "../storage/stream.mts";
 import { extractStaticReadingEvidence } from "./reading-evidence.mts";
+import { readBookmarkStyles, type BookmarkStyles } from "./bookmark-styles.mts";
 import { parseStreamingJson } from "./json-object-stream.mts";
 import { parseRecordJson } from "../../core/records/json.mts";
+import { CLAUDE_SECTION_TYPE, restoreClaudeSection } from "./claude-storage.mts";
 import { BYTE_SECTION_TYPE, restoreBookmarkSection, type ScriptLocation } from "./bookmark-storage.mts";
 import { exporterCapture, type CapturedSourceTime } from "../../core/records/source-time.mts";
 
@@ -45,20 +48,47 @@ async function hashReadable(
   phase: "fingerprint" | "extract",
   onProgress?: (phase: "fingerprint" | "extract", completed: number, total: number) => void,
   signal?: AbortSignal
-): Promise<ByteFingerprint> {
+): Promise<{ fingerprint: ByteFingerprint; styles?: BookmarkStyles; shared: boolean }> {
   const hash = createHash("sha256");
   const utf8 = new TextDecoder("utf-8", { fatal: true });
+  let head: string[] | undefined = [], tail = "";
+  const styleMarker = '<style id="cloudig-';
+  let overlap = "", shared = false, inHead = false;
+  let styles: BookmarkStyles | undefined;
   let bytes = 0;
   for await (const raw of source) {
     throwIfAborted(signal);
     const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
-    utf8.decode(chunk, { stream: true });
+    const text = utf8.decode(chunk, { stream: true });
+    if (!shared) {
+      shared = (overlap + text).includes("data-cgx-");
+      overlap = (overlap + text.slice(-9)).slice(-9);
+    }
+    if (head) {
+      // Read the physical header once, without buffering the body or changing
+      // offsets, byte counts or the source hash. A delimiter may span chunks.
+      const piece = tail + text;
+      // Preview bootstraps may precede the dictionary inside an actual head.
+      // Headless legacy exports still stop at the first script.
+      if (!inHead && /<head(?:\s|>)/iu.test(piece)) inHead = true;
+      const end = piece.search(inHead ? /<\/head>|<body\b/iu : /<\/head>|<body\b|<script\b/iu);
+      const start = head.length ? 0 : piece.indexOf(styleMarker);
+      if (end < 0) {
+        const cut = Math.max(0, piece.length - styleMarker.length);
+        if (start >= 0 && start < cut) head.push(piece.slice(start, cut));
+        tail = piece.slice(cut);
+      } else {
+        if (start >= 0 && start < end) head.push(piece.slice(start, end));
+        if (head.length) styles = readBookmarkStyles(head.join(""));
+        head = undefined;
+      }
+    }
     hash.update(chunk);
     bytes += chunk.byteLength;
     onProgress?.(phase, bytes, total);
   }
   utf8.decode();
-  return { bytes, sha256: hash.digest("hex") };
+  return { fingerprint: { bytes, sha256: hash.digest("hex") }, shared, ...(styles ? { styles } : {}) };
 }
 
 async function collectJsonScripts(
@@ -145,14 +175,16 @@ async function collectJsonScripts(
         }
         const attrs = attributes(pending.subarray(0, end + 1));
         const mime = attrs["type"]?.toLowerCase();
-        if (mime?.startsWith("application/vnd.cloudig.bytes-") && mime !== BYTE_SECTION_TYPE) throw new TypeError("Unsupported archive byte storage version");
-        captureId = mime === "application/json" || mime === BYTE_SECTION_TYPE ? attrs["id"] : undefined;
+        const claudePacked = mime === CLAUDE_SECTION_TYPE && attrs["id"] === "claude-export-data";
+        if (mime?.startsWith("application/vnd.cloudig.bytes-") && mime !== BYTE_SECTION_TYPE && !claudePacked) throw new TypeError("Unsupported archive byte storage version");
+        if (!input.onlyScriptId && mime?.startsWith("application/vnd.cloudig.refs")) throw new TypeError("Unsupported or incomplete Cloudig shared resources");
+        captureId = mime === "application/json" || mime === BYTE_SECTION_TYPE || claudePacked || (input.rangesOnly && mime === REF_TYPE) ? attrs["id"] : undefined;
         if (input.onlyScriptId && captureId !== input.onlyScriptId) captureId = undefined;
         state = captureId ? "capture" : "skip";
         captured = [];
         capturedBytes = 0;
         captureStart = bytes - pending.byteLength + end + 1;
-        if (captureId) locations.set(captureId, {start:bytes-pending.byteLength, end:captureStart, packed:mime===BYTE_SECTION_TYPE});
+        if (captureId) locations.set(captureId, {start:bytes-pending.byteLength, end:captureStart, packed:mime===BYTE_SECTION_TYPE, claudePacked});
         pending = pending.subarray(end + 1);
       }
       if (state === "capture" || state === "skip") {
@@ -296,21 +328,34 @@ export async function readExporterEnvelope(input: Readonly<{
     if (!Number.isSafeInteger(memoryThresholdBytes) || memoryThresholdBytes < 1) {
       throw new RangeError("JSON script memory threshold must be a positive safe integer");
     }
-    const fingerprint = await hashReadable(
+    const physical = await hashReadable(
       handle.createReadStream({ start: 0, autoClose: false }),
       total,
       "fingerprint",
       input.onProgress,
       input.signal
     );
-    const extracted = await collectJsonScripts(handle.createReadStream({ start: 0, autoClose: false }), {
-      total,
+    const { fingerprint } = physical;
+    let shared;
+    if (physical.shared) {
+      input.signal?.throwIfAborted();
+      const raw = await handle.readFile(input.signal ? {signal:input.signal} : {});
+      if (raw.length !== fingerprint.bytes || createHash("sha256").update(raw).digest("hex") !== fingerprint.sha256)
+        throw new TypeError("Exporter HTML changed between fingerprint and extraction");
+      shared = archiveRanges(raw);
+    }
+    const source = shared ?? handle;
+    const stream = () => source.createReadStream({ start: 0, autoClose: false });
+    const logical = shared ? await hashReadable(stream(),shared.bytes,"extract",undefined,input.signal) : physical;
+    const styles = logical.styles;
+    const extracted = await collectJsonScripts(stream(), {
+      total: logical.fingerprint.bytes,
       memoryThresholdBytes,
       spoolRoot: spoolRoot ?? "",
       ...(input.onProgress ? { onProgress: input.onProgress } : {}),
       ...(input.signal ? { signal: input.signal } : {})
     });
-    if (fingerprint.bytes !== extracted.fingerprint.bytes || fingerprint.sha256 !== extracted.fingerprint.sha256) {
+    if (logical.fingerprint.bytes !== extracted.fingerprint.bytes || logical.fingerprint.sha256 !== extracted.fingerprint.sha256) {
       throw new TypeError("Exporter HTML changed between fingerprint and extraction");
     }
     const manifest = await parseObject(extracted.scripts.get("ai-chat-archive-manifest"), "Manifest", input.signal);
@@ -326,7 +371,8 @@ export async function readExporterEnvelope(input: Readonly<{
     if (!payloadId) throw new TypeError("Exporter HTML has no registered payload script id");
     const section = async (id: string, label: string): Promise<JsonObject> => {
       const data = await parseObject(extracted.scripts.get(id), label, input.signal);
-      await restoreBookmarkSection(handle, extracted.locations, id, data, input.signal);
+      if (extracted.locations.get(id)?.claudePacked) return restoreClaudeSection(data);
+      await restoreBookmarkSection(source, extracted.locations, id, data, input.signal, styles);
       return data;
     };
     const payload = await section(payloadId, "Vendor payload");
@@ -373,12 +419,12 @@ export async function readExporterEnvelope(input: Readonly<{
     const adapter = findSourceAdapter({ format: "exporter-html", platform, payload: payloadSchema });
     if (!adapter) throw new TypeError(`No Adapter route for ${platform} / ${payloadSchema}`);
     const reading = adapter.readingEvidence === "none" || typeof adapter.readingEvidence === "function" && !adapter.readingEvidence(payload)
-      ? { mermaid: [], images: [], files: [], fragments: [], fingerprint }
+      ? { mermaid: [], images: [], files: [], fragments: [], fingerprint: logical.fingerprint }
       : await extractStaticReadingEvidence(
-        handle.createReadStream({ start: 0, autoClose: false }),
-        input.signal
+        stream(),
+        input.signal, styles
       );
-    if (fingerprint.bytes !== reading.fingerprint.bytes || fingerprint.sha256 !== reading.fingerprint.sha256) {
+    if (logical.fingerprint.bytes !== reading.fingerprint.bytes || logical.fingerprint.sha256 !== reading.fingerprint.sha256) {
       throw new TypeError("Exporter HTML changed between extraction and static reading evidence");
     }
     return {

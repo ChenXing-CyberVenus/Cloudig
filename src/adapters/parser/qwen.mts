@@ -383,6 +383,16 @@ async function parseQwen(context: AdapterParseContext, profile: Profile, payload
   const messages = await mapSequential(items, async (item, index) => {
     const owner = sourceText(item["id"])!;
     const content: JsonObject[] = restoreCapturedProcess(processBlocks(item), (fragments.get(owner) ?? []).join(""));
+    // These are per-stage readings. They may overlap and cannot be summed.
+    const turn=object(item["native_turn"]);
+    const stages=values(turn?.["content_list"]).flatMap(v=>{
+      const stage=object(v),usage=object(stage?.["usage"]);
+      if(!usage||!Object.keys(usage).length)return [];
+      return [{phase:stage?.["phase"]??"",usage}];
+    });
+    const end=timestamp(object(turn?.["extra"])?.["endTime"]);
+    if(item["role"]==="assistant"&&(stages.length||end))content.push({type:"status",title:"Qwen · "+(stages.length?"usage":"endTime"),
+      text:JSON.stringify({...(end?{endTime:end}:{}),...(stages.length?{stages}:{})},null,2)});
     const usedResources = new Set<string>();
     const usedAttachmentImages = new Set<string>();
     for (const raw of values(item["attachments"])) {
@@ -493,11 +503,11 @@ async function parseQwen(context: AdapterParseContext, profile: Profile, payload
 function manifest(id: string, payload: string, profile: Profile): AdapterManifest {
   return {
     id,
-    version: "3.0.4",
+    version: "3.0.5",
     family: "qwen",
     routes: [{ format: "exporter-html", platform: "qwen", payload, profile }],
-    target: "cloudig/conversation/1.0.0",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
+    target: "cloudig/conversation/1.0.5",
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4"].map(version => ({ adapter: id, version, action: "reparse_source" as const }))
   };
 }
 

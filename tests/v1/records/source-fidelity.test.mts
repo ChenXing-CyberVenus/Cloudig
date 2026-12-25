@@ -1,3 +1,5 @@
+import { readingOccurrences } from "../../../src/core/records/reading-sequence.mts";
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { parse, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
@@ -164,7 +166,7 @@ test("Grok tool calls from separate messages keep separate identities through Co
     const draft = await adapter.parse({ manifest: {}, payload: { messages: items, nodes: items, raw_api: { responses } }, source: { file: "source.html", bytes: 1, sha256: "1".repeat(64) } });
     const record = assembleConversationRecord({ parsed: { draft, adapter: adapter.manifest, sourceFingerprint: { bytes: 1, sha256: "1".repeat(64) }, systemLogErrors: [] }, facts: {}, parserVersion: "1.1.5", timestamp });
     const fronts = new Map((record["identity"] as JsonObject[]).map(f => [f["source_id"], f]));
-    const messages = (record["messages"] as JsonObject)["items"] as JsonObject[];
+    const messages = messageDefinitions(record);
     const calls: string[] = [];
     for (const [i, message] of messages.entries()) {
       const tools = (message["content"] as JsonObject[]).filter(b => b["type"] === "tool");
@@ -243,7 +245,7 @@ test("public task lists retain every checked and unchecked state in source order
     const extracted = await extractHtmlRecord({ filePath, temporaryRoot });
     const record = assembleConversationRecord({ ...extracted, parserVersion: "1.1.5", timestamp });
     const actual: boolean[] = [];
-    for (const message of (record["messages"] as JsonObject)["items"] as JsonObject[]) for (const block of message["content"] as JsonObject[]) {
+    for (const message of messageDefinitions(record)) for (const block of message["content"] as JsonObject[]) {
       if (block["type"] === "html") states(parseFragment(String(block["html"])), actual, false);
       else if (block["format"] === "html") states(parseFragment(String(block["text"])), actual, false);
     }
@@ -296,7 +298,7 @@ test("Gemini, Grok and DeepSeek identify the documented payload when its manifes
       const extracted = await extractHtmlRecord({ filePath, temporaryRoot: temporary });
       const record = assembleConversationRecord({ ...extracted, parserVersion: "1.1.5", timestamp });
       assert.equal(record["platform"], platform);
-      assert(((record["messages"] as JsonObject)["items"] as JsonObject[]).length > 0);
+      assert((messageDefinitions(record)).length > 0);
     }
     passed = true;
   } finally { if (passed) { assert.equal(path.dirname(await realpath(temporary)), await realpath(base)); assert.equal((await lstat(temporary)).isSymbolicLink(), false); await rm(temporary, { recursive: true }); } else console.error(`Retained payload fallback fixture: ${temporary}`); }
@@ -365,8 +367,8 @@ async function gpt(payload: JsonObject, tree = false) {
 test("consecutive scheduled runs without a user message stay separate, while each run keeps tools beside its answer", async () => {
   const item = (id: string, kind: string): JsonObject => ({ message_id: id, node_id: id, kind, scheduled_task_id: "job", ...(kind === "tool" ? { name: "web.run", text: "results" } : { model: "Model A", parts: [{ type: "md", text: `Answer ${id}` }] }) });
   const c = await gpt({ items: [item("run1", "tool"), item("run1", "assistant"), item("run2", "tool"), item("run2", "assistant")] });
-  const messages = obj(c["messages"])["items"] as JsonObject[];
-  assert.deepEqual(messages.map(m => [m["id"], m["parent"]]), [["run1", undefined], ["run2", "run1"]]);
+  const messages = messageDefinitions(c);
+  assert.deepEqual(messages.map(m => [m["id"], m["parent"]]), [["run1", undefined], ["run2", undefined]]);
   assert(messages.every(m => (m["content"] as JsonObject[]).length === 2));
 });
 
@@ -375,17 +377,17 @@ test("a grouped answer keeps per-block model evidence without duplicating inheri
     { kind: "assistant", message_id: "one", model: "Model A", parts: [{ type: "md", text: "First" }] },
     { kind: "assistant", message_id: "two", model: "Model B", parts: [{ type: "md", text: "Second" }] }
   ] });
-  const message = (obj(c["messages"])["items"] as JsonObject[])[0]!, blocks = message["content"] as JsonObject[];
+  const message = (messageDefinitions(c))[0]!, blocks = message["content"] as JsonObject[];
   const fronts = new Map((c["identity"] as JsonObject[]).map(f => [String(f["source_id"]), f]));
   assert.equal(frontName(fronts.get(String(message["speaker"]))), "Model A"); assert(!blocks[0]!["speaker"]);
   assert.equal(frontName(fronts.get(String(blocks[1]!["speaker"]))), "Model B");
 });
 
-test("a Tree keeps the actual missing parent and the source current node instead of reparenting", async () => {
+test("a fragment retains its own order without inventing a missing parent or a fork", async () => {
   const c = await gpt({ turns: { a: { id: "a", parent: "outside", children: ["b"], node_ids: ["n1"], role: "user" }, b: { id: "b", parent: "a", children: [], node_ids: ["n2"], role: "assistant" } },
     turn_roots: ["a"], current_turn: "b", items_by_node: { n1: [{ kind: "user", parts: [{ type: "md", text: "Q" }] }], n2: [{ kind: "assistant", model: "Model", parts: [{ type: "md", text: "A" }] }] } }, true);
-  const tree = obj(c["messages"]);
-  assert.equal(tree["current"], "b"); assert.deepEqual((tree["items"] as JsonObject[]).map(m => [m["id"], m["parent"]]), [["a", "outside"], ["b", "a"]]);
+  assert.deepEqual(messageDefinitions(c).map(m => [m["id"], m["parent"]]), [["a", undefined], ["b", undefined]]);
+  assert(!Object.hasOwn(c,"current_message"));
 });
 
 test("the same URL or citation token does not erase different quoted reference text", async () => {
@@ -405,9 +407,19 @@ function rawTree(platform: string, payload: JsonObject): Map<string, string | un
   const add = (id: unknown, parent: unknown): void => { assert.equal(typeof id, "string"); assert(id); pairs.push([String(id), typeof parent === "string" && parent ? parent : undefined]); };
   if (platform === "chatgpt") for (const [id, raw] of Object.entries(obj(payload["turns"]))) add(id, obj(raw)["parent"]);
   else if (platform === "deepseek") for (const m of rows(payload["items"])) add(m["message_id"], m["parent_id"]);
-  else if (platform === "grok") for (const m of rows(payload["nodes"])) add(m["response_id"], m["parent_response_id"]);
+  else if (platform === "grok") {
+    const nodes = rows(payload["nodes"]), ids = new Set(nodes.map(n=>n["response_id"]));
+    for (const m of nodes) add(m["response_id"], ids.has(m["parent_response_id"]) ? m["parent_response_id"] : undefined);
+  }
   else if (platform === "kimi") {
-    for (const m of rows(obj(payload["tree"])["nodes"])) add(m["id"], m["parent_id"]);
+    // Kimi sometimes lists the chat itself as a system root with no message.
+    // Keep every actual message, including genuine system messages.
+    const nodes = rows(obj(payload["tree"])["nodes"]), chat = obj(payload["chat"])["id"];
+    const zero = "00000000-0000-0000-0000-000000000000";
+    const synthetic = !rows(payload["messages"]).some(m=>m["id"]===chat) && !nodes.some(n=>n["id"]===zero)
+      && nodes.some(n=>n["role"]==="system" && n["id"]===chat && n["parent_id"]===zero);
+    for (const m of nodes) if (!synthetic || m["id"]!==chat)
+      add(m["id"], synthetic && m["parent_id"]===chat ? undefined : m["parent_id"]);
     const found = new Set(pairs.map(([id]) => id)); for (const m of rows(payload["messages"])) if (!found.has(String(m["id"]))) add(m["id"], m["parent_id"]);
   } else if (platform === "mistral") for (const m of rows(payload["messages"])) add(m["key"] ?? `${m["id"]}::${m["version"] ?? "0"}`, m["parent_id"] ? `${m["parent_id"]}::${m["parent_version"] ?? "0"}` : undefined);
   else for (const m of rows(payload["messages"])) add(m["id"], platform === "claude" && m["parent_id"] === "00000000-0000-4000-8000-000000000000" ? undefined : m["parent_id"]);
@@ -419,29 +431,47 @@ test("all latest source files retain their exact tree parents, known model decla
   const base = path.resolve("tests/private/schema-rebuild"); await mkdir(base, { recursive: true }); const temporary = await mkdtemp(path.join(base, "fidelity-")); let passed = false;
   const platforms = new Set<string>(), profiles = new Set<string>(); let count = 0, trees = 0, scheduledMessages = 0;
   try {
-    for (const { file: filePath, name: file } of await (await import("../../../scripts/resolve-v1-samples.mjs")).resolveV1Samples(sample!)) {
+    const waterline = JSON.parse(await readFile(new URL("../../../src/adapters/parser/contracts/sample-waterline.json", import.meta.url), "utf8"));
+    const expectedRoutes=new Map<string,number>(), checkedRoutes=new Map<string,number>();
+    for(const r of waterline.routes)for(const version of r.exporter_versions){
+      const key=[r.platform,r.profile,version].join("/");
+      const perVersion=r.exporter_versions.length===1?r.samples:r.version_counts?.[version];
+      assert.ok(Number.isSafeInteger(perVersion)&&perVersion>0,"missing per-version sample count: "+key);
+      expectedRoutes.set(key,(expectedRoutes.get(key)??0)+perVersion);
+    }
+    const samples=await (await import("../../../scripts/resolve-v1-samples.mjs")).resolveV1Samples(sample!);
+    for (const { file: filePath, name: file, version } of samples) {
       const extracted = await extractHtmlRecord({ filePath, temporaryRoot: temporary });
       const c = assembleConversationRecord({ ...extracted, parserVersion: "1.1.0", timestamp });
-      const messages = obj(c["messages"])["items"] as JsonObject[], platform = String(c["platform"]), profile = String(obj(c["source"])["profile"]);
-      assert.equal(extracted.facts.messages?.length, messages.length, file); platforms.add(platform); profiles.add(profile); count++;
+      const messages = messageDefinitions(c), platform = String(c["platform"]), profile = String(obj(c["source"])["profile"]);
+      assert.equal(extracted.facts.messages?.length, messages.length, file); platforms.add(platform); profiles.add(profile);
+      // Old captures with different filenames can coexist in an incremental Sample.
+      // Exercise them too, but none can replace a required current platform/profile.
+      const route=[platform,profile,version].join("/");
+      if(expectedRoutes.has(route)){checkedRoutes.set(route,(checkedRoutes.get(route)??0)+1);count++;}
       if (profile === "tree") {
         const envelope = await readExporterEnvelope({ filePath, temporaryRoot: temporary });
-        const expected = rawTree(platform, envelope.payload), actual = new Map(messages.map(m => [String(m["id"]), m["parent"]]));
-        assert.deepEqual(actual, expected, `${platform}: original direct parents`); trees++;
+        const codeSession = platform==="mistral" && obj(envelope.manifest["source"])["surface"]==="code";
+        const expected = codeSession ? new Map(rows(envelope.payload["message_order"]).map((row,i,all)=>
+          [String(row["key"]),i?String(all[i-1]!["key"]):undefined])) : rawTree(platform, envelope.payload), actual = new Map(readingOccurrences(c["messages"] as JsonObject[]).map(m => [String(m["id"]), m["parent"]]));
+        if (platform === "grok" && rows(envelope.payload["nodes"]).some(n=>n["parent_response_id"] && !expected.has(String(n["parent_response_id"]))))
+          assert.ok(rows(c["limitations"]).some(l=>l["code"]==="source_parent_omitted"), "Grok missing parent must be disclosed");
+        assert.deepEqual(actual, expected, `${platform}: original direct parents`); if(expectedRoutes.has(route))trees++;
       }
       if (file.includes("巡穹织网")) { scheduledMessages = messages.length; assert(scheduledMessages > 15, "separate scheduled executions must not collapse into the old 15 groups"); }
       if (platform === "claude") {
         assert.equal(extracted.facts.conversationModel, undefined, "Claude's current selector is not authorship evidence");
         const fronts = new Map((c["identity"] as JsonObject[]).map(f => [f["source_id"], f]));
+        const byId=new Map(messages.map(m=>[String(m["id"]),m]));
         for (const [i, witness] of extracted.facts.messages!.entries()) if (witness.role === "assistant") {
-          assert.equal(frontName(fronts.get(messages[i]!["speaker"])), witness.model ?? "Claude", "historical model is determined only by this message's evidence");
+          assert.equal(frontName(fronts.get((byId.get(witness.id!)??messages[i]!)["speaker"])), witness.model ?? (witness.sourceId ? witness.name : undefined) ?? "Claude", "historical identity follows this message's author evidence");
         }
         assert.deepEqual(c["models"] ?? [], [...new Set(extracted.facts.messages!.flatMap(f => f.role === "assistant" && f.model ? [f.model] : []))]);
       }
     }
-    const waterline = JSON.parse(await readFile(new URL("../../../src/adapters/parser/contracts/sample-waterline.json", import.meta.url), "utf8"));
+    assert.deepEqual(checkedRoutes,expectedRoutes);
     assert.equal(count, waterline.summary.files); assert.equal(platforms.size, waterline.summary.platforms);
     assert.equal(trees, waterline.summary.profile_counts.tree); assert.deepEqual(profiles, new Set(["full", "light", "tree"]));
-    console.log(JSON.stringify({ source_fidelity_files: count, platforms: platforms.size, tree_parent_checks: trees, scheduled_messages: scheduledMessages })); passed = true;
+    console.log(JSON.stringify({ source_fidelity_files: count, legacy_files:samples.length-count, platforms: platforms.size, tree_parent_checks: trees, scheduled_messages: scheduledMessages })); passed = true;
   } finally { if (passed) { assert.equal(path.dirname(await realpath(temporary)), await realpath(base)); assert.equal((await lstat(temporary)).isSymbolicLink(), false); await rm(temporary, { recursive: true }); } else console.error(`Retained source fidelity scratch: ${temporary}`); }
 });

@@ -3,8 +3,11 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
+import { documentTables } from './document-tables.mjs';
 import { JSDOM } from 'jsdom';
 import emphasis from '../src/ui/documents/standard/emphasis.json' with { type: 'json' };
+import annotations from '../src/ui/documents/standard/annotations.json' with { type: 'json' };
+import english from '../src/ui/documents/standard/annotations-en.json' with { type: 'json' };
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = path.join(repository, 'src/ui/documents/standard');
@@ -43,7 +46,7 @@ export function formatStandardOverview(main, language) {
     }
     node.replaceChildren(...parts, content);
   };
-  const nodes = find('p', en ? 'Identity, time, conversation, mark and narrative are all nodes.' : '身份、时间、对话、标记和叙事，都是节点。');
+  const nodes = find('p', en ? 'Identity, style, time, conversation, mark and narrative are all nodes.' : '身份、形貌、时间、对话、标记和叙事，都是节点。');
   lineBreak(nodes, en ? 'The mappings between nodes' : '节点之间的映射', en ? 'The Ordinal is attention' : '序数是注意力'); nodes.dataset.standardFlow = 'nodes';
   for (const term of en ? ['The Earth calendar axis', 'Anchors'] : ['地球公历时间轴历法', '锚点']) mark(find('li', `${term}${en ? ':' : '：'}`), term);
   const presets = find('p', en ? 'Preset Terran timelines:' : '预设此地时间轴：');
@@ -138,10 +141,78 @@ export function formatStandardFootnotes(main, language) {
   for (const [body, group] of groups) body.append(group);
 }
 
+// Keep one set of Fronts, times and values. Match translations by the exact
+// source words so moving a selection cannot transfer its note to another one.
+function translatedAnnotations() {
+  // Localize only the publication copy. Links and Claimers still share the
+  // same Front IDs, including in the JSON shown alongside the card.
+  const identities = annotations.identities.map(front => ({
+    ...front,
+    names: front.names.map(entry => Object.hasOwn(english.names,entry.name)
+      ? { ...entry, name: english.names[entry.name] } : entry)
+  }));
+  const groups = annotations.groups.map(group => {
+    if (!group.title) return group;
+    const title = english.titles[group.target];
+    if (!title) throw new Error('Missing Standard group: ' + group.target);
+    return { ...group, title };
+  });
+  const selections = annotations.selections.map(({quote, value, note}) => {
+    const translated = english.selections[quote];
+    if (!translated?.quote || Boolean(translated.note) !== Boolean(note))
+      throw new Error('Missing Standard translation: ' + quote);
+    return { quote: translated.quote, value, ...(note ? { note: translated.note } : {}) };
+  });
+  if (Object.keys(english.selections).length !== selections.length)
+    throw new Error('Unmatched Standard translation');
+  return { ...annotations, section: english.section, identities, groups, selections };
+}
+
+// Editorial annotations travel with the document edition. The original wording
+// remains readable on clients that do not implement the optional layer.
+function attachAnnotations(main, source) {
+  const { section, annotation, selections, groups, ...metadata } = source;
+  const heading = [...main.querySelectorAll('h3')].find(h => h.textContent === section);
+  const chapter = heading?.closest('section');
+  if (!chapter) throw new Error('Missing annotated section: ' + section);
+  const doc = main.ownerDocument;
+  const scope = chapter.querySelector(':scope > .standard-section-body');
+  const marks = [];
+  for (const { quote, value, note } of selections) {
+    const walker = doc.createTreeWalker(scope, 4);
+    const found = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.parentElement.closest('p,li') || node.parentElement.closest('pre,code,a,[data-standard-mark]')) continue;
+      const start = node.data.indexOf(quote);
+      if (start >= 0) {
+        found.push({ node, start });
+        if (node.data.indexOf(quote, start + 1) >= 0) throw new Error('Repeated Standard selection: ' + quote);
+      }
+    }
+    if (found.length !== 1) throw new Error('Missing or ambiguous Standard selection: ' + quote);
+    const { node, start } = found[0];
+    const parent = node.parentElement;
+    let host = parent;
+    if (!parent.matches('strong') || parent.textContent !== quote) {
+      host = doc.createElement('span');
+      const range = doc.createRange();
+      range.setStart(node, start); range.setEnd(node, start + quote.length);
+      range.surroundContents(host);
+    }
+    host.dataset.standardMark = String(marks.length);
+    marks.push({ target: { section, quote }, ...annotation, value, ...(note ? { note } : {}) });
+  }
+  return {
+    ...metadata, section, marks,
+    groups: groups.map(group => ({ ...group, ...annotation }))
+  };
+}
+
 // One section owns the content through the next heading of equal/lower rank.
 // Information value remains data, not a colour or a naming convention.
 export function compileStandard(source, language) {
-  const document = new JSDOM(`<main>${markdown.render(source)}</main>`).window.document;
+  const document = new JSDOM(`<main>${markdown.render(documentTables(source))}</main>`).window.document;
   const main = document.querySelector('main');
   const originalText = main.textContent;
   const title = main.querySelector('h1').textContent;
@@ -234,8 +305,9 @@ export function compileStandard(source, language) {
     if (element) link.setAttribute('href', `#${element.closest('section')?.id ?? element.id}`);
   }
   formatStandardFootnotes(main, language);
+  const notes = attachAnnotations(main, language === 'en' ? translatedAnnotations() : annotations);
   if (main.querySelector('script, iframe, style, link, object') || [...main.querySelectorAll('*')].some(el => [...el.attributes].some(a => /^on/iu.test(a.name)))) throw new Error('Unexpected active document markup');
-  return { format: 'cloudig/standard-publication/1', language, title, source_sha256: createHash('sha256').update(source).digest('hex'), toc, html: main.innerHTML, original_text_length: originalText.length };
+  return { format: 'cloudig/standard-publication/1', language, title, source_sha256: createHash('sha256').update(source).digest('hex'), toc, html: main.innerHTML, original_text_length: originalText.length, ...(notes ? { annotations: notes } : {}) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,5 +1,5 @@
 const english = Object.freeze({
-  "采云此地时间轴": "Cloudig Terran Time", "无论何时": "Whenever", "不知何时": "Unknown",
+  "采云此地时间轴": "Cloudig Terran Time", "无论何时": "Whenever", "不知何时": "Sometime",
   "无限久前": "Infinite past", "大爆炸前": "Before Big Bang", "宇宙诞生": "Universe",
   "生命起源": "Life", "史前文明": "Prehistory", "轴心时代": "Axial Age", "帝国兴亡": "Empires",
   "工业革命": "Industry", "硝烟铁幕": "War Era", "现代社会": "Modernity", "智能初晓": "AI Dawn",

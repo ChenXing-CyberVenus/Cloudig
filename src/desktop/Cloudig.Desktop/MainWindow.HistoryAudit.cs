@@ -48,6 +48,11 @@ public partial class MainWindow
         await Check("(()=>{const h=document.querySelector('.history-art').getBoundingClientRect(),p=document.querySelector('.history-home-preface').getBoundingClientRect(),v=document.querySelector('.history-volumes').getBoundingClientRect();return p.top>=h.bottom&&v.top>p.bottom;})()", "Home must read hero, full preface, then works");
         await Check("(()=>{const e=document.querySelector('.history-document'),r=e.getBoundingClientRect(),s=e.querySelector('.standard-scroll'),img=[...e.querySelectorAll('.history-art img')].find(i=>getComputedStyle(i).display!=='none').getBoundingClientRect();return s.scrollWidth<=s.clientWidth+1&&Math.abs(img.left-r.left-(r.right-img.right))<1;})()", "History hero is not centered or overflows");
         await Capture("home");
+        await Pointer(".history-volumes [data-history-volume=future]");
+        await Wait("Boolean(document.querySelector('.history-prose #history-future-v1-0-15'))");
+        await Check("(()=>{const s=document.querySelector('.history-document .standard-scroll');return s.scrollWidth<=s.clientWidth+1&&s.querySelector('#history-future-v1-1')!==null;})()", "Roadmap is incomplete or overflows");
+        await Capture("roadmap");
+        await Pointer(".history-volume-heading [data-history-home]");
         await Pointer("[data-standard-menu=all]");
         await Pointer(".standard-nav-panel a[href='#history-chronicle-2']");
         await Check("!document.querySelector('.history-document').dataset.historyVolume&&document.activeElement.id==='history-chronicle-2'", "Fixed contents missed the home preface");

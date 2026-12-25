@@ -7,6 +7,10 @@ import { createRecordLibrary } from "../../../src/adapters/library-data/record-l
 import { RecordSourceReads, commitRecords } from "../../../src/adapters/storage/record-store.mts";
 import { runRecordParseBatch, type RecordBatchProgress } from "../../../src/app/parser/record-batch.mts";
 import { recordParserParallelism, recordParserAdmission, prepareRecordJobs } from "../../../src/app/parser/record-workers.mts";
+import type { JsonObject } from "../../../src/core/contracts/types.mts";
+import { assertOfficialGraph, copyClaudeJson, recordSampleDirectory } from "../official-sources.mts";
+import { PARSER_VERSION } from "../../../src/app/parser/registry.mts";
+import { parseJsonRange } from "../../../src/adapters/parser/json-array-stream.mts";
 import { indexRecordClaudeContainer } from "../../../src/adapters/parser/record-claude-index.mts";
 import { decodeRecord } from "../../../src/core/records/index.mts";
 import { readRecordSystemLog } from "../../../src/adapters/library-data/record-system-log.mts";
@@ -49,6 +53,7 @@ test("many records from one Claude container hash the source once per batch, not
   const records = Array.from({ length: 4 }, (_, i) => ({ uuid: `record-${i}`, name: `Claude ${i}`, chat_messages: [{ uuid: `m${i}`, sender: "assistant", text: "Automatic message" }] }));
   const file = path.join(root, "Inbox/conversations.json"), original = JSON.stringify(records); await writeFile(file, original);
   const { index } = await indexRecordClaudeContainer(root, "Inbox/conversations.json");
+  assert(index.records.length>0);
   const result = await runRecordParseBatch(root, index.records.map(record => ({ sourcePath: index.source.path, claude: { source: index.source, record } })), { parserVersion: "1.1.0", timestamp, workers: 2 });
   assert.equal(result.items.filter(i => i.status === "created").length, 4); assert.equal(result.sourceChecks.hashes, 1); assert.equal(result.sourceChecks.reused, 7);
   assert.equal(await readFile(file, "utf8"), original); await noSpools(root);
@@ -78,21 +83,35 @@ test("duplicate record jobs are rejected before worker cache or output creation"
   assert.deepEqual(await readdir(path.join(root, "cache")), []); assert.deepEqual(await readdir(path.join(root, "Conversations")), []);
 }));
 
-const sample = process.env["CLOUDIG_RECORD_SAMPLE"];
-test("latest real HTML set through worker extraction and new-record persistent batch", { skip: !sample }, async () => temporary(async root => {
-  const names = (await readdir(sample!)).filter(name => /\.html?$/iu.test(name)).sort(); assert(names.length > 0);
-  for (const name of names) await copyFile(path.join(sample!, name), path.join(root, "Inbox", name));
+test("latest real HTML set through worker extraction and new-record persistent batch", async () => temporary(async root => {
+  const sample=await recordSampleDirectory();
+  const names = (await readdir(sample)).filter(name => /\.html?$/iu.test(name)).sort(); assert(names.length > 0);
+  for (const name of names) await copyFile(path.join(sample, name), path.join(root, "Inbox", name));
   const started = performance.now(); let metrics: unknown;
   const result = await runRecordParseBatch(root, names.map(name => ({ sourcePath: `Inbox/${name}` })), { parserVersion: "1.1.0", timestamp, onWorkerMetrics: value => { metrics = value; } });
   assert.equal(result.items.filter(i => i.status === "created").length, names.length, JSON.stringify(result.items.filter(i => i.status !== "created")));
   console.log(JSON.stringify({ record_batch: { files: names.length, elapsedMs: performance.now() - started, sourceChecks: result.sourceChecks, workers: metrics } })); await noSpools(root);
 }));
 
-const official = process.env["CLOUDIG_RECORD_CLAUDE_ALL"];
-test("complete real Claude export through new-record worker batch", { skip: !official }, async () => temporary(async root => {
-  const sourcePath = "Inbox/conversations.json"; await copyFile(official!, path.join(root, sourcePath));
+test("complete real Claude export through new-record worker batch", async () => temporary(async root => {
+  const sourcePath = "Inbox/conversations.json"; await copyClaudeJson(root);
   const { index } = await indexRecordClaudeContainer(root, sourcePath), started = performance.now(); let metrics: unknown;
-  const result = await runRecordParseBatch(root, index.records.map(record => ({ sourcePath, claude: { source: index.source, record } })), { parserVersion: "1.1.0", timestamp, onWorkerMetrics: value => { metrics = value; } });
+  const result = await runRecordParseBatch(root, index.records.map(record => ({ sourcePath, claude: { source: index.source, record } })), { parserVersion: PARSER_VERSION, timestamp, onWorkerMetrics: value => { metrics = value; } });
   assert.equal(result.state, "completed"); assert.equal(result.items.filter(i => i.status === "created").length, index.records.length, JSON.stringify(result.items.filter(i => i.status !== "created"))); assert.deepEqual(result.maintenanceWarnings, []);
+  for (const item of result.items){
+    assert(item.status==="created");
+    const row=index.records[item.index]!;
+    const range={offset:Number(row["offset"]),length:Number(row["length"]),index:item.index};
+    const raw=(await parseJsonRange(path.join(root,sourcePath),range)).value as JsonObject;
+    const native=raw["chat_messages"] as JsonObject[];
+    const saved=JSON.parse(await readFile(path.join(root,item.path),"utf8"));
+    const edges=new Map<string,string|undefined>();
+    const linked=native.some(m=>Object.hasOwn(m,"parent_message_uuid"));
+    for(const [i,m] of native.entries()){
+      const parent=linked?m["parent_message_uuid"]:native[i-1]?.["uuid"];
+      edges.set(String(m["uuid"]),typeof parent==="string"&&parent&&parent!=="00000000-0000-4000-8000-000000000000"?parent:undefined);
+    }
+    assertOfficialGraph(saved,edges,(raw["current_leaf_message_uuid"]??raw["current_message_uuid"]) as string|undefined);
+  }
   console.log(JSON.stringify({ claude_record_batch: { sourceBytes: index.source.bytes, records: index.records.length, elapsedMs: performance.now() - started, sourceChecks: result.sourceChecks, workers: metrics } })); await noSpools(root);
 }));

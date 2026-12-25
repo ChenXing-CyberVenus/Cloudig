@@ -46,7 +46,8 @@ public sealed class EngineJsonlClient : IAsyncDisposable
         string engineScript,
         string libraryRoot,
         string cacheRoot,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? trustKey = null)
     {
         if (!Path.IsPathFullyQualified(nodeExecutable) || !File.Exists(nodeExecutable)) throw new FileNotFoundException("Bundled Node runtime is missing.");
         if (!Path.IsPathFullyQualified(engineScript) || !File.Exists(engineScript)) throw new FileNotFoundException("Bundled Engine is missing.");
@@ -71,6 +72,8 @@ public sealed class EngineJsonlClient : IAsyncDisposable
         if (!Path.IsPathFullyQualified(cacheRoot)) throw new ArgumentException("Cache root must be explicit and absolute.", nameof(cacheRoot));
         start.ArgumentList.Add(Path.GetFullPath(cacheRoot));
         start.Environment["NODE_OPTIONS"] = string.Empty;
+        start.Environment.Remove("CLOUDIG_LOCAL_TRUST_KEY");
+        if (trustKey is not null) start.Environment["CLOUDIG_LOCAL_TRUST_KEY"] = trustKey;
         var fileMoves = new NativeFileMoves(libraryRoot, cacheRoot);
         start.Environment["CLOUDIG_FILE_MOVES_PIPE"] = fileMoves.Endpoint;
         // FAT-family file IDs can change on rename. Recovery must compare content

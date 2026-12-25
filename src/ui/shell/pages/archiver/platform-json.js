@@ -1,3 +1,5 @@
+import { importDestination } from './import-destination.js';
+import { showLocalAgentSessions } from './antigravity-sessions.js';
 import { mountClaudeContainer } from './claude-container.js';
 import { platformJsonDefinitions, platformJsonImportGuides, restorePlatformJson } from './platform-json-presentation.js';
 import { platformImportGuides } from './platform-import-guide-content.js';
@@ -6,18 +8,33 @@ import { importDeskArt, importFileArt } from './platform-import-art.js';
 
 // Available sources share the existing record-selection UI, not the Claude Adapter.
 // Deferred sources remain explicit disposable previews.
-export function mountPlatformJsonIndex({ root, state, onImport, onClose }) {
+export function mountPlatformJsonIndex({ root, state, onImport, onClose, sessions, importSession, pickAgentDirectory, refreshAgents, getFolders, manageFolders, revealInbox, showImported }) {
   const document = root.ownerDocument, controller = new AbortController();
   const host = document.createElement('section'); host.className = 'archiver-json-index'; host.dataset.jsonIndex = '';
   root.querySelector('[data-archiver-center]').append(host);
-  let preview = null, previewNote = null, help = null;
+  let activeAgent, sessionView = null, preview = null, previewNote = null, help = null;
   const en = () => state.language === 'en';
   function stopPreview() {
     preview?.cleanup(); preview = null; previewNote?.remove(); previewNote = null;
     const page = root.querySelector('[data-archiver-claude-view]'); restorePlatformJson(page); page.hidden = true;
     delete root.dataset.jsonPreview;
   }
+  const destination=importDestination(document,en,getFolders,manageFolders);
+  let indexScroll=0;
   function render() {
+    if (sessionView) {
+      sessionView.abort(); sessionView = new AbortController();
+      showLocalAgentSessions({ host, language:state.language, platform:activeAgent, sessions, importSession, pickAgentDirectory, refreshAgents, signal:sessionView.signal,
+        destination,revealInbox,
+        showImported: (paths,titles)=>{onClose();return showImported?.(paths,titles)},
+        manual:()=>{onClose(); return onImport(activeAgent.id,destination.path);},
+        back:()=>{
+          sessionView.abort();sessionView=null;render();
+          host.querySelector(".archiver-json-groups").scrollTop=indexScroll;
+          host.querySelector(`[data-json-platform="${activeAgent.id}"]`)?.focus({preventScroll:true});
+        } });
+      return;
+    }
     if (help) { help.updateLanguage(state.language); return; }
     if (preview) { preview.updateState(state); return; }
     root.dataset.archiverMode = 'json'; host.hidden = false;
@@ -25,7 +42,7 @@ export function mountPlatformJsonIndex({ root, state, onImport, onClose }) {
     const header = document.createElement('header'); header.className = 'archiver-json-heading';
     const intro = document.createElement('div'); intro.className = 'archiver-json-intro';
     const title = document.createElement('h1'); title.textContent = en() ? 'Import Platform Files' : '导入平台文件';
-    const caption = document.createElement('p'); caption.textContent = en() ? 'Claude and Qwen: JSON. ChatGPT, DeepSeek, Mistral and Grok: complete ZIP. DeepSeek also accepts legacy JSON.' : 'Claude、Qwen 选 JSON。ChatGPT、DeepSeek、Mistral、Grok 选完整 ZIP，无需解压。DeepSeek 也支持旧版 JSON。';
+    const caption = document.createElement('p'); caption.textContent = en() ? 'Qwen uses JSON. Choose a complete ZIP for the other platforms. ChatGPT, Claude and DeepSeek also accept JSON.' : 'Qwen 选 JSON，其他平台选完整 ZIP，无需解压。ChatGPT、Claude、DeepSeek 也支持 JSON。';
     intro.append(title, caption); header.append(intro); header.insertAdjacentHTML('beforeend', importDeskArt);
     const body = document.createElement('div'); body.className = 'archiver-json-groups'; body.dataset.scrollRegion = '';
     for (const [group, label] of [['official', en() ? 'Official AI Platform Exports' : 'AI平台官方导出文件'], ['agent', 'Agent Tool']]) {
@@ -39,9 +56,9 @@ export function mountPlatformJsonIndex({ root, state, onImport, onClose }) {
         const words = document.createElement('span'), name = document.createElement('strong'), action = document.createElement('small'), arrow = document.createElement('span');
         words.className = 'archiver-json-card-copy'; name.textContent = definition.name;
         const guide = platformJsonImportGuides[definition.id], inputKind = guide?.input ?? 'json', zipped = inputKind.startsWith('zip');
-        const format = inputKind === 'zip-json' ? 'ZIP / JSON' : inputKind.toUpperCase();
+        const format = inputKind === 'zip-json' ? 'ZIP / JSON' : inputKind === 'zip-jsonl' ? 'ZIP / JSONL' : inputKind.toUpperCase();
         action.className = 'archiver-json-card-action';
-         action.textContent = definition.available ? (en() ? `Choose ${format} · Multi-select` : `选择${format} · 可多选`) : definition.deferred ? (en() ? 'New export pending · Preview' : '等待新导出 · 界面预览') : (en() ? 'Preview only · Import unavailable' : '仅界面预览 · 暂不导入');
+         action.textContent = definition.group === 'agent' ? (en() ? 'Choose a local conversation or file' : '选择本机对话或文件') : definition.available ? (en() ? `Choose ${format} · Multi-select` : `选择${format} · 可多选`) : definition.deferred ? (en() ? 'New export pending · Preview' : '等待新导出 · 界面预览') : (en() ? 'Preview only · Import unavailable' : '仅界面预览 · 暂不导入');
         arrow.className = 'archiver-json-card-arrow'; arrow.textContent = '›'; arrow.setAttribute('aria-hidden', 'true');
         words.append(name, action);
         if (definition.available && guide) {
@@ -64,9 +81,9 @@ export function mountPlatformJsonIndex({ root, state, onImport, onClose }) {
       section.append(heading, grid); body.append(section);
     }
     const footer = document.createElement('footer'), note = document.createElement('p'), back = document.createElement('button');
-    note.textContent = en() ? 'You can also copy supported JSON, JSONL, JSONL.ZST, or ZIP files into Inbox, then refresh. The original files are kept.' : '也可直接把受支持的JSON、JSONL、JSONL.ZST或ZIP复制进Inbox，再刷新列表。原文件完整保留。'; note.className = 'archiver-json-stage';
+    note.textContent = en() ? 'You can also copy supported JSON, JSONL, compressed JSONL, or ZIP files into Inbox, then refresh. The original files are kept.' : '也可直接把受支持的JSON、JSONL、压缩 JSONL 或 ZIP复制进Inbox，再刷新列表。原文件完整保留。'; note.className = 'archiver-json-stage';
     back.type = 'button'; back.className = 'cloudig-button cloudig-button-filled'; back.dataset.jsonClose = ''; back.textContent = en() ? 'Return to Archiver' : '返回档案馆'; footer.append(note, back);
-    host.append(header, body, footer);
+    host.append(header, destination.render(),body, footer);
   }
   function openPreview(definition) {
     stopPreview(); host.hidden = true;
@@ -104,11 +121,12 @@ export function mountPlatformJsonIndex({ root, state, onImport, onClose }) {
     if (event.target.closest('[data-json-close]')) { onClose(); return; }
     const id = event.target.closest('[data-json-platform]')?.dataset.jsonPlatform;
     const definition = platformJsonDefinitions.find(item => item.id === id); if (!definition) return;
-    if (definition.available) { onClose(); await onImport(definition.id); }
+    if (definition.group === 'agent') { indexScroll=host.querySelector('.archiver-json-groups').scrollTop; activeAgent = definition; sessionView = new AbortController(); render(); return; }
+    if (definition.available) { onClose(); await onImport(definition.id,destination.path); }
     else openPreview(definition);
   }, { signal: controller.signal });
   render();
-  return { updateState(next) { state = next; render(); if (previewNote) previewNote.textContent = en() ? 'Preview only · No files are created.' : '仅界面预览，不生成或修改文件。'; },
+  return { refreshFolders:destination.refresh, updateState(next) { state = next; render(); if (previewNote) previewNote.textContent = en() ? 'Preview only · No files are created.' : '仅界面预览，不生成或修改文件。'; },
     preview(platform) { const definition = platformJsonDefinitions.find(item => item.id === platform); if (definition && !definition.available) openPreview(definition); },
-    cleanup() { help?.cleanup(); help = null; stopPreview(); controller.abort(); host.remove(); delete root.dataset.archiverMode; } };
+    cleanup() { sessionView?.abort(); help?.cleanup(); help = null; stopPreview(); controller.abort(); host.remove(); delete root.dataset.archiverMode; } };
 }

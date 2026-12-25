@@ -9,6 +9,7 @@ import { resolveV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
 import { fileCaptureTime } from "../../../src/app/parser/record-source.mts";
 import { commitRecords, readStoredRecord, pendingRecordOperations } from "../../../src/adapters/storage/record-store.mts";
 import { validateRecord } from "../../../src/core/records/index.mts";
+import presets from "../../../src/core/records/front-presets.json" with { type: "json" };
 import type { JsonObject } from "../../../src/core/contracts/types.mts";
 
 const sampleRoot = process.env["CLOUDIG_REAL_SAMPLE_DIR"], claudeContainer = process.env["CLOUDIG_REAL_CLAUDE_CONTAINER"];
@@ -67,10 +68,12 @@ test("the packaged Engine completes the real five-record Library journey without
     const programBefore = await hash(path.join(packageRoot, "app/engine/engine.mjs"));
     assert.equal((await request("library.startup.recover")).status, "missing"); await request("library.create");
     const initial = await request("library.preferences.query"); assert.equal(initial.theme, "dawn"); assert.equal(initial.theme_switched, false);
-    const bindings = await json(path.join(root, "Identities/identity-settings.json")); assert.equal(Object.keys(bindings.platforms).length, 12);
+    const bindings = await json(path.join(root, "Identities/identity-settings.json"));
+    const platforms = presets.presets.filter(p=>p.usage==="platform_fallback").map(p=>p.platform);
+    assert.deepEqual(new Set(Object.keys(bindings.platforms)), new Set(platforms));
     assert.equal((await files(root, "ContentTimes")).length, 18, "17 independent nodes plus order");
     const selectedSamples = await resolveV1Samples(sampleRoot);
-    const names = selectedSamples.map(sample => sample.importName); assert(names.length >= 12);
+    const names = selectedSamples.map(sample => sample.importName); assert(names.length >= platforms.length);
     const originals = new Map<string, Awaited<ReturnType<typeof hash>>>();
     for (const sample of selectedSamples) originals.set(sample.file, await importFile(sample.file, sample.importName));
     const officialHash = await importFile(claudeContainer, "conversations.json");
@@ -83,14 +86,15 @@ test("the packaged Engine completes the real five-record Library journey without
     const concurrent = await Promise.all([allSources(), list(), request("identity.query")]); assert.equal(concurrent[0].total, names.length + 1); assert.equal(concurrent[1].total, names.length);
     const records: any[] = [];
     for (const file of await files(root, "Conversations")) { const value = await json(path.join(root, file)); assert.equal(validateRecord("conversation", value).ok, true); assert.equal(value.title.filename, path.parse(value.source.file).name); assert(!("user" in value || "content_time" in value)); records.push({ file, value }); }
-    assert.equal(new Set(records.map(r => r.value.platform)).size, 12);
+    assert.deepEqual(new Set(records.map(r => r.value.platform)), new Set(platforms));
     const locatorGroups = new Map<string, string[]>(); for (const r of records) if (r.value.source.locator) { const key = JSON.stringify([r.value.platform, r.value.source.locator]); locatorGroups.set(key, [...locatorGroups.get(key) ?? [], r.value.conversation_id]); }
     const family = [...locatorGroups.values()].find(ids => ids.length >= 3); assert(family, "same-page captures remain independent records");
     const a = records.find(r => r.value.conversation_id === family[0])!, b = records.find(r => r.value.conversation_id === family[1])!;
     const aid = a.value.conversation_id as string, bid = b.value.conversation_id as string, aOriginal = await hash(path.join(root, a.file)), firstParsed = a.value.lifecycle.first_parsed_at;
     await edit(aid, draft => { draft.conversation_name = { state: "set", value: "Journey A" }; draft.models = { state: "set", values: [] }; draft.content_time = { state: "set", range: { start: { kind: "calendar", era: "BC", year: 2000 } } }; });
     const aMark = await markFor(aid); assert(aMark); assert.deepEqual(aMark.value.models, []); assert.deepEqual(await hash(path.join(root, a.file)), aOriginal); assert.equal(await markFor(bid), undefined);
-    await appendFile(path.join(root, "Inbox", a.value.source.file), "\n");
+    // Reparse the exact same bytes first. Changing the file makes it a new
+    // capture under the default Library policy, even at the same path.
     let source = (await allSources()).items.find((r: any) => r.source_file === a.value.source.file); assert(source);
     assert.equal((await parse([source.capability])).items[0].status, "updated"); assert.equal((await json(path.join(root, a.file))).lifecycle.first_parsed_at, firstParsed); assert.deepEqual((await markFor(aid))!.bytes, aMark.bytes);
     // A native file-manager rename is not a new Conversation. Exercise the
@@ -105,6 +109,13 @@ test("the packaged Engine completes the real five-record Library journey without
     assert.deepEqual((await markFor(aid))!.bytes, aMark.bytes);
     console.log("Package journey: external rename/move reparse retained UUID, first parse and Mark");
     const preserved = await parse([source.capability], true), copyId = preserved.items[0].archive; assert.notEqual(copyId, aid); assert.equal(await markFor(copyId), undefined);
+    assert.equal(initial.parse_ordinary.incremental_update,false);
+    const beforeChange = await hash(path.join(root,b.file));
+    await appendFile(path.join(root, "Inbox", b.value.source.file), "\n");
+    const changed = (await allSources()).items.find((r:any)=>r.source_file===b.value.source.file);
+    const extra = (await parse([changed.capability])).items[0];
+    assert.equal(extra.status,"created"); assert.notEqual(extra.archive,bid);
+    assert.deepEqual(await hash(path.join(root,b.file)),beforeChange);
     const targetBytes = await hash(path.join(root, a.file));
     const identity = await request("identity.query"), global = identity.global;
     const identityDraft = { global: { user: { name: "Journey User", avatar: { state: "keep" } }, assistant: { name: "Journey AI", avatar: { state: "keep" }, apply_to_all: false } }, platforms: Object.fromEntries(identity.platforms.map((p: any) => [p.platform, { name: p.name, avatar: { state: "keep" } }])) };
@@ -203,7 +214,7 @@ test("the packaged Engine completes the real five-record Library journey without
     const recycled = path.join(scope, "FakeRecycle"); await mkdir(recycled);
     for (const file of recycle.files) { assert(/^(Conversations|Marks)\//u.test(file.path)); await rename(path.join(root, file.path), path.join(recycled, path.basename(file.path))); }
     assert.equal((await request("reader.archive.recycle.complete", { plan: recycle.plan })).status, "recycled");
-    const finalCount = names.length + indexed.records + 1; assert.equal((await list()).total, finalCount); assert.equal((await readdir(path.join(root, "Inbox"))).length, names.length + 1);
+    const finalCount = names.length + indexed.records + 2; assert.equal((await list()).total, finalCount); assert.equal((await readdir(path.join(root, "Inbox"))).length, names.length + 1);
     const beforeRecovery = await fingerprints(root, ["Conversations", "Marks", "ContentTimes", "Identities"]);
     await request("indexes.rebuild"); assert.deepEqual(await fingerprints(root, ["Conversations", "Marks", "ContentTimes", "Identities"]), beforeRecovery);
     await engine.close(); await rename(path.join(root, "appdata/indexes/conversations.json"), path.join(scope, "PreviousCatalog.json"));
@@ -218,7 +229,7 @@ test("the packaged Engine completes the real five-record Library journey without
     await engine.close(); const moved = path.join(scope, "MovedRecords"); await rename(root, moved); root = moved; engine = startRecordEngine({ packageRoot, libraryRoot: root });
     assert.equal((await request("library.startup.recover")).status, "valid"); assert.equal((await list()).total, finalCount); assert.deepEqual(await fingerprints(root, ["Conversations", "Marks", "ContentTimes", "Identities"]), beforeRecovery);
     for (const [file, original] of originals) assert.deepEqual(await hash(file), original); assert.deepEqual(await hash(claudeContainer), officialHash); assert.deepEqual(await hash(path.join(packageRoot, "app/engine/engine.mjs")), programBefore);
-    console.log(JSON.stringify({ sample_files: names.length, execution: "packaged-record-engine", planned: { new: plan.total }, committed: { created: parsed.completed, updated: 2, preserved: 1 }, progress_files: progress.size,
+    console.log(JSON.stringify({ sample_files: names.length, execution: "packaged-record-engine", planned: { new: plan.total }, committed: { created: parsed.completed, updated: 2, preserved: 1, changed_source_created: 1 }, progress_files: progress.size,
       claude: { records: indexed.records, created: extracted.completed, preserved: copiedClaude.completed, progress_events: indexProgress }, archives: finalCount,
       runtime: { messages: runtimeMessages, graph_views: graphViews, sample_tree_captures: treeCaptures, materialized_resources: materialized }, performance: { html_parse_ms: Math.round(htmlMs), claude_extract_ms: Math.round(claudeMs) },
       managed: { moved: 1, archived: 1, restored: 1, recycled_pair: 1, native_recycle: "simulated-by-rename" }, reader_rows: finalCount, catalog_rebuilt: true,

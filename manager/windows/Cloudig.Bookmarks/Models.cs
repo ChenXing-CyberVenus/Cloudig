@@ -159,7 +159,8 @@ public sealed record ChromeProfile(
 public enum BookmarkOperation
 {
     InstallOrRepair,
-    Remove
+    Remove,
+    UpdateInstalled
 }
 
 public sealed record BookmarkInstallTarget(

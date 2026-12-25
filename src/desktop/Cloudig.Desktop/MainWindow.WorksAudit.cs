@@ -20,7 +20,11 @@ public partial class MainWindow
         // the page becomes ready. Enlarging it must not recreate its frame.
         var frame = args.Frame;
         _savedWorkAuditFrames.Add(frame);
-        frame.Destroyed += (_, _) => _destroyedSavedWorkAuditFrames.Add(frame);
+        frame.Destroyed += (_, _) => {
+            if (_layout.VisualAudit?.Query.Contains("assistant-review=work-lifetime",StringComparison.Ordinal)==true)
+                _savedWorkAuditFrames.Remove(frame);
+            else _destroyedSavedWorkAuditFrames.Add(frame);
+        };
     }
 
     private async Task VerifySavedWorksAsync(VisualAuditOptions audit)
@@ -129,9 +133,36 @@ public partial class MainWindow
         try
         {
             await Wait("document.querySelector('.route-transition').hidden&&Boolean(document.querySelector('[data-reader-renderer] .cloudig-message'))");
+            if (audit.Query.Contains("archive-content=muse-workspace", StringComparison.Ordinal))
+            {
+                const string shelf = ".cloudig-workspace";
+                await Wait("!!document.querySelector('.cloudig-workspace-root > summary')");
+                await Wait("!!document.querySelector('[data-reader-captured-time]:not([hidden])')?.textContent");
+                await Point(shelf+" summary"); await Capture("timeline");
+                await Pointer(shelf+" summary");
+                await Wait("!!document.querySelector('.cloudig-workspace-folder')");
+                await Capture("folders");
+                // Find an owned document in the actual archive, without tying the probe to its name.
+                var depth = int.Parse(await Read("""
+                    (()=>{const target=[...document.querySelectorAll('.cloudig-workspace .cloudig-attachment')].find(n=>/\.md$/i.test(n.title)&&n.querySelector('.cloudig-resource-preview'));
+                      if(!target)return -1;target.setAttribute('data-document-probe','');
+                      const parents=[];for(let p=target.parentElement;p;p=p.parentElement)if(p.matches('.cloudig-workspace-folder'))parents.unshift(p);
+                      parents.forEach((p,i)=>p.dataset.folderProbe=String(i));return parents.length})()
+                    """));
+                if (depth < 0) throw new InvalidDataException("Workspace document not present");
+                for (var i=0;i<depth;i++) await Pointer($"details[data-folder-probe='{i}'] > summary");
+                await Point("[data-document-probe] .cloudig-resource-preview"); await Capture("files");
+                await Pointer("[data-document-probe] .cloudig-resource-preview");
+                await Wait($"Boolean(document.querySelector('{modal}[data-state=ready] iframe'))");
+                await Task.Delay(400); await Capture("preview");
+                await Pointer(modal+" .cloudig-interactive-close");
+                TraceVisualAudit("reader-saved-works-pointer-passed", "Muse workspace files and document preview");
+                return;
+            }
             // Expand first: that user action rebuilds the rendered range.
             // Paging before it would silently discard the source's tail.
-            if(await Read("Boolean(document.querySelector('[data-i18n=\"reader.expandThoughtsTools\"]'))")=="true") {
+            if(!audit.Query.Contains("archive-content=muse-chat",StringComparison.Ordinal) &&
+               await Read("Boolean(document.querySelector('[data-i18n=\"reader.expandThoughtsTools\"]'))")=="true") {
                 await Read("document.querySelector('[data-reader-renderer] > *')?.setAttribute('data-work-audit-old-render','true')");
                 await Pointer("[data-i18n=\"reader.expandThoughtsTools\"]");
                 await Wait("!document.querySelector('[data-work-audit-old-render]')&&!document.querySelector('.cloudig-process-group:not([open])')");
@@ -198,6 +229,139 @@ public partial class MainWindow
                     await Wait("!!document.querySelector('canvas')", work);
                     await Capture("snapshot-work-open");
                     await Close(work);
+                }
+                else if (kind == "muse-chat")
+                {
+                    await Wait("!!document.querySelector('.cloudig-muse-chat .cloudig-muse-speech')");
+                    var stats = await Read("""
+                        (()=>{
+                          const list=document.querySelector('.cloudig-muse-chat');
+                          const bubbles=[...list.querySelectorAll('.cloudig-muse-speech')];
+                          const users=bubbles.filter(b=>b.closest('article')?.dataset.role==='user');
+                          const pairs=users.map(b=>b.closest('article')).filter(a=>a.nextElementSibling?.querySelector('.cloudig-muse-speech')&&a.nextElementSibling.dataset.role==='assistant');
+                          const pair=pairs.find(a=>a.offsetHeight<170&&a.nextElementSibling.offsetHeight<260) || pairs[0];
+                          pair?.setAttribute('data-qa','pair');
+                          const wide=bubbles.filter(b=>b.querySelector('table,pre,.cloudig-box,.cloudig-attachment,.cloudig-muse-activity,iframe'));
+                          return {users:users.length,pairs:pairs.length,bubbles:bubbles.length,wide:wide.length,
+                            days:list.querySelectorAll('.cloudig-muse-day').length,
+                            overflow:bubbles.filter(b=>b.offsetWidth>b.parentElement.clientWidth+1||b.scrollWidth>b.clientWidth+1).length};
+                        })()
+                        """);
+                    using var geometry = JsonDocument.Parse(stats);
+                    var checks=geometry.RootElement;
+                    if (checks.GetProperty("pairs").GetInt32()==0 || checks.GetProperty("days").GetInt32()==0 ||
+                        checks.GetProperty("overflow").GetInt32()!=0 || checks.GetProperty("wide").GetInt32()!=0)
+                        throw new InvalidDataException("Muse chat layout: "+stats);
+                    TraceVisualAudit("muse-chat-geometry",stats);
+                    foreach (var (selector, name) in new[] {
+                        (".cloudig-muse-day","date"),(".cloudig-muse-speech:has(.cloudig-muse-quote)","quote"),
+                        (".cloudig-message-user:has(.cloudig-muse-speech) + .cloudig-message-assistant:has(.cloudig-muse-card.cloudig-box)","card"),
+                        ("[data-qa=pair]","chat") })
+                    {
+                        var found=await Read($$"""
+                            (()=>{const a=document.querySelector({{JsonSerializer.Serialize(selector)}})?.closest('.cloudig-message');
+                            const s=a?.closest('.reader-conversation-scroll'); if(!s)return false;
+                            s.scrollTop+=a.getBoundingClientRect().top-s.getBoundingClientRect().top-20;return true;})()
+                            """);
+                        if(found=="true"){await Task.Delay(380);await Capture(name);}
+                    }
+                }
+                else if (kind == "muse-delegation")
+                {
+                    // Test the saved HTML, not a synthetic DOM. The three fixtures differ in
+                    // size, nesting, and whether the parent task was linked to a message.
+                    await Wait("!!document.querySelector('.cloudig-muse-delegate')");
+                    var initial=await Read("""
+                        (()=>{
+                          const groups=[...document.querySelectorAll('.cloudig-muse-activity:has(.cloudig-muse-delegate)')];
+                          const target=groups.sort((a,b)=>Number(b.dataset.steps)-Number(a.dataset.steps))[0];
+                          target.dataset.qa='activity';
+                          const nodes=[...target.querySelectorAll('.cloudig-muse-step')].sort((a,b)=>a.dataset.step-b.dataset.step);
+                          const chosen=nodes.find(n=>n.querySelector('table'))??nodes.find(n=>n.dataset.owner);
+                          chosen.dataset.qa='chosen';
+                          return {steps:nodes.length, agents:target.querySelectorAll('.cloudig-muse-delegate').length,
+                            total:document.querySelectorAll('.cloudig-muse-delegate').length,
+                            tableRows:chosen.querySelectorAll('table tr').length, bodyRows:chosen.querySelectorAll('tbody tr').length,
+                            attached:nodes.every(n=>!n.dataset.owner||n.closest('[data-agent]')?.dataset.agent===n.dataset.owner)};
+                        })()
+                        """);
+                    using var facts=JsonDocument.Parse(initial);
+                    var expected=facts.RootElement.GetProperty("steps").GetInt32();
+                    if(!facts.RootElement.GetProperty("attached").GetBoolean() ||
+                       expected==33 && (facts.RootElement.GetProperty("agents").GetInt32()!=3 || facts.RootElement.GetProperty("tableRows").GetInt32()!=6 || facts.RootElement.GetProperty("bodyRows").GetInt32()!=5))
+                        throw new InvalidDataException("Muse ownership or report: "+initial);
+                    const string group="[data-qa=activity]", order=group+" .cloudig-muse-order button";
+                    await Point(order); await Capture("grouped");
+                    await Pointer(order);
+                    await Wait("document.querySelector('[data-qa=activity]').dataset.order==='original' && [...document.querySelectorAll('[data-qa=activity] .cloudig-muse-step')].every((n,i)=>Number(n.dataset.step)===i)");
+                    await Capture("sequence");
+                    await Pointer(order);
+                    await Wait("document.querySelector('[data-qa=activity]').dataset.order==='grouped' && document.querySelector('[data-qa=chosen]').open && !!document.querySelector('[data-qa=chosen]').closest('[data-agent]')");
+                    const string firstAgent="[data-qa=activity] [data-agent='1'] > summary";
+                    await Pointer(firstAgent);await Wait("!document.querySelector('[data-qa=activity] [data-agent]').open");
+                    await Capture("agent-header");
+                    await Pointer(firstAgent);await Wait("document.querySelector('[data-qa=activity] [data-agent]').open");
+                    const string chosen="[data-qa=chosen] > summary";
+                    await Pointer(chosen);await Wait("!document.querySelector('[data-qa=chosen]').open");
+                    await Pointer(chosen);await Wait("document.querySelector('[data-qa=chosen]').open");
+                    if(expected==33) {
+                        await Point("[data-qa=chosen] .cloudig-muse-report > :first-child");await Capture("handoff");
+                        await Point("[data-qa=chosen] tbody tr:nth-child(3)");await Capture("report");
+                        await Wait("document.querySelectorAll('[data-qa=activity] [data-agent=\"1\"] [data-owner=\"1\"]').length===6");
+                    }
+                    await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile,".delegation.json"),initial);
+                }
+                else if (kind == "muse-counter")
+                {
+                    // Match the counter in its own frame, even if the archive contains several widgets.
+                    CoreWebView2Frame? counter=null;
+                    // The production Reader loads inline works on intersection.
+                    var boxCount=int.Parse(await Read("[...document.querySelectorAll('.cloudig-interactive-box')].map((box,i)=>box.dataset.probe=String(i)).length"));
+                    for (var n=0; n<Math.Max(1,boxCount)*25 && counter is null; n++) {
+                        if(n%25==0 && boxCount>0) await Point($".cloudig-interactive-box[data-probe='{n/25}'] .cloudig-interactive-enlarge");
+                        foreach(var f in frames.Where(f=>!destroyed.Contains(f)).Reverse().ToArray())
+                            if(await Read("!!document.querySelector('#plus') && document.querySelector('#n')?.textContent.trim()==='2'",f)=="true"){counter=f;break;}
+                        if(counter is null)await Task.Delay(150);
+                    }
+                    if(counter is null) {
+                        await Capture("counter-absent");
+                        var detail=await Read("[...document.querySelectorAll('.cloudig-interactive-box')].map(b=>[b.dataset.state,b.innerText.slice(0,100)])");
+                        foreach(var f in frames.Where(f=>!destroyed.Contains(f)).ToArray()) detail+=await Read("[document.readyState,document.querySelector('#n')?.textContent,!!document.querySelector('#plus')]",f);
+                        throw new InvalidDataException("Missing hydrated counter with saved value 2: "+detail);
+                    }
+                    var token=await Read("location.hash",counter);
+                    await Read($$"""
+                      (()=>{const n=[...document.querySelectorAll('.cloudig-interactive-box iframe')].find(n=>new URL(n.src).hash==={{token}});n?.closest('dialog').setAttribute('data-counter','yes');})()
+                      """);
+                    await Pointer("[data-counter] .cloudig-interactive-enlarge");
+                    await Wait($"!!document.querySelector('{modal} iframe')");
+                    await Capture("counter-before");
+                    await Pointer("#plus",counter);await Wait("document.querySelector('#n')?.textContent.trim()==='3'",counter);
+                    await Capture("counter-after");
+                    await Pointer(modal+" .cloudig-interactive-close");
+                    await Wait("!!document.querySelector('[data-counter].cloudig-interactive-box iframe')");
+                    if(await Read("document.querySelector('#n').textContent.trim()",counter)!="\"3\"")throw new InvalidDataException("Inline state was reset");
+                    await Capture("counter-inline");
+                }
+                else if (kind == "muse-space")
+                {
+                    const string target=".cloudig-work-open";
+                    await Wait("!!document.querySelector('.cloudig-work-open')");
+                    await Point(target);await Capture("space-entry");
+                    await Pointer(target);await Wait($"!!document.querySelector('{modal}[data-state=ready] iframe')");
+                    var f=await CurrentFrame();
+                    await Wait("!!document.body?.children.length",f);
+                    for(var n=0;n<70 && await Read("document.body.innerText.includes('K-01')", f)!="true";n++) await Task.Delay(100);
+                    await Capture("space-open");
+                    if(await Read("document.body.innerText.includes('K-01')", f)!="true")
+                        throw new InvalidDataException("Recorded Space query failed: "+await Read("document.body.innerText.slice(0,175)", f));
+                    await Close(f);
+                }
+                else if (kind == "duet-map")
+                {
+                    await Wait("!!document.querySelector('.cloudig-duet-tabs button:nth-child(2)')");
+                    await Pointer(".cloudig-duet-tabs button:nth-child(2)");
+                    await Task.Delay(450);await Capture("duet-map");
                 }
                 else throw new InvalidDataException("Unrecognized archive content audit");
                 TraceVisualAudit("reader-saved-works-pointer-passed", "Archive content: " + kind);
@@ -591,7 +755,7 @@ public partial class MainWindow
                 await Capture($"work-{i + 1}-{kind}");
                 var facts = await Read("({origin:location.origin,title:document.title,text:document.body.innerText.slice(0,1200),canvas:document.querySelectorAll('canvas').length,svg:document.querySelectorAll('svg').length,fonts:document.fonts.status,navigation:performance.getEntriesByType('navigation').map(n=>({duration:n.duration,dns:n.domainLookupEnd-n.domainLookupStart,connect:n.connectEnd-n.connectStart,response:n.responseEnd-n.requestStart}))})", frame);
                 using var row = JsonDocument.Parse(facts); results.Add(row.RootElement.Clone());
-                if (row.RootElement.GetProperty("origin").GetString() != "https://cloudig-work.invalid") throw new InvalidDataException("Work was not isolated");
+                if (!Uri.TryCreate(row.RootElement.GetProperty("origin").GetString(), UriKind.Absolute, out var testedOrigin) || testedOrigin.Scheme!="https" || !Cloudig.Desktop.Core.BridgePolicy.IsWorkHost(testedOrigin.Host)) throw new InvalidDataException("Work was not isolated");
                 if (i == 0)
                 {
                     await ScrollProbe(frame);

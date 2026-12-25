@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cloudig.local/program/inbox-arrivals/1.0.0",
+  "title": "Cloudig Inbox arrivals · 1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "files"
+  ],
+  "properties": {
+    "schema": {
+      "const": "cloudig/inbox-arrivals/1.0.0"
+    },
+    "files": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^Inbox/.+"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sha256",
+          "imported_at",
+          "basis"
+        ],
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "imported_at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$"
+          },
+          "basis": {
+            "enum": [
+              "import",
+              "first_seen"
+            ]
+          },
+          "physical": {
+            "type": "string",
+            "pattern": "^[0-9]+:[0-9]+$"
+          }
+        }
+      }
+    }
+  }
+}

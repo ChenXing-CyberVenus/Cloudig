@@ -99,6 +99,7 @@ if (args.Length == 1 && args[0] == "--work-download-check")
 if (args.Length == 2 && args[0] == "--library-instance-worker") { await LibraryInstanceChecks.WorkerAsync(args[1]); return; }
 if (args.Length == 2 && args[0] == "--native-file-move-check") { await NativeFileMoveChecks.RunAsync(args[1]); return; }
 if (args.Length == 2 && args[0] == "--markdown-clipboard-check") { await MarkdownClipboardChecks.RunAsync(args[1]); return; }
+if (args.Length == 2 && args[0] == "--publication-check") { await PublicationChecks.CheckAsync(args[1]); return; }
 if (args.Length == 2 && args[0] == "--download-check") { await DownloadChecks.RunAsync(args[1]); return; }
 if (args.Length == 2 && args[0] == "--optional-components-check") { await OptionalWorkComponentChecks.RunAsync(args[1]); return; }
 if (args.Length == 2 && args[0] == "--example-live-check") { await DownloadChecks.LiveAsync(args[1]); return; }
@@ -196,6 +197,10 @@ Require(policy.IsAllowedTopLevelNavigation("https://cloudig.local/index.html#rea
 Require(!policy.IsAllowedTopLevelNavigation("https://cloudig-runtime.local/v_bad/pages/p_bad.json"), "runtime top-level blocked");
 Require(BridgePolicy.IsExternalHttp("https://example.com/docs"), "external HTTPS accepted");
 Require(!BridgePolicy.IsExternalHttp("file:///C:/private.txt"), "file URL blocked");
+foreach (var invalid in new[] { "file:///C:/example.html", "mailto:name@example.org", "custom:example", "data:text/html,x",
+    "https://example.com@other.invalid/", "https://example.com/\n", "https://cloudig.local./", "https://cloudig-map.local",
+    "https://cloudig-runtime.local", "https://abc.cloudig-work.invalid" })
+    Require(!BridgePolicy.IsExternalHttp(invalid), "Only external HTTP(S) addresses without credentials can reach the browser");
 ProcessStartInfo? externalPlan = null;
 Require(ExternalBrowserLauncher.TryOpen("https://example.com/docs?a=1&b=2", start => externalPlan = start), "external URL builds a launch plan");
 Require(externalPlan is { UseShellExecute: true, FileName: "https://example.com/docs?a=1&b=2" }, "external URL is passed intact without a command shell");
@@ -211,8 +216,19 @@ var valid = JsonSerializer.Serialize(new
     payload = new { offset = 0, limit = 20 }
 });
 var parsed = policy.Parse("https://cloudig.local/index.html", valid);
+string TrustEnvelope(int count,string command="reader.trust.set") => JsonSerializer.Serialize(new {
+    protocol=BridgePolicy.Protocol,request="w_2",command,
+    payload=new {archives=Enumerable.Range(0,count).Select(i=>"a_"+i.ToString("D43")).ToArray(),level="standard"}
+});
+foreach(var count in new[]{1333,1334,2000})
+    Require(policy.Parse("https://cloudig.local/index.html",TrustEnvelope(count)).Payload.GetProperty("archives").GetArrayLength()==count,"Archive trust batch");
+Reject(()=>policy.Parse("https://cloudig.local/index.html",TrustEnvelope(2001)),"Too many trust entries");
+Reject(()=>policy.Parse("https://cloudig.local/index.html",TrustEnvelope(2000,"reader.archives.query")),"No change to ordinary message limit");
 Reject(() => policy.Parse("https://cloudig.local/runtime/interactive-frame.html", valid), "interactive frames have no native bridge");
 Require(policy.CorrelationId("https://cloudig.local/runtime/interactive-frame.html", valid) is null, "interactive frames get no native response correlation");
+Require(policy.IsAllowedFrameNavigation("https://123456781234123412341234567890ab.cloudig-work.invalid/runtime/interactive-frame.html"), "isolated work host");
+Require(!policy.IsAllowedFrameNavigation("https://foreign.cloudig-work.invalid/runtime/interactive-frame.html"), "reject arbitrary subdomains");
+Require(!policy.IsAllowedFrameNavigation("https://123456781234123412341234567890ab.cloudig-work.invalid/index.html"), "work cannot navigate to shell");
 Require(policy.IsAllowedFrameNavigation("https://cloudig-work.invalid/runtime/interactive-frame.html"), "separate-origin sandbox bootstrap allowed");
 Require(policy.IsAllowedFrameNavigation("https://cloudig-map.local/runtime/map-frame.html"), "dedicated built-in map bootstrap allowed");
 Require(!policy.IsAllowedFrameNavigation("https://tiles.openfreemap.org/styles/liberty"), "map tiles are data, not allowed frame navigation");
@@ -318,6 +334,8 @@ foreach (var command in new[]
 foreach (var command in new[]
          {
              "shell.bookmarks.query",
+             "shell.bookmarks.reviewUpgrade",
+             "shell.bookmarks.applyUpgrade",
              "shell.bookmarks.target.query",
              "shell.bookmarks.target.save",
              "shell.bookmarks.copy",
@@ -470,6 +488,16 @@ try
     var dispatched = 0;
     await RejectAsync(() => ArchiveRecycleBoundary.RecycleFilesAsync(library, invalidPair, (_, _) => { dispatched++; return Task.CompletedTask; }), "all targets verified before any native deletion");
     Require(dispatched == 0 && File.Exists(archivedFile) && File.Exists(markFile), "invalid Mark cannot allow Conversation deletion first");
+    await File.WriteAllBytesAsync(deepArchive, archiveBytes);
+    var changedEdit = (byte[])archiveBytes.Clone(); changedEdit[0] ^= 1;
+    await RejectAsync(() => ArchiveRecycleBoundary.RecycleFilesAsync(library, recycleFiles, (file, _) =>
+    {
+        dispatched++;
+        File.Move(file, Path.Combine(fakeBin, "before-edit.json"));
+        File.WriteAllBytes(markFile, changedEdit);
+        return Task.CompletedTask;
+    }), "a changed Mark must not be recycled after its Conversation");
+    Require(dispatched == 1 && File.ReadAllBytes(markFile).SequenceEqual(changedEdit), "preserve the later edit");
     foreach (var invalidPath in new[] { "Inbox/archive.json", "appdata/x.json", "Marks/arbitrary.json", "Conversations/../x.json", "Conversations/Bad:/x.json", "Conversations/NUL/x.json" })
         await RejectAsync(() => ArchiveRecycleBoundary.VerifyExactFileAsync(library, invalidPath, archiveBytes.Length, archiveSha), "out-of-scope recycle path");
     var loggedSource = Path.Combine(library, "Inbox", "logged.html");
@@ -478,6 +506,9 @@ try
     Require(SystemLogRevealBoundary.ResolveExistingFile(library, "Inbox/logged.html") == loggedSource, "System Log reveal resolves one exact Inbox file");
     RejectSystemLog(() => SystemLogRevealBoundary.ResolveExistingFile(library, "Data/Logs/system-log.json"), "CLOUDIG_SYSTEM_LOG_FILE_INVALID", "System Log reveal rejects internal paths");
     RejectSystemLog(() => SystemLogRevealBoundary.ResolveExistingFile(library, "Inbox/missing.html"), "CLOUDIG_SYSTEM_LOG_FILE_MISSING", "System Log reveal reports missing files");
+    Require(SystemLogRevealBoundary.ResolveInboxFile(library,"Inbox/logged.html")==loggedSource,"Exact imported file");
+    foreach (var bad in new[]{"Inbox/../hidden.zip","Conversations/record.json","Inbox/sub/../../folder.json","Inbox/file.json.assets/part.json","Inbox/program.exe","Inbox/file:stream.json"})
+        RejectSystemLog(()=>SystemLogRevealBoundary.ResolveInboxFile(library,bad),"CLOUDIG_SYSTEM_LOG_FILE_INVALID","Reject out-of-scope import locations");
     var selectedSource = Path.Combine(scope, "picked.html");
     var selectedBytes = "picked source bytes"u8.ToArray();
     await File.WriteAllBytesAsync(selectedSource, selectedBytes);
@@ -506,6 +537,23 @@ try
     SourcePickerBoundary.RemoveOwned(pickerRuntime, pickerToken);
     Require(!Directory.Exists(pickerRoot), "source picker exact cleanup");
     Require(!Directory.Exists(Path.Combine(library, "Data", "Runtime", "Pickers")), "picker never creates legacy Data storage");
+    var wrapperPath = Path.Combine(scope, "privacy.zip");
+    var innerBytes = "only the conversation member is trusted to the engine"u8.ToArray();
+    using (var wrapper = System.IO.Compression.ZipFile.Open(wrapperPath, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        using (var inner = wrapper.CreateEntry("User Online Activity/Conversations__one.zip").Open()) inner.Write(innerBytes);
+        using (var unrelated = wrapper.CreateEntry("Files__other.zip").Open()) unrelated.Write("unrelated"u8);
+    }
+    var wrapperToken = SourcePickerBoundary.CreateToken();
+    var innerPick = await SourcePickerBoundary.StageAsync(pickerRuntime, wrapperPath, wrapperToken, chatGptExport:true);
+    Require(innerPick.Filename == "Conversations__one.zip" && (await File.ReadAllBytesAsync(Path.Combine(pickerRuntime,"Pickers",wrapperToken,"payload.bin"))).SequenceEqual(innerBytes), "privacy import excludes unrelated entries");
+    SourcePickerBoundary.RemoveOwned(pickerRuntime, wrapperToken);
+    using (var more = System.IO.Compression.ZipFile.Open(wrapperPath,System.IO.Compression.ZipArchiveMode.Update))
+        more.CreateEntry("User Online Activity/Conversations__two.zip");
+    var ambiguousRejected=false;
+    try { await SourcePickerBoundary.StageAsync(pickerRuntime,wrapperPath,wrapperToken,chatGptExport:true); }
+    catch (InvalidDataException) { ambiguousRejected=true; }
+    Require(ambiguousRejected,"ambiguous privacy exports require inner selection");
     var officialFile = Path.Combine(scope, "native.json"); await File.WriteAllTextAsync(officialFile, "[]");
     var officialFiles = Path.Combine(scope, "native-files"); Directory.CreateDirectory(officialFiles);
     await File.WriteAllTextAsync(Path.Combine(officialFiles, "notes.txt"), "exact companion bytes");
@@ -540,6 +588,7 @@ try
 """, new UTF8Encoding(false));
     var chromeBookmarks = Path.Combine(chromeProfile, "Bookmarks");
     await File.WriteAllTextAsync(chromeBookmarks, EmptyChromeBookmarks(), new UTF8Encoding(false));
+    await BookmarkUpgradeChecks.Run(scope,bookmarkManifest,bookmarkArtifacts,chromeRoot);
     var bookmarkSettings = Path.Combine(scope, "Device", "cloudig-device.json");
     var bookmarkHost = new BookmarkCapabilityHost(
         bookmarkManifest,
@@ -550,7 +599,8 @@ try
         Path.Combine(Directory.GetCurrentDirectory(), "BOOKMARKLET_CHANGELOG.md"),
         () => BookmarkBrowserState.Closed);
     var bookmarkSummary = await bookmarkHost.QueryAsync("light");
-    Require(bookmarkSummary.Platforms.Count == 12 && bookmarkSummary.Stores.Count == 1, "bounded bookmark query");
+    var installedManifest = JsonNode.Parse(await File.ReadAllTextAsync(bookmarkManifest))!.AsObject();
+    Require(bookmarkSummary.Platforms.Count == (int)installedManifest["platform_count"]! && bookmarkSummary.Stores.Count == 1, "bounded bookmark query");
     Require(bookmarkSummary.Target is { Exists: false, FolderName: BookmarkInstallTarget.DefaultFolderName }, "default top-level bookmark target");
     var configured = await bookmarkHost.SaveTargetAsync(
         "light",
@@ -559,6 +609,15 @@ try
         BookmarkInstallTarget.DefaultFolderName,
         true);
     Require(configured.Target is { PlaceFirst: true }, "bookmark target settings save");
+    // Archiver can still be showing the previous result while another query
+    // has finished on the host. Simulate clicking Muse in that visible row.
+    var visibleTarget = configured.Target!;
+    var refreshed = await bookmarkHost.QueryAsync("full");
+    var singleMuse = await bookmarkHost.InstallAsync("light", ["muse"], storeCapability: visibleTarget.Store);
+    Require(singleMuse.Summary.Platforms.Single(p => p.Id == "muse").Status == "current"
+        && singleMuse.Summary.Platforms.Single(p => p.Id == "chatgpt").Status == "missing", "refreshed Muse install stays scoped");
+    Require(refreshed.Target!.Parent == visibleTarget.Parent, "unchanged Chrome parent survives a refresh");
+    await bookmarkHost.RemoveAsync("light", ["muse"], storeCapability: visibleTarget.Store);
     var bookmarkInstall = await bookmarkHost.InstallAsync("light", ["chatgpt"]);
     Require(bookmarkInstall.Added == 2 && bookmarkInstall.Summary.Platforms.Single(item => item.Id == "chatgpt").Status == "current", "single bookmark install transaction");
     Require((await bookmarkHost.ReadSourceAsync("chatgpt", "full")).StartsWith("javascript:", StringComparison.Ordinal), "exact bookmarklet copy source");
@@ -667,11 +726,24 @@ try
     var accountFile=Path.Combine(Path.GetDirectoryName(chromeBookmarks)!, "AccountBookmarks");
     var accountSample=EmptyChromeBookmarks();
     await File.WriteAllTextAsync(accountFile,accountSample);
+    var otherProfile=await methodHost.QueryAsync("full");
+    var accountStore=otherProfile.Stores.Single(s=>s.Kind=="account").Capability;
+    Require(accountStore!=targetStore,"account and local must never share a capability");
+    var accountTarget=await methodHost.QueryTargetAsync("full",accountStore);
+    await RejectBookmarkAsync(()=>methodHost.SaveTargetAsync("full",targetStore,accountTarget.Target!.Parent,
+        BookmarkInstallTarget.DefaultFolderName,true),"CLOUDIG_BOOKMARK_FOLDER_STALE","cannot mix account folder and local store");
     var continued=await methodHost.InstallAsync("full",["claude"],storeCapability:targetStore);
     Require(continued.Summary.RequireChromeClosed && continued.Summary.Platforms.Single(p=>p.Id=="claude").Status=="current" && continued.Summary.Platforms.Single(p=>p.Id=="chatgpt").Status=="missing","continue retains exact selected profile and platform");
     Require(await File.ReadAllTextAsync(accountFile)==accountSample,"continuation never switches to a newly discovered store");
     await RejectBookmarkAsync(()=>openBookmarkHost.InstallAsync("light",["chatgpt"]),"CLOUDIG_CHROME_OPEN","open account store stays outside local UI installation");
     Require(await File.ReadAllTextAsync(accountFile)==accountSample,"open account bookmark store untouched");
+    File.Move(accountFile,accountFile+".parked");
+    await methodHost.QueryAsync("full");
+    await RejectBookmarkAsync(()=>methodHost.InstallAsync("full",["muse"],storeCapability:accountStore),
+        "CLOUDIG_BOOKMARK_STORE_STALE","a removed account store cannot redirect to local");
+    File.Move(accountFile+".parked", accountFile);
+    var rediscovered=await methodHost.QueryAsync("full");
+    Require(rediscovered.Stores.Single(s=>s.Kind=="account").Capability!=accountStore,"a removed selection cannot be revived");
     var moveSource = Path.Combine(scope, "MoveSource");
     var moveTarget = Path.Combine(scope, "MoveTarget");
     CreateMoveLibrary(moveSource, "rename payload");
@@ -876,6 +948,7 @@ finally
     Directory.Delete(scope, recursive: true);
 }
 
+await WebViewLifecycleChecks.Run();
 Console.WriteLine("Cloudig desktop core checks passed.");
 
 static void Require(bool condition, string label)

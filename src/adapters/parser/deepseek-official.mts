@@ -6,9 +6,9 @@ import { isJsonObject } from '../../core/contracts/types.mts';
 import { projectMarkdownWithDiagrams } from './markdown-diagrams.mts';
 
 export const DEEPSEEK_OFFICIAL_MANIFEST: AdapterManifest = {
-  id: 'deepseek-official-json', version: '1.0.0', family: 'deepseek',
+  id: 'deepseek-official-json', version: '1.0.1', family: 'deepseek',
   routes: [{ format: 'json-container', platform: 'deepseek', payload: 'deepseek-official-json', profile: 'container' }],
-  target: 'cloudig/conversation/1.0.0', update_from: []
+  target: 'cloudig/conversation/1.0.0', update_from: [{adapter:'deepseek-official-json',version:'1.0.0',action:'reparse_source'}]
 };
 const text = (v: unknown) => typeof v === 'string' && v.length ? v : undefined;
 const object = (v: unknown): JsonObject => isJsonObject(v) ? v : {};
@@ -16,9 +16,9 @@ const list = (v: unknown): JsonValue[] => Array.isArray(v) ? v : [];
 const time = (v: unknown) => { const s=text(v); if(!s)return; const date=new Date(s);return Number.isFinite(date.valueOf())?date.toISOString():undefined; };
 export const deepSeekOfficialSelector = (id: string): string => createHash('sha256').update('deepseek-official\0'+id).digest('hex');
 export const DEEPSEEK_ZIP_MANIFEST: AdapterManifest = {
-  id: 'deepseek-official-zip', version: '1.0.0', family: 'deepseek',
+  id: 'deepseek-official-zip', version: '1.0.1', family: 'deepseek',
   routes: [{ format: 'zip-container', platform: 'deepseek', payload: 'deepseek-export-v3', profile: 'container' }],
-  target: 'cloudig/conversation/1.0.0', update_from: []
+  target: 'cloudig/conversation/1.0.0', update_from: [{adapter:'deepseek-official-zip',version:'1.0.0',action:'reparse_source'}]
 };
 
 function nativeId(value: unknown): string {
@@ -119,5 +119,5 @@ export function extractDeepSeekOfficial(input: Readonly<{
   const created=time(record['inserted_at']), updated=time(record['updated_at']), dates=messages.flatMap(m=>typeof m['timestamp']==='string'?[m['timestamp']]:[]).sort();
   const source:JsonObject={...input.source,format:'json-container',locator:deepSeekOfficialSelector(id),...(created?{conversation_created_at:created}:{}),...(updated?{conversation_updated_at:updated}:{})};
   const draft:JsonObject={platform:'deepseek',source,messages,...(text(record['title'])?{title:record['title']}:{}),...(models.size?{models:[...models]}:{}),...(dates.length?{message_time:{start:dates[0]!,end:dates.at(-1)!}}:{}),...(resources.length?{resources}:{}),...(references.length?{sources:references}:{}),...(limitations.length?{limitations}:{} )};
-  return {parsed:{draft,adapter:input.zipNodes ? DEEPSEEK_ZIP_MANIFEST : DEEPSEEK_OFFICIAL_MANIFEST,sourceFingerprint:{bytes:input.source.bytes,sha256:input.source.sha256},systemLogErrors:[]},facts:{messages:facts,...(blockSpeakers.size ? {blockSpeakers}:{}),...(current&&known.has(current)?{current}:{}),...(input.captured?{captured:input.captured}:{})}};
+  return {parsed:{draft,adapter:input.zipNodes ? DEEPSEEK_ZIP_MANIFEST : DEEPSEEK_OFFICIAL_MANIFEST,sourceFingerprint:{bytes:input.source.bytes,sha256:input.source.sha256},systemLogErrors:[]},facts:{parentGraph:true,messages:facts,...(blockSpeakers.size ? {blockSpeakers}:{}),...(current&&known.has(current)?{current}:{}),...(input.captured?{captured:input.captured}:{})}};
 }

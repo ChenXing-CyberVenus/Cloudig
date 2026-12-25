@@ -97,11 +97,12 @@ internal static class LiveUpdate
 
     internal static (int Count,string? Backup) Execute(BookmarkStore store, string root, string chrome,
         Func<LiveBookmarkSnapshot> read, IReadOnlyDictionary<string,(string Title,string Url,string Version)> targets,
-        bool requireFullSet, bool undo=false, Action<int>? afterEdit=null) {
+        bool requireFullSet, bool undo=false, Action<int>? afterEdit=null, Action<LiveBookmarkSnapshot>? validateInitial=null) {
         if(store.Kind!="local")throw new InvalidDataException("在线更新不操作账号书签库。");
         var userData=Directory.GetParent(Path.GetDirectoryName(store.Path)!)!.FullName;
         using var guard=requireFullSet?null:BookmarkBackupRetention.Lock(root);
         var snapshot=Stable(read);
+        validateInitial?.Invoke(snapshot);
         var folder=snapshot.FolderGuid;var area=Area(root,folder);var defaults=LastDefaults(root,snapshot);
         var plan=new List<Change>();
 
@@ -140,7 +141,9 @@ internal static class LiveUpdate
         var path=Path.Combine(area,DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffffffZ",System.Globalization.CultureInfo.InvariantCulture)+"-"+Guid.NewGuid().ToString("N"));
         var entries=new JsonArray();foreach(var c in plan)entries.Add((JsonNode)new JsonObject{
             ["guid"]=c.From.Guid,["id"]=c.From.Id,["slot"]=c.From.Slot,["index"]=c.From.Index,["old_title"]=c.From.Title,
-            ["old_url"]=c.From.Url,["new_title"]=c.Title,["new_hash"]=Hash(c.Url),["version"]=c.Version,["old_version"]=c.From.Version,["auto"]=c.Auto});
+            ["old_url"]=c.From.Url,["new_title"]=c.Title,["new_hash"]=Hash(c.Url),// An untouched, locally edited bookmark is never evidence of an installed version.
+            ["version"]=c.From.Verified || !Equivalent(c.From.Url,c.Url) ? c.Version : null,
+            ["old_version"]=c.From.Verified ? c.From.Version : null,["auto"]=c.Auto});
         WriteLog(path,new JsonObject{["format"]=requireFullSet?"cloudig/live-test-bookmarks/1":"cloudig/live-bookmarks/1",["folder"]=folder,["items"]=entries});
         if (!requireFullSet)
         {

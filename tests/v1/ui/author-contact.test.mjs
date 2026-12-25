@@ -28,10 +28,19 @@ test('Zhihu labels remain bilingual and link styling inherits each footer palett
   assert.match(css,/\.cloudig-contact-link:is\(:hover, :focus-visible\)/u);
 });
 
-test('Desktop external hyperlinks use the default browser, never an in-app page',async()=>{
-  const source=await readFile('src/desktop/Cloudig.Desktop/MainWindow.xaml.cs','utf8');
-  const handler=source.slice(source.indexOf('private void OnNewWindowRequested'),source.indexOf('private async Task VerifyParseDestinationAsync'));
-  assert.match(handler,/e\.Handled = true;/u);
-  assert.match(handler,/e\.IsUserInitiated && BridgePolicy\.IsExternalHttp\(e\.Uri\)\) OpenExternal\(e\.Uri\)/u);
-  assert.match(handler,/Process\.Start\(new ProcessStartInfo\(value\) \{ UseShellExecute = true \}\)/u);
+test('Desktop links require a user gesture, a checked destination and one confirmation before opening the default browser', async () => {
+  const desktop = 'src/desktop/Cloudig.Desktop/';
+  const source = await readFile(desktop + 'MainWindow.xaml.cs', 'utf8');
+  const handler = source.slice(source.indexOf('private void OnNavigationStarting'), source.indexOf('private async Task VerifyParseDestinationAsync'));
+  assert.match(handler, /e\.Cancel = true;/u);
+  assert.match(handler, /e\.Handled = true;/u);
+  assert.equal(handler.match(/if \(e\.IsUserInitiated\) _ = RequestBrowserAsync\(e\.Uri\);/gu)?.length, 2);
+  assert.doesNotMatch(handler, /Process\.Start|ExternalBrowserLauncher\.TryOpen/u);
+  const gate = await readFile(desktop + 'MainWindow.ExternalLinks.cs', 'utf8');
+  const entry = gate.slice(gate.indexOf('private async Task<BrowserResult> RequestBrowserAsync'));
+  assert.match(entry, /if \(!BridgePolicy\.IsExternalHttp\(url\)\) return BrowserResult\.Cancelled;[\s\S]*?if \(!await ConfirmDestinationAsync\(target, view\)[^\n]*return BrowserResult\.Cancelled;[\s\S]*?ExternalBrowserLauncher\.TryOpen\(target\.AbsoluteUri\)/u);
+  assert.match(gate, /dialog\.ShowDialog\(\) == true && state == LinkAccess\.Allowed/u);
+  assert.match(gate, /await LinkAccessAsync\(view\)[\s\S]*?if \(!Show\(access\)[\s\S]*?await LinkAccessAsync\(scope\)/u);
+  const launcher = await readFile('src/desktop/Cloudig.Desktop.Core/ExternalBrowserLauncher.cs', 'utf8');
+  assert.match(launcher, /new ProcessStartInfo\(value\) \{ UseShellExecute = true \}/u);
 });

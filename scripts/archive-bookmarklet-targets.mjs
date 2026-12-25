@@ -82,35 +82,35 @@ function ready(platform, profile, {
 
 export const archiveBookmarkletTargets = Object.freeze([
   ready("chatgpt", "full", {
-    version: "1.0.115-full",
+    version: "1.0.156-full",
     source: "2026-07-28_ChatGPT会话导出HTML全量书签-1.0.49-full-GPT-5.6-Sol.js",
     min: "2026-07-28_ChatGPT会话导出HTML全量书签单行版-1.0.49-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.chatgpt.chat-export/full-v1",
     buildFlags: ["--temml"]
   }),
   ready("chatgpt", "all-branches", {
-    version: "1.0.115-all-branches",
+    version: "1.0.157-all-branches",
     source: "2026-07-28_ChatGPT会话导出HTML整树书签-1.0.49-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_ChatGPT会话导出HTML整树书签单行版-1.0.49-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.chatgpt.chat-export/all-branches-v1",
     buildFlags: ["--temml"]
   }),
   ready("deepseek", "full", {
-    version: "1.0.12-full",
+    version: "1.0.17-full",
     source: "2026-07-28_DeepSeek会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_DeepSeek会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.deepseek.chat-export/full-v1",
     buildFlags: ["--temml"]
   }),
   ready("deepseek", "all-branches", {
-    version: "1.0.13-all-branches",
+    version: "1.0.19-all-branches",
     source: "2026-07-28_DeepSeek会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_DeepSeek会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.deepseek.chat-export/all-branches-v1",
     buildFlags: ["--temml"]
   }),
   ready("gemini", "full", {
-    version: "1.0.19-full",
+    version: "1.0.35-full",
     source: "2026-07-28_Gemini会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Gemini会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.gemini.chat-export/full-v1",
@@ -118,7 +118,7 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("grok", "full", {
-    version: "1.0.27-full",
+    version: "1.0.39-full",
     source: "2026-07-28_Grok会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Grok会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.grok.chat-export/full-v1",
@@ -126,7 +126,7 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("grok", "all-branches", {
-    version: "1.0.29-all-branches",
+    version: "1.0.42-all-branches",
     source: "2026-07-28_Grok会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Grok会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.grok.chat-export/all-branches-v1",
@@ -134,7 +134,7 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("doubao", "full", {
-    version: "1.1.12-full",
+    version: "1.1.20-full",
     source: "2026-07-28_豆包会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_豆包会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.doubao.chat-export/full-dom-v1",
@@ -142,14 +142,14 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("chatglm", "full", {
-    version: "1.0.13-full",
+    version: "1.0.24-full",
     source: "2026-07-28_ChatGLM会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_ChatGLM会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.chatglm.chat-export/full-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("kimi", "full", {
-    version: "1.1.10-full",
+    version: "1.1.17-full",
     source: "2026-07-28_Kimi会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Kimi会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.kimi.chat-export/full-dom-v1",
@@ -157,7 +157,7 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml"]
   }),
   ready("kimi", "all-branches", {
-    version: "1.1.11-all-branches",
+    version: "1.1.18-all-branches",
     source: "2026-07-28_Kimi会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Kimi会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.kimi.chat-export/all-branches-v1",
@@ -165,63 +165,63 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml"]
   }),
   ready("mistral", "full", {
-    version: "1.0.17-full",
+    version: "1.1.11-full",
     source: "2026-07-28_Mistral会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Mistral会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.mistral.chat-export/full-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("mistral", "all-branches", {
-    version: "1.0.17-all-branches",
+    version: "1.1.11-all-branches",
     source: "2026-07-28_Mistral会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Mistral会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.mistral.chat-export/all-branches-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("qwen", "full", {
-    version: "1.0.23-full",
+    version: "1.0.28-full",
     source: "2026-07-28_Qwen会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Qwen会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.qwen.chat-export/full-v1",
     buildFlags: ["--temml"]
   }),
   ready("qwen", "all-branches", {
-    version: "1.0.23-all-branches",
+    version: "1.0.28-all-branches",
     source: "2026-07-28_Qwen会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Qwen会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.qwen.chat-export/all-branches-v1",
     buildFlags: ["--temml"]
   }),
   ready("zai", "full", {
-    version: "1.0.12-full",
+    version: "1.0.16-full",
     source: "2026-07-28_Z.ai会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Z.ai会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.zai.chat-export/full-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("zai", "all-branches", {
-    version: "1.0.12-all-branches",
+    version: "1.0.16-all-branches",
     source: "2026-07-28_Z.ai会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Z.ai会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.zai.chat-export/all-branches-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("yuanbao", "full", {
-    version: "1.0.16-full",
+    version: "1.0.20-full",
     source: "2026-07-28_腾讯元宝会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_腾讯元宝会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.yuanbao.chat-export/full-dom-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("claude", "full", {
-    version: "1.1.111-full",
+    version: "1.1.164-full",
     source: "2026-07-28_Claude会话导出HTML全量取证书签-1.1.4-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Claude会话导出HTML全量取证书签单行版-1.1.4-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.claude.chat-export/full-capture-v1",
     buildFlags: ["--temml-mhchem"]
   }),
   ready("claude", "all-branches", {
-    version: "1.1.111-all-branches",
+    version: "1.1.164-all-branches",
     source: "2026-07-28_Claude会话导出HTML全分支取证书签-1.1.4-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Claude会话导出HTML全分支取证书签单行版-1.1.4-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.claude.chat-export/all-branches-v1",

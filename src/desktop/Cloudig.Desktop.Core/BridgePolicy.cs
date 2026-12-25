@@ -11,10 +11,16 @@ public sealed class BridgePolicy
     public const string AppOrigin = "https://cloudig.local";
     public const string RuntimeOrigin = "https://cloudig-runtime.local";
     public const string WorkOrigin = "https://cloudig-work.invalid";
+    public static bool IsWorkHost(string host) => host=="cloudig-work.invalid" ||
+        (host.EndsWith(".cloudig-work.invalid",StringComparison.Ordinal) && Guid.TryParseExact(host[..^".cloudig-work.invalid".Length],"N",out _)
+        && host.Length==32+".cloudig-work.invalid".Length);
     private const int MaximumMessageBytes = 65_536;
+    // 2,000 existing 45-byte archive handles and one envelope. Keep the
+    // normal limit for every other operation; grants commit in one transaction.
+    private const int MaximumTrustMessageBytes = 98_304;
     private const int MaximumNodes = 4_000;
     private static readonly Regex RequestId = new("^w_[A-Za-z0-9_-]{1,62}$", RegexOptions.CultureInvariant);
-    private static readonly Regex RuntimePath = new("^/v_[A-Za-z0-9_-]{43}/(?:pages/p_[A-Za-z0-9_-]{43}\\.json|assets/r_[A-Za-z0-9_-]{43}\\.(?:png|jpg|gif|webp|svg|pdf|txt|bin))$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex RuntimePath = new("^/v_[A-Za-z0-9_-]{43}/(?:pages/p_[A-Za-z0-9_-]{43}\\.json|assets/r_[A-Za-z0-9_-]{43}\\.(?:png|jpg|gif|webp|avif|bmp|svg|pdf|txt|bin))$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly HashSet<string> Commands = new(StringComparer.Ordinal)
     {
         "engine.handshake",
@@ -25,8 +31,11 @@ public sealed class BridgePolicy
         "identity.avatar.resolve",
         "identity.avatar.preview",
         "indexes.rebuild",
+        "archiver.agent.sessions",
+        "archiver.agent.import",
         "archiver.sources.query",
         "archiver.sources.select",
+        "archiver.sources.rename",
         "archiver.source.dismissMissing",
         "archiver.sources.recycle.preview",
         "archiver.sources.recycle.items",
@@ -43,6 +52,7 @@ public sealed class BridgePolicy
         "reader.archives.query",
         "reader.search.query",
         "reader.search.open",
+        "reader.trust.set", "archiver.trust.set", "trust.directories", "trust.directory.update",
         "reader.directory.create",
         "reader.directory.rename",
         "reader.directory.delete",
@@ -84,6 +94,7 @@ public sealed class BridgePolicy
         "reader.view.close",
         "request.cancel",
         "shell.openExternal",
+        "shell.workLibraries",
         "shell.checkUpdates",
         "shell.checkStartupUpdate",
         "shell.update.prepare",
@@ -95,11 +106,14 @@ public sealed class BridgePolicy
         "shell.saveResource",
         "shell.copyMarkdown",
         "shell.pickSource",
+        "shell.pickAgentDirectory",
         "shell.pickIdentityAvatar",
         "shell.discardIdentityAvatar",
         "shell.recycleArchive",
         "shell.recycleSource",
         "shell.bookmarks.query",
+        "shell.bookmarks.reviewUpgrade",
+        "shell.bookmarks.applyUpgrade",
         "shell.bookmarks.target.query",
         "shell.bookmarks.target.save",
         "shell.bookmarks.copy",
@@ -132,18 +146,23 @@ public sealed class BridgePolicy
         if (value is "about:blank" or "about:srcdoc") return true;
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0) return false;
         return uri.Host == "cloudig.local" && uri.AbsolutePath == "/runtime/mermaid-frame.html"
-            || uri.Host == "cloudig-work.invalid" && uri.AbsolutePath == "/runtime/interactive-frame.html"
+            || IsWorkHost(uri.Host) && uri.AbsolutePath == "/runtime/interactive-frame.html"
             || uri.Host == "cloudig-map.local" && uri.AbsolutePath == "/runtime/map-frame.html";
     }
 
     public static bool IsExternalHttp(string? value)
     {
-        return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-            && !uri.Host.Equals("cloudig.local", StringComparison.OrdinalIgnoreCase)
-            && !uri.Host.Equals("cloudig-runtime.local", StringComparison.OrdinalIgnoreCase)
-            && !uri.Host.Equals("cloudig-work.invalid", StringComparison.OrdinalIgnoreCase)
-            && !uri.Host.Equals("cloudig-map.local", StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl) || value.Contains('\\')
+            || !Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || uri.UserInfo.Length != 0) return false;
+        try
+        {
+            var host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+            return host.Length > 0 && host is not ("cloudig.local" or "cloudig-runtime.local" or "cloudig-map.local")
+                && !IsWorkHost(host) && !host.EndsWith(".cloudig-work.invalid", StringComparison.Ordinal);
+        }
+        catch (UriFormatException) { return false; }
     }
 
     public static Uri RuntimeUri(string virtualPath)
@@ -155,7 +174,8 @@ public sealed class BridgePolicy
     public WebBridgeRequest Parse(string source, string json)
     {
         if (!IsAllowedTopLevelNavigation(source)) throw new InvalidDataException("Web message source is not trusted.");
-        if (System.Text.Encoding.UTF8.GetByteCount(json) > MaximumMessageBytes) throw new InvalidDataException("Web message exceeds its bound.");
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(json);
+        if (bytes > MaximumTrustMessageBytes) throw new InvalidDataException("Web message exceeds its bound.");
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Web message must be an object.");
@@ -169,13 +189,17 @@ public sealed class BridgePolicy
         if (request is null || !RequestId.IsMatch(request)) throw new InvalidDataException("Web request ID is invalid.");
         if (command is null || !Commands.Contains(command)) throw new InvalidDataException("Web command is not allowlisted.");
         if (payload.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Web payload must be an object.");
+        if (bytes > MaximumMessageBytes && (command != "reader.trust.set" ||
+            !payload.TryGetProperty("archives", out var list) || list.ValueKind != JsonValueKind.Array ||
+            list.GetArrayLength() is < 1 or > 2000 || !list.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String && x.GetString()!.Length == 45)))
+            throw new InvalidDataException("Web message exceeds its bound.");
         ValidateValue(payload);
         return new WebBridgeRequest(request, command, payload.Clone());
     }
 
     public string? CorrelationId(string source, string json)
     {
-        if (!IsAllowedTopLevelNavigation(source) || System.Text.Encoding.UTF8.GetByteCount(json) > MaximumMessageBytes) return null;
+        if (!IsAllowedTopLevelNavigation(source) || System.Text.Encoding.UTF8.GetByteCount(json) > MaximumTrustMessageBytes) return null;
         try
         {
             using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });

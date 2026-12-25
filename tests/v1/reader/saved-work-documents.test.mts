@@ -11,48 +11,51 @@ function input(format: InteractiveFormat, entries: Record<string,string>): Inter
   return { protocol: INTERACTIVE_PROTOCOL, token: "document", format, entry: Object.keys(entries)[0]!, theme: "dawn", language: "en", state: {},
     files: Object.entries(entries).map(([path, text]) => ({ path, mime: "text/plain", bytes: new TextEncoder().encode(text).buffer })) };
 }
-function render(work: InteractivePackage): string {
-  const dom = new JSDOM("<!doctype html>"), result = prepareInteractiveHtml(work, dom.window.document, (_bytes,_mime) => "blob:work/file"); dom.window.close(); return result;
+async function render(work: InteractivePackage): Promise<string> {
+  const dom = new JSDOM("<!doctype html>"), result = await prepareInteractiveHtml(work, dom.window.document, (_bytes,_mime) => "blob:work/file"); dom.window.close(); return result;
 }
-test("generic binary attachments use the image extension when preparing their preview", () => {
+test("generic binary attachments use the image extension when preparing their preview", async () => {
   const value = input("document", {"plot.png":""});
   const work = {...value,preview:true,files:[{path:"plot.png",mime:"application/octet-stream",bytes:Uint8Array.from([137,80,78,71,255]).buffer}]};
   const dom = new JSDOM("<!doctype html>"), mimes:string[]=[];
   try {
-    const html = prepareInteractiveHtml(work,dom.window.document,(_bytes,mime)=>{mimes.push(mime);return "blob:work/image";});
+    const html = await prepareInteractiveHtml(work,dom.window.document,(_bytes,mime)=>{mimes.push(mime);return "blob:work/image";});
     assert(mimes.includes("image/png"));assert.match(html,/<img[^>]+blob:work\/image/u);
   } finally {dom.window.close();}
 });
-test("saved notebooks show Markdown, code, text and image output without running cells", () => {
+test("saved notebooks show Markdown, code, text and image output without running cells", async () => {
   const notebook={cells:[{cell_type:"markdown",source:["# Measurements"]},{cell_type:"code",source:"run()",outputs:[{output_type:"stream",text:["line one\n","line two"]},{output_type:"display_data",data:{"image/png":"QUJD"}}]}]};
-  const html=render({...input("document",{"report.ipynb":JSON.stringify(notebook)}),preview:true});
+  const html=await render({...input("document",{"report.ipynb":JSON.stringify(notebook)}),preview:true});
   assert.match(html,/<h1[^>]*>Measurements/u);assert.match(html,/<code>run\(\)<\/code>/u);assert.match(html,/line one\nline two/u);assert.match(html,/data:image\/png;base64,QUJD/u);
 });
-test("saved office outlines show a first page and preserve locally scrollable cells without rewriting files",()=>{
+test("saved office outlines show a first page and preserve locally scrollable cells without rewriting files",async ()=>{
  const raw='<details class="osis-work-slide"><summary>Page 1</summary><div class="osis-rich"><h1>Original title</h1></div></details><details class="osis-work-slide"><summary>Page 2</summary>Second</details><table><tr><td colspan="2">Original wide heading</td></tr></table>';
- for(const theme of ['dawn','star-night'] as const){const work={...input('document',{'preview.html':raw}),source:'chat.mistral.ai_slides',theme},dom=new JSDOM(render(work));
+ for(const theme of ['dawn','star-night'] as const){const work={...input('document',{'preview.html':raw}),source:'chat.mistral.ai_slides',theme},dom=new JSDOM(await render(work));
  assert(dom.window.document.querySelector('details')!.open);assert.equal(dom.window.document.querySelectorAll('details[open]').length,1);assert.equal(dom.window.document.querySelector('.saved-sheet-scroll td')!.getAttribute('colspan'),'2');assert.equal(new TextDecoder().decode(work.files[0]!.bytes),raw);dom.window.close();}
 });
 
-test("Office bytes use a dedicated file preview, not UTF-8 decoding or the Markdown outline",()=>{
+test("Office bytes use a dedicated file preview, not UTF-8 decoding or the Markdown outline",async ()=>{
  const bytes=new Uint8Array([0x50,0x4b,0xff,0xff]).buffer;
  const work={...input("document",{"preview.html":"<p>Outline</p>"}),source:"chat.mistral.ai_slides",files:[...input("document",{"preview.html":"<p>Outline</p>"}).files,{path:"deck.pptx",mime:"application/octet-stream",bytes},{path:"runtime.js",mime:"text/javascript",bytes:new TextEncoder().encode("// runtime").buffer,aliases:["cloudig-runtime:file-preview"]}]};
- const doc=new JSDOM(render(work)).window.document;assert(doc.querySelector("#cloudig-file-preview"));assert(!doc.body.textContent!.includes("Outline"));assert(doc.querySelector('script[src="blob:work/file"]'));
- const direct={...work,entry:"deck.pptx",preview:true};assert(render(direct).includes("cloudig-file-preview"));
+ const doc=new JSDOM(await render(work)).window.document;assert(doc.querySelector("#cloudig-file-preview"));assert(!doc.body.textContent!.includes("Outline"));assert(doc.querySelector('script[src="blob:work/file"]'));
+ const native={...work,source:"chat.mistral.ai_presentation"};
+ assert((await render(native)).includes("cloudig-file-preview"));
+ assert(!(await render(native)).includes("Outline"));
+ const direct={...work,entry:"deck.pptx",preview:true};assert((await render(direct)).includes("cloudig-file-preview"));
  assert.deepEqual(new Uint8Array(work.files[1]!.bytes),new Uint8Array([0x50,0x4b,0xff,0xff]));doc.defaultView!.close();
 });
 
-test("HTML attachments retain static layout without author scripts; image bytes are not decoded as text",()=>{
+test("HTML attachments retain static layout without author scripts; image bytes are not decoded as text",async ()=>{
  const raw='<html><head><style>p{color:#123456}</style></head><body><script>alert("never")</script><p onclick="alert(1)">Literal</p><iframe srcdoc="active"></iframe><a href="javascript:alert(1)">Unsafe</a></body></html>';
- const work={...input("document",{"page.HTML":raw}),preview:true},html=render(work),doc=new JSDOM(html).window.document;
+ const work={...input("document",{"page.HTML":raw}),preview:true},html=await render(work),doc=new JSDOM(html).window.document;
  assert.equal(doc.querySelector("p")!.textContent,"Literal");assert(!doc.querySelector('p[onclick],iframe,a[href^="javascript:"]'));assert([...doc.querySelectorAll("style")].some(s=>s.textContent!.includes('p{color:#123456}')));assert(![...doc.querySelectorAll("script")].some(s=>s.textContent!.includes('alert("never")')));assert.equal(new TextDecoder().decode(work.files[0]!.bytes),raw);doc.defaultView!.close();
- const image={...input("document",{}),preview:true,entry:"image.png",files:[{path:"image.png",mime:"image/png",bytes:new Uint8Array([255,0,255]).buffer}]};assert(render(image).includes('<img'));
+ const image={...input("document",{}),preview:true,entry:"image.png",files:[{path:"image.png",mime:"image/png",bytes:new Uint8Array([255,0,255]).buffer}]};assert((await render(image)).includes('<img'));
 });
 
-test("research read views resolve native placeholders and citations without rewriting source or exposing arbitrary work paths",()=>{
+test("research read views resolve native placeholders and citations without rewriting source or exposing arbitrary work paths",async ()=>{
   const original="# Report\n\nBefore [cite: 1].\n\nhttp://googleusercontent.com/visual_element_9\n\nAfter.\n\n`[cite: 1]`\n";
   const work={...input("document",{"report.md":original,"visuals/chart.html":"<html><body>Graph</body></html>","visuals/preview":"saved image"}),source:"gemini.google.com_research",data:{research:{entry:"report.md",visuals:[{path:"visuals/chart.html",placeholder:"http://googleusercontent.com/visual_element_9",title:"Native <b>graph</b>",previews:["visuals/preview"]}],sources:[{index:1,title:"Original source",url:"https://example.test/report"}],process:[{action:[1,"Reading sources",null,[]]}]}}};
-  const dom=new JSDOM(render(work)),doc=dom.window.document;
+  const dom=new JSDOM(await render(work)),doc=dom.window.document;
   assert.equal(doc.querySelector(".research-visual button")!.getAttribute("data-cloudig-document"),"visuals/chart.html");assert.equal(doc.querySelector("figcaption")!.textContent,"Native graph");
   assert.equal(doc.querySelector("sup>a")!.getAttribute("href"),"#research-source-1");assert.equal(doc.querySelector("code")!.textContent,"[cite: 1]");
   assert(doc.querySelector(".research-process")!.textContent!.includes("Reading sources"));assert(!doc.querySelector("main")!.textContent!.includes("visual_element_9"));
@@ -91,7 +94,7 @@ test("native slides retain source order, coordinates, alpha and notes; images co
   assert.throws(()=>nativeSlides({...work,files:[work.files[0]!]},raw,dom.window.document),/image cannot be bound/);
   dom.window.close();
 });
-test("saved spreadsheet follows workbook relationships, preserves sparse cells and never executes formulas", () => {
+test("saved spreadsheet follows workbook relationships, preserves sparse cells and never executes formulas", async () => {
   const source = JSON.stringify({ source_parts: {
     "xl/workbook.xml": '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="First" r:id="b"/><sheet name="Second" r:id="a"/></sheets></workbook>',
     "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="a" Type="office/worksheet" Target="worksheets/not-first.xml"/><Relationship Id="b" Type="office/worksheet" Target="worksheets/first.xml"/></Relationships>',
@@ -100,7 +103,7 @@ test("saved spreadsheet follows workbook relationships, preserves sparse cells a
     "xl/worksheets/not-first.xml": '<worksheet><sheetData><row r="1"><c r="B1" t="inlineStr"><is><t>&lt;script&gt;literal&lt;/script&gt;</t></is></c></row></sheetData></worksheet>'
   } });
   for (const theme of ["dawn", "star-night"] as const) {
-    const work = { ...input("document", { "source.json": source }), source: "www.doubao.com_spreadsheet", theme }, dom = new JSDOM(render(work));
+    const work = { ...input("document", { "source.json": source }), source: "www.doubao.com_spreadsheet", theme }, dom = new JSDOM(await render(work));
     const doc = dom.window.document; assert.deepEqual([...doc.querySelectorAll(".saved-sheet>summary")].map(n => n.textContent), ["First", "Second"]);
     assert.equal(doc.querySelector('[data-cell="A8"]')!.textContent, "Preserved words"); assert.equal(doc.querySelector('[data-cell="C8"]')!.getAttribute("title"), "=1+1");
     assert.equal(doc.querySelector('[data-cell="C8"]')!.textContent, "2"); assert.equal(doc.querySelector('[data-cell="C8"]')!.parentElement!.querySelector(".sheet-gap")!.getAttribute("colspan"), "1");
@@ -111,32 +114,32 @@ test("saved spreadsheet follows workbook relationships, preserves sparse cells a
   }
 });
 
-test("empty saved Docs remain visibly empty without fabricating source body text", () => {
+test("empty saved Docs remain visibly empty without fabricating source body text", async () => {
   const work = input("document", { "document.xml": '<doc rev="1"><paragraph id="empty"/></doc>' }), before = new Uint8Array(work.files[0]!.bytes).slice();
   for (const language of ["zh", "en"] as const) {
-    const dom = new JSDOM(render({ ...work, language }));
+    const dom = new JSDOM(await render({ ...work, language }));
     assert.match(dom.window.document.querySelector(".saved-document-empty")!.textContent!, language === "en" ? /no body text/u : /没有正文/u); dom.window.close();
   }
   assert.deepEqual(new Uint8Array(work.files[0]!.bytes), before);
 });
-test("flat and nested slide file groups share the same Reader and ambiguous duplicate paths are rejected", () => {
+test("flat and nested slide file groups share the same Reader and ambiguous duplicate paths are rejected", async () => {
   const files = { "deck.json": '{"order":["cover"]}', "cover.html": "<section><h1>Flat delivery</h1></section>" };
-  const dom = new JSDOM(render(input("slides", files))); assert.equal(dom.window.document.querySelector("h1")!.textContent, "Flat delivery"); dom.window.close();
-  assert.throws(() => render(input("slides", { ...files, "slides/cover.html": "<section>Another revision</section>" })), /ambiguous/u);
+  const dom = new JSDOM(await render(input("slides", files))); assert.equal(dom.window.document.querySelector("h1")!.textContent, "Flat delivery"); dom.window.close();
+  await assert.rejects(() => render(input("slides", { ...files, "slides/cover.html": "<section>Another revision</section>" })), /ambiguous/u);
 });
-test("saved Docs XML and Markdown render content; pending source stays visibly pending", () => {
+test("saved Docs XML and Markdown render content; pending source stays visibly pending", async () => {
   const xml = input("document", { "document.xml": '<doc><paragraph heading="1"><text>Title</text></paragraph><paragraph><date value="2026-09-24"/><text> · </text><mention name="Author"/></paragraph><pending intent="Not yet written"/></doc>' });
-  const dom = new JSDOM(render(xml)); assert.equal(dom.window.document.querySelector("h1")!.textContent, "Title");
+  const dom = new JSDOM(await render(xml)); assert.equal(dom.window.document.querySelector("h1")!.textContent, "Title");
   assert.equal(dom.window.document.querySelector("time")!.textContent, "2026-09-24"); assert(dom.window.document.querySelector(".pending")!.textContent!.includes("Pending in the saved document"));
   assert.equal(new TextDecoder().decode(xml.files[0]!.bytes).includes("<pending"), true); dom.window.close();
-  const md = new JSDOM(render(input("document", { "document.md": "# Test\n\nA **bold** word.\n\n- First\n- Second" })));
+  const md = new JSDOM(await render(input("document", { "document.md": "# Test\n\nA **bold** word.\n\n- First\n- Second" })));
   assert.equal(md.window.document.querySelector("strong")!.textContent, "bold"); assert.equal(md.window.document.querySelectorAll("li").length, 2); md.window.close();
 });
 
-test("saved Markdown shares formula, currency, tasks and local-resource rules with the Reader", () => {
+test("saved Markdown shares formula, currency, tasks and local-resource rules with the Reader", async () => {
   const raw = '# Formula\n\n$$E=mc^2$$\n\nInline $x^2$; price $0.435/$0.87.\n\n- [x] Done\n\n> Quote\n\n![Local](image.png)\n\n`$literal$`';
   const work = input("document", { "note.md": raw, "image.png": "image bytes" });
-  const dom = new JSDOM(render(work)), doc = dom.window.document;
+  const dom = new JSDOM(await render(work)), doc = dom.window.document;
   assert.equal(doc.querySelectorAll(".katex").length, 2); assert(doc.querySelector(".katex-display"));
   assert(doc.body.textContent!.includes('$0.435/$0.87')); assert.equal(doc.querySelector("code")!.textContent, '$literal$');
   assert(doc.querySelector('input[type="checkbox"]:checked:disabled')); assert.equal(doc.querySelector("img")!.src, "blob:work/file");
@@ -144,19 +147,19 @@ test("saved Markdown shares formula, currency, tasks and local-resource rules wi
   assert.equal(new TextDecoder().decode(work.files[0]!.bytes), raw); dom.window.close();
 });
 
-test("pretty-printed Docs whitespace does not create blank quote lines but text whitespace stays authored", () => {
+test("pretty-printed Docs whitespace does not create blank quote lines but text whitespace stays authored", async () => {
   const raw = '<doc>\n  <blockquote>\n    <paragraph>\n      <text>Quote</text>\n    </paragraph>\n  </blockquote>\n  <paragraph><text>First\nSecond\n</text></paragraph>\n</doc>';
-  const dom = new JSDOM(render(input("document", { "document.xml": raw })));
+  const dom = new JSDOM(await render(input("document", { "document.xml": raw })));
   assert.equal(dom.window.document.querySelector("blockquote")!.textContent, "Quote");
   assert.equal(dom.window.document.querySelector("main>p")!.textContent, "First\nSecond\n"); dom.window.close();
 });
-test("unknown Docs XML nodes remain visible and malformed XML cannot masquerade as a finished document", () => {
-  const dom = new JSDOM(render(input("document", { "document.xml": '<doc><novel-widget value="kept">Original</novel-widget></doc>' })));
+test("unknown Docs XML nodes remain visible and malformed XML cannot masquerade as a finished document", async () => {
+  const dom = new JSDOM(await render(input("document", { "document.xml": '<doc><novel-widget value="kept">Original</novel-widget></doc>' })));
   assert(dom.window.document.querySelector("pre")!.textContent!.includes('value="kept"')); dom.window.close();
-  assert.throws(() => render(input("document", { "document.xml": "<doc><broken></doc>" })), /not valid Docs XML/u);
+  await assert.rejects(() => render(input("document", { "document.xml": "<doc><broken></doc>" })), /not valid Docs XML/u);
 });
-test("saved slide deck retains ordering, local image paths, native canvas and separately available notes", () => {
-  const dom = new JSDOM(render(input("slides", { "project/deck.json": JSON.stringify({ order: ["second", "first"], faces: {} }),
+test("saved slide deck retains ordering, local image paths, native canvas and separately available notes", async () => {
+  const dom = new JSDOM(await render(input("slides", { "project/deck.json": JSON.stringify({ order: ["second", "first"], faces: {} }),
     "project/slides/first.html": "<section><h1>First</h1></section>", "project/slides/second.html": '<section style="background:#1a0533"><h1>Second</h1><img src="../photo.svg"><aside>Speaker notes</aside></section>', "project/photo.svg": "<svg/>" })));
   const slides = [...dom.window.document.querySelectorAll<HTMLElement>(".saved-slide")]; assert.deepEqual(slides.map(s => s.querySelector("h1")!.textContent), ["Second","First"]);
   assert.equal(slides[0]!.dataset["notes"], "Speaker notes"); assert.equal(slides[0]!.querySelector("aside"), null); assert.equal(slides[0]!.querySelector("img")!.src, "blob:work/file");
@@ -164,18 +167,18 @@ test("saved slide deck retains ordering, local image paths, native canvas and se
   // slide canvas, not whichever stylesheet happens to be first in <head>.
   const canvas = dom.window.getComputedStyle(slides[0]!);
   assert.equal(canvas.width, "1920px"); assert.equal(canvas.height, "1080px"); dom.window.close();
-  assert.throws(() => render(input("slides", { "deck.json": '{"order":["missing"]}' })), /Saved work file is missing/u);
+  await assert.rejects(() => render(input("slides", { "deck.json": '{"order":["missing"]}' })), /Saved work file is missing/u);
 });
 test("saved Design replays source-defined props/renderVals only in the isolated running copy", async () => {
   const original = '<!doctype html><script src="./support.js"></script><x-dc><div style="background:{{bg}}"><h1>{{title}}</h1></div></x-dc><script type="text/x-dc" data-props=\'{"bg":{"default":"#1a0533"},"title":{"default":"Original"}}\'>class Component extends DCLogic{renderVals(){return{bg:this.props.bg,title:this.props.title+" view"}}}</script>';
-  const work = input("design", { "project/Main.dc.html": original }); const html = render(work); assert(!html.includes('src="./support.js"'));
+  const work = input("design", { "project/Main.dc.html": original }); const html = await render(work); assert(!html.includes('src="./support.js"'));
   const dom = new JSDOM(html, { runScripts: "dangerously", url: "https://cloudig-work.invalid/runtime/interactive-frame.html", beforeParse(window) { Object.assign(window,{fetch:globalThis.fetch}); } });
   await new Promise(resolve => setTimeout(resolve, 0)); assert.equal(dom.window.document.querySelector("h1")!.textContent, "Original view");
   assert.equal(dom.window.document.querySelector<HTMLElement>("x-dc div")!.style.background, "rgb(26, 5, 51)"); assert.equal(new TextDecoder().decode(work.files[0]!.bytes), original); dom.window.close();
 });
 
-test("slide navigation and the notes button operate independently of each slide's notes data", () => {
-  const html = render(input("slides", { "deck.json": '{"order":["one","two"]}', "slides/one.html": "<section><h1>One</h1><aside>First note</aside></section>", "slides/two.html": "<section><h1>Two</h1><aside>Second note</aside></section>" }));
+test("slide navigation and the notes button operate independently of each slide's notes data", async () => {
+  const html = await render(input("slides", { "deck.json": '{"order":["one","two"]}', "slides/one.html": "<section><h1>One</h1><aside>First note</aside></section>", "slides/two.html": "<section><h1>Two</h1><aside>Second note</aside></section>" }));
   const dom = new JSDOM(html, { runScripts: "dangerously", url: "https://cloudig-work.invalid/runtime/interactive-frame.html", beforeParse(window) { Object.assign(window,{fetch:globalThis.fetch}); Object.defineProperty(window,"ResizeObserver", { value: class { observe() {} disconnect() {} } }); } });
   const doc = dom.window.document, notes = doc.querySelector<HTMLElement>(".slide-notes")!, button = doc.querySelector<HTMLButtonElement>("[data-toggle-notes]")!;
   assert(notes.hidden); button.click(); assert.equal(notes.hidden, false); assert.equal(button.getAttribute("aria-expanded"), "true"); assert.equal(notes.textContent, "First note");
@@ -183,16 +186,16 @@ test("slide navigation and the notes button operate independently of each slide'
   button.click(); assert(notes.hidden); dom.window.close();
 });
 
-test("generated documents inherit host scroll rules and natural flow height, not a forced viewport", () => {
+test("generated documents inherit host scroll rules and natural flow height, not a forced viewport", async () => {
   const host = new JSDOM('<!doctype html><style>:root{--cloudig-scroll-idle:#d3af95;--cloudig-scroll-active:#d68c80}[data-scroll-region]::-webkit-scrollbar{width:8px}p{color:red}@supports not selector(::-webkit-scrollbar){[data-scroll-region]{scrollbar-width:thin}}</style>');
   const css = interactiveScrollCss(host.window.document); assert(css.includes("#d3af95")); assert(css.includes("width: 8px")); assert(css.includes("@supports not selector")); assert(!css.includes("color: red"));
-  const work = input("document", { "page.md": "# Heading" }); const html = render({ ...work, scrollCss: css }), dom = new JSDOM(html);
+  const work = input("document", { "page.md": "# Heading" }); const html = await render({ ...work, scrollCss: css }), dom = new JSDOM(html);
   assert.equal(dom.window.document.querySelector("main")!.getAttribute("data-scroll-region"), "");
   for(const n of [dom.window.document.documentElement,dom.window.document.body,dom.window.document.querySelector("main")!]) assert.equal(n.style.height, "");
   assert(html.includes("#d68c80")); dom.window.close(); host.window.close();
 });
-test("Design System displays both saved color themes, text values and layout tokens", () => {
-  const dom = new JSDOM(render(input("design-system", { "project/design-system.json": '{"title":"Tokens","docs":{"readme":"project/README.md"}}', "project/README.md": "# Tokens\n\nPreserved description.",
+test("Design System displays both saved color themes, text values and layout tokens", async () => {
+  const dom = new JSDOM(await render(input("design-system", { "project/design-system.json": '{"title":"Tokens","docs":{"readme":"project/README.md"}}', "project/README.md": "# Tokens\n\nPreserved description.",
     "project/tokens.json": JSON.stringify({ color: { themes: [{id:"dawn",name:"Dawn"},{id:"night",name:"Night"}], tokens: [{name:"accent",value:{dawn:"#a52525",night:"#ffa92e"},usage:"Primary"}] }, type: { families:{sans:"system-ui"},groups:[{name:"Text",family:"sans",styles:[{name:"body",fontSize:"16px",lineHeight:"24px",fontWeight:400}]}] }, spacing:{tokens:[{name:"space-4",value:"16px"}]},radius:{tokens:[{name:"radius-md",value:"8px"}]} }) })));
   assert.equal(dom.window.document.querySelectorAll(".swatch").length, 2); assert(dom.window.document.body.textContent!.includes("#ffa92e"));
   for (const value of ["Preserved description.","Text/body","system-ui","space-4","radius-md"]) assert(dom.window.document.body.textContent!.includes(value)); dom.window.close();

@@ -14,7 +14,7 @@ const body = Buffer.from(source);
 const resource = { id: "interactive-file", kind: "file", availability: "embedded", name: "index.html", mime: "text/html", bytes: body.length,
   sha256: createHash("sha256").update(body).digest("hex"), data_base64: [body.toString("base64")] };
 function sample(block: JsonObject): JsonObject {
-  const v = fixture(); v["schema"] = CONVERSATION_SCHEMA;
+  const v = fixture(); v["schema"] = "cloudig/conversation/1.0.3";
   const messages = (v["messages"] as JsonObject)["items"] as JsonObject[];
   messages[0]!["content"] = [block]; v["resources"] = [structuredClone(resource)];
   return v;
@@ -75,7 +75,7 @@ test("all supported versions have correct stream/header validation", () => {
 test("new Library declares only affected patch versions while legacy declarations remain readable", () => {
   const fresh = createLibraryMetadata({ timestamp: "2026-09-24T00:00:00Z" });
   assert.equal(fresh["schema"], LIBRARY_SCHEMA);
-  assert.deepEqual(fresh["schemas"], { library: "1.0.3", conversation: "1.0.3", identity: "1.0.0", mark: "1.0.0", content_time: "1.0.0" });
+  assert.deepEqual(fresh["schemas"], { library: "1.0.8", conversation: "1.0.5", identity: "1.0.0", mark: "1.0.0", content_time: "1.0.0", style: "1.0.0" });
   assert.equal(fresh["cloudig_standard"], "1.0");
   assert.equal(validateRecord("library", fresh).ok, true);
   const old = JSON.parse(readFileSync(new URL("./fixtures/01-1.json", import.meta.url), "utf8"));
@@ -95,8 +95,11 @@ test("1.0.1 is frozen, while 1.0.2 containers do not acquire display or interact
   delete blocks(current)[0]!["display"];
   current["schema"] = "cloudig/conversation/1.0.1";
   assert.equal(validateRecord("conversation", current).ok, false);
-  const previousLibrary = createLibraryMetadata({ timestamp: "2026-10-16T00:00:00Z" });
+  const previousLibrary = JSON.parse(readFileSync(new URL("./fixtures/01-1.json", import.meta.url), "utf8"));
+  previousLibrary.cloudig_standard = "1.0";
   previousLibrary["schema"] = "cloudig/library/1.0.1";
   Object.assign(previousLibrary["schemas"] as JsonObject, { library: "1.0.1", conversation: "1.0.1" });
   assert.equal(validateRecord("library", previousLibrary).ok, true);
+  previousLibrary.settings.one_click_parse.parser.incremental_update = false;
+  assert.equal(validateRecord("library", previousLibrary).ok, false, "1.0.1 must reject 1.0.4 settings");
 });

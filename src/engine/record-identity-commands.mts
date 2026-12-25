@@ -45,7 +45,8 @@ export class RecordIdentityEngineCommands {
     };
     return { revision: state.revision, language: state.language,
       global: { user: party(String(bindings["subject"]), this.#builtins.user), assistant: { ...party(String(bindings["assistant"]), this.#builtins.assistant), apply_to_all: bindings["apply_assistant_to_all"]! } },
-      platforms: Object.entries(bindings["platforms"] as JsonObject).sort(([a], [b]) => a.localeCompare(b)).map(([platform, id]) => {
+      platforms: [...state.registered].sort((a, b) => a.localeCompare(b)).map(platform => {
+        const id = (bindings["platforms"] as JsonObject)[platform];
         const builtin = this.#builtins.platforms[platform] ?? this.#builtins.assistant;
         const resolved = resolveRecordPresentation({ conversation: { platform, identity: [], title: {}, lifecycle: {} }, language: state.language, bindings, identities, builtins: this.#builtins, availableAssets: new Set(state.images.keys()) });
         return { platform, ...party(String(id), builtin, resolved.assistantName, resolved.assistantAvatar) };
@@ -87,7 +88,7 @@ export class RecordIdentityEngineCommands {
         if (typeof payload["expected_revision"] !== "string" || !/^[a-f0-9]{64}$/u.test(payload["expected_revision"]) || !isJsonObject(payload["draft"])) throw new EngineCommandError("CLOUDIG_IPC_PAYLOAD_INVALID", "Invalid identity save proof");
         const state = await readRecordIdentityState(this.#root);
         if (state.revision !== payload["expected_revision"]) throw new EngineCommandError("CLOUDIG_IDENTITY_EDIT_INVALID", "Identity settings changed; reopen the editor");
-        const draft = parseRecordIdentityDraft(payload["draft"], new Set(Object.keys(state.bindings.value["platforms"] as JsonObject)));
+        const draft = parseRecordIdentityDraft(payload["draft"], state.registered);
         const conversation = payload["conversation"] === undefined ? undefined : this.#resolveConversation ? await this.#resolveConversation(payload["conversation"]) : (() => { throw new EngineCommandError("CLOUDIG_IPC_PAYLOAD_INVALID", "Conversation identity resolver is unavailable"); })();
         const picks = new Set([draft.global.user, draft.global.assistant, ...Object.values(draft.platforms)].flatMap(p => p.avatar.state === "picker" ? [p.avatar.picker] : []));
         const prepared = []; const avatars = new Map<string, RecordAvatarBytes>();

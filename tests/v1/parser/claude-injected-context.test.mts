@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -40,7 +41,7 @@ test('Claude injected context retains exact prompt/order but not transport JSON 
   assert.equal(messages(extracted.parsed.draft)[1]!['parent'], first['id']);
   const output = assembleConversationRecord({ ...extracted, parserVersion: '1.1.15', timestamp: '2026-09-27T12:00:00Z' });
   const valid = validateRecord('conversation', output); assert.equal(valid.ok, true, JSON.stringify(valid));
-  const identities = output['identity'] as JsonObject[], saved = ((output['messages'] as JsonObject)['items'] as JsonObject[])[0]!;
+  const identities = output['identity'] as JsonObject[], saved = (messageDefinitions(output))[0]!;
   const blockSpeaker = (saved['content'] as JsonObject[])[1]!['speaker'];
   assert.equal(identities.find(f => f['source_id'] === blockSpeaker)!['role'], 'system');
   assert.notEqual(blockSpeaker, saved['speaker']);
@@ -121,7 +122,7 @@ test('Reader labels open-ended flags, preserves repeated source messages and sup
   ];
   const output = assembleConversationRecord({ ...extractClaudeRecord({ record, source }), parserVersion: '1.1.54', timestamp: '2026-11-06T01:00:00Z' });
   assert.equal(validateRecord('conversation', output).ok, true);
-  const items = (output['messages'] as JsonObject)['items'] as JsonObject[];
+  const items = messageDefinitions(output);
   const flags = items.flatMap(m => m['content'] as JsonObject[]).filter(b => b['title'] === 'Claude platform flag');
   assert.equal(flags.length, 2);
   for (const flag of flags) assert.deepEqual(JSON.parse(String(flag['text'])), notice);

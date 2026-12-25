@@ -20,6 +20,11 @@ function imageSignatureMatches(mime: string, prefix: Buffer, byteLength: number)
   return mime.startsWith("image/") && byteLength > 0;
 }
 
+export function inferImageMime(encoded: string): string | undefined {
+  const prefix = Buffer.from(encoded.slice(0, 5464), "base64");
+  return ["image/png","image/jpeg","image/webp","image/gif"].find(type=>imageSignatureMatches(type,prefix,prefix.length));
+}
+
 function inspectCanonicalBase64(value: string, start: number): Omit<EmbeddedData, "mime"> {
   const hash = createHash("sha256");
   const dataBase64: string[] = [];
@@ -63,7 +68,7 @@ export function embeddedBase64DataUrl(value: string): EmbeddedData {
   return { mime: match[1]!.toLowerCase(), ...inspectCanonicalBase64(value, comma + 1) };
 }
 
-export function embeddedImageDataUrl(value: string): EmbeddedData {
+export function embeddedImageDataUrl(value: string, detectRaster = false): EmbeddedData {
   const comma = value.indexOf(",");
   if (comma < 0) throw new TypeError("Embedded image has an invalid data URL");
   const header = value.slice(0, comma);
@@ -84,6 +89,10 @@ export function embeddedImageDataUrl(value: string): EmbeddedData {
     }
   }
   if (!imageSignatureMatches(mime, inspected.signaturePrefix, inspected.byteLength)) {
+    if (detectRaster && /^image\/(?:jpeg|png|gif|webp)$/u.test(mime)) {
+      const actual = inferImageMime(body);
+      if (actual) return { ...inspected, mime: actual };
+    }
     throw new TypeError("Embedded image MIME does not match its bytes");
   }
   return { mime, ...inspected };

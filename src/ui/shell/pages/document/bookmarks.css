@@ -66,3 +66,12 @@
     .bookmark-frontispiece h1 { font-size: 26px; }
   }
 }
+
+@layer pages {
+  .bookmark-document .example-collection {
+    display: inline-block; font-size: 15px; margin: 12px 0 0;
+    color: var(--standard-accent); border: none; padding: 6px 0; text-align: start;
+  }
+  .bookmark-document .example-collection:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .bookmark-document .example-collection:disabled { opacity: .65; cursor: progress; text-decoration: none; }
+}

@@ -1,3 +1,5 @@
+import { sourceForks } from "./source-branches.mts";
+import { claudeParent } from "./claude-parent.mts";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, open, readFile, readdir, rename, rmdir, unlink } from "node:fs/promises";
@@ -24,7 +26,7 @@ import { claudeRecordSelector, claudeRecordToDraft, claudeMessageIsEmpty } from 
 
 export const CLAUDE_CONTAINER_FORMAT = "anthropic/claude-conversations-export";
 export const CLAUDE_CONTAINER_ADAPTER_ID = "anthropic-claude-export-json";
-export const CLAUDE_CONTAINER_ADAPTER_VERSION = "2.0.9";
+export const CLAUDE_CONTAINER_ADAPTER_VERSION = "2.0.11";
 
 export const claudeContainerAdapter = Object.freeze({
   manifest: {
@@ -37,8 +39,8 @@ export const claudeContainerAdapter = Object.freeze({
       payload: CLAUDE_CONTAINER_FORMAT,
       profile: "container"
     }],
-    target: "cloudig/conversation/1.0.0",
-    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "2.0.7", "2.0.8"].map(version => ({ adapter: CLAUDE_CONTAINER_ADAPTER_ID, version, action: "reparse_source" as const }))
+    target: "cloudig/conversation/1.0.4",
+    update_from: ["1.0.0", "2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "2.0.7", "2.0.8", "2.0.9", "2.0.10"].map(version => ({ adapter: CLAUDE_CONTAINER_ADAPTER_ID, version, action: "reparse_source" as const }))
   },
   parse(): JsonObject {
     throw new TypeError("Claude account exports require a byte-range index and explicit record selection");
@@ -82,7 +84,7 @@ export function projectClaudeContainerRecord(value: JsonValue, ordinal: number, 
   let orphanParents = 0;
   for (const raw of messages) {
     if (!isJsonObject(raw)) continue;
-    const parent = cleanString(raw["parent_message_uuid"]);
+    const parent = claudeParent(raw["parent_message_uuid"]);
     if (!parent) continue;
     if (!identifiers.has(parent)) {
       orphanParents += 1;
@@ -90,8 +92,9 @@ export function projectClaudeContainerRecord(value: JsonValue, ordinal: number, 
     }
     childCounts.set(parent, (childCounts.get(parent) ?? 0) + 1);
   }
-  const branches = [...identifiers].filter((identifier) => !childCounts.has(identifier)).length;
-  const forkPoints = [...childCounts.values()].filter((count) => count > 1).length;
+  const parentGraph = messages.some(m=>isJsonObject(m) && Object.hasOwn(m,"parent_message_uuid"));
+  const branches = parentGraph ? identifiers.size - childCounts.size : Number(messages.length > 0);
+  const forkPoints = parentGraph ? sourceForks(identifiers.size, childCounts) : 0;
   const selector = claudeRecordSelector(value["uuid"]);
   const record: JsonObject = {
     schema: "cloudig/container-record/1.0.0",

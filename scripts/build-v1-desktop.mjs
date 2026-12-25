@@ -1,3 +1,4 @@
+import { platformCount, variantCount, treeCount } from "./bookmark-package-policy.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,6 +15,7 @@ import { buildWorkDependencies } from "./build-v1-work-dependencies.mjs";
 import { buildMapRuntime } from "./build-v1-map-runtime.mjs";
 import { installV1ProgramFiles } from "./v1-program-install.mjs";
 import { buildV1SchemaPackage } from "./build-v1-schema-package.mjs";
+import { packageDocumentFeed } from './build-document-feed.mjs';
 import { packagePlatformExamples } from "./package-platform-examples.mjs";
 
 const repository = process.cwd();
@@ -29,11 +31,11 @@ assert.equal((await readFile(path.join(repository, 'src/desktop/Cloudig.Desktop/
 const visibleVersions = [...(await readFile(path.join(repository, 'src/ui/shell/index.html'), 'utf8')).matchAll(/>V(\d+\.\d+\.\d+)</gu)].map(match => match[1]);
 assert.ok(visibleVersions.length && visibleVersions.every(version => version === productVersion), 'Visible welcome/Reader/Archiver versions differ from the packaged product');
 const { bookmarkPublications, bookmarkDocumentText } = await import('./build-bookmark-documents.mjs');
-const { buildPlatformExamples, exampleBuildRoot } = await import('./build-platform-examples.mts');
+const { desktopCatalog } = await import('./example-edition.mjs');
 await bookmarkPublications(true);
 const { featurePublications } = await import('./build-feature-document.mjs');
 await featurePublications(true);
-const exampleManifest = await buildPlatformExamples(true, { reuseExisting: true });
+const exampleManifest = await desktopCatalog();
 // Publication input is deterministic and independent of Parser/Schema waterlines.
 const { compileStandard } = await import('./build-standard-document.mjs');
 const { compileHistory, compileDialogueSources, historyPublicationOptions, historyManuscriptForPackage } = await import('./build-history-document.mjs');
@@ -75,8 +77,8 @@ try {
     const manifestBytes = await readFile(path.join(previousBookmarkRoot, "bookmark-package.json"));
     bookmarkManifest = JSON.parse(manifestBytes.toString("utf8"));
     assert.equal(bookmarkManifest.format, "cloudig/bookmark-package");
-    assert.equal(bookmarkManifest.platform_count, 12);
-    assert.equal(bookmarkManifest.variant_count, 32);
+    assert.equal(bookmarkManifest.platform_count, platformCount);
+    assert.equal(bookmarkManifest.variant_count, variantCount);
     for (const platform of bookmarkManifest.platforms) {
       for (const variant of platform.variants) {
         const artifact = await readFile(path.join(previousBookmarkRoot, "artifacts", ...variant.artifact.split("/")));
@@ -156,13 +158,18 @@ const mermaidLayout = await build({
 await cp(path.join(repository, "src/ui/shared/conversation-renderer/mermaid-frame.html"), path.join(programPayloadRoot, "web/runtime/mermaid-frame.html"));
 const interactiveFrame = await build({
   entryPoints: [path.join(repository, "src/ui/shared/conversation-renderer/interactive-frame.mts")],
-  bundle: true, outfile: path.join(programPayloadRoot, "web/runtime/interactive-frame.js"),
-  format: "iife", legalComments: "linked", metafile: true, minify: true, platform: "browser", target: ["chrome120"]
+  bundle: true, outdir: path.join(programPayloadRoot, "web/runtime"),
+  splitting: true, chunkNames: "interactive/[name]", format: "esm", legalComments: "linked", metafile: true, minify: true, platform: "browser", target: ["chrome120"]
 });
-await cp(path.join(repository, "src/ui/shared/conversation-renderer/interactive-frame.html"), path.join(programPayloadRoot, "web/runtime/interactive-frame.html"));
+// Only the desktop has an isolated same-origin work host. The static
+// documentation site still uses the single opaque-origin classic bundle.
+const frameShell=await readFile(path.join(repository, "src/ui/shared/conversation-renderer/interactive-frame.html"),"utf8");
+assert.ok(frameShell.includes('<script src="./interactive-frame.js" defer>'));
+await writeFile(path.join(programPayloadRoot, "web/runtime/interactive-frame.html"),
+  frameShell.replace('<script src="./interactive-frame.js" defer>','<script type="module" src="./interactive-frame.js">'));
 const workDependencies = await buildWorkDependencies(repository, path.join(programPayloadRoot, "web/runtime/dependencies"));
 const mapRuntime = await buildMapRuntime(repository, path.join(programPayloadRoot, "web/runtime"));
-for (const metafile of [engine.metafile, parserWorker.metafile, renderer.metafile, mermaidLayout.metafile, interactiveFrame.metafile, workDependencies.metafile, ...Object.values(mapRuntime.metafiles)]) {
+for (const metafile of [engine.metafile, parserWorker.metafile, renderer.metafile, mermaidLayout.metafile, interactiveFrame.metafile, workDependencies.metafile, workDependencies.plot, ...Object.values(mapRuntime.metafiles)]) {
   assert.equal(Object.keys(metafile.inputs).some((entry) => /^https?:/iu.test(entry)), false);
 }
 
@@ -192,6 +199,8 @@ await cp(path.join(nodeRoot, "LICENSE"), path.join(programPayloadRoot, "runtime"
 await cp(path.join(repository, "LICENSE"), path.join(payloadRoot, "LICENSE"));
 await cp(path.join(repository, "NOTICE.md"), path.join(payloadRoot, "NOTICE.md"));
 await buildV1SchemaPackage(repository, path.join(payloadRoot, "docs/schemas"));
+await packageDocumentFeed(path.join(programPayloadRoot,"web/pages/document"));
+await cp(path.join(repository,'node_modules/dompurify/dist/purify.es.mjs'),path.join(programPayloadRoot,'web/pages/document/purify.js'));
 const exampleDelivery = await packagePlatformExamples(repository, payloadRoot, exampleManifest);
 await mkdir(path.join(payloadRoot, 'docs/bookmarks'), { recursive: true });
 for (const language of ['zh-CN', 'en']) {
@@ -225,9 +234,9 @@ const runtimeLock = {
     mode: bookmarkBuildMode,
     package: bookmarkManifest.version,
     set: bookmarkManifest.bookmark_set_version,
-    light: 12,
-    full: 12,
-    tree: 8
+    light: platformCount,
+    full: platformCount,
+    tree: treeCount
   }
 };
 await writeFile(path.join(programPayloadRoot, "runtime-lock.json"), `${JSON.stringify(runtimeLock, null, 2)}\n`, "utf8");
@@ -235,7 +244,7 @@ await writeFile(path.join(programPayloadRoot, "runtime-lock.json"), `${JSON.stri
 const thirdParty = await writeV1ThirdPartyInventory({
   repository,
   outputRoot: path.join(payloadRoot, "docs"),
-  metafiles: { engine: engine.metafile, parser_worker: parserWorker.metafile, renderer: renderer.metafile, mermaid_layout: mermaidLayout.metafile, interactive_frame: interactiveFrame.metafile, interactive_react: workDependencies.metafile, ...mapRuntime.metafiles }
+  metafiles: { engine: engine.metafile, parser_worker: parserWorker.metafile, renderer: renderer.metafile, mermaid_layout: mermaidLayout.metafile, interactive_frame: interactiveFrame.metafile, interactive_react: workDependencies.metafile, visualize_plot: workDependencies.plot, ...mapRuntime.metafiles }
 });
 await writeFile(path.join(programPayloadRoot, 'web/pages/document/content/license-third-party.json'), JSON.stringify(thirdParty.publication) + '\n', 'utf8');
 
@@ -289,8 +298,8 @@ const buildProvenance = {
   },
   examples: {
     ...exampleDelivery,
-    parser_input_sha256: exampleManifest.parser_input_sha256,
-    manifest_sha256: sha256(await readFile(path.join(exampleBuildRoot, "manifest.json")))
+    edition_sha256: exampleManifest.transport.archive_sha256,
+    manifest_sha256: sha256(await readFile(path.join(payloadRoot, "docs/examples/manifest.json")))
   },
   environment: {
     platform: process.platform,
@@ -360,12 +369,19 @@ for (const required of [
   "web/pages/archiver/claude-container.css",
   "web/pages/archiver/claude-container.js",
   "web/pages/archiver/platform-json.js",
+  "web/pages/archiver/platform-import-guide-content.js",
+  "web/pages/archiver/platform-import-guide.js",
+  "web/pages/archiver/platform-import-guide.css",
+  "web/pages/archiver/assets/import-guide/manifest.json",
+  "web/pages/archiver/antigravity-sessions.js",
   "web/pages/archiver/platform-json-presentation.js",
   "web/pages/archiver/platform-json.css",
   "web/assets/platforms/platform-codex.svg",
   "web/assets/platforms/Codex-LICENSE.txt",
   "web/assets/platforms/platform-cline.svg",
   "web/assets/platforms/platform-sillytavern.svg",
+  "web/assets/platforms/platform-antigravity.svg",
+  "web/assets/platforms/platform-dsh.svg",
   "web/assets/platforms/platform-kimi-code.svg",
   "web/assets/platforms/platform-claude-code.svg",
   "web/assets/platforms/platform-agent-instance.svg",
@@ -407,6 +423,10 @@ for (const required of [
   "web/assets/platforms/platform-doubao.png",
   "web/runtime/conversation-renderer.js",
   "web/runtime/conversation-renderer.css",
+  "web/runtime/interactive-frame.html",
+  "web/runtime/interactive-frame.js",
+  "web/runtime/interactive/chunk.js",
+  "web/runtime/interactive/saved-work-documents.js",
   "web/runtime/mermaid-frame.html",
   "web/runtime/mermaid-frame.js",
   "web/runtime/map-frame.html",

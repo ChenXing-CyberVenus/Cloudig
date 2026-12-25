@@ -1,3 +1,5 @@
+import { readingOccurrences } from "../../../src/core/records/reading-sequence.mts";
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from 'node:assert/strict';
 import { CONVERSATION_SCHEMA } from '../../../src/core/records/schema-registry.mts';
 import test from 'node:test';
@@ -34,31 +36,31 @@ test('DIL is a source-preserving static Box at its original marker, not a citati
   const record = fixture(), mapping = record['mapping'] as JsonObject, message = (mapping['a'] as JsonObject)['message'] as JsonObject;
   const card = { type: 'dil', name: 'suggest_automation', matched_text: 'genuix', dil: { type: 'Basic', initialState: { label: 'Watch the stars' }, $onVisibleAction: 'do not run', children: [] } };
   message['metadata'] = { content_references: [card] }; message['content'] = { content_type: 'text', parts: ['Before\n\ngenuix\n\nAfter'] };
-  const result = assemble(record), blocks = ((result['messages'] as JsonObject)['items'] as JsonObject[]).at(-1)!['content'] as JsonObject[];
+  const result = assemble(record), blocks = (messageDefinitions(result)).at(-1)!['content'] as JsonObject[];
   assert.deepEqual(blocks.map(b => b['type']), ['markdown', 'box', 'markdown']);
   assert.equal(result['schema'], CONVERSATION_SCHEMA);
   assert.equal(blocks[1]!['source'], 'chatgpt.com_dil'); assert.deepEqual(blocks[1]!['data'], card);
   assert.equal(result['references'], undefined); assert.equal(result['limitations'], undefined);
   assert.match(String(blocks[0]!['text']), /Before/u); assert.match(String(blocks[2]!['text']), /After/u);
   message['content'] = { content_type: 'text', parts: ['No marker'] };
-  const missing = (((assemble(record)['messages'] as JsonObject)['items'] as JsonObject[]).at(-1)!['content'] as JsonObject[]);
+  const missing = ((messageDefinitions(assemble(record))).at(-1)!['content'] as JsonObject[]);
   assert.equal(missing.filter(b => b['type'] === 'box').length, 1, 'an absent marker must not discard the card');
 });
-test('ChatGPT native trees keep sibling order, internal current, empty root and per-message identity', () => {
-  const r = assemble(fixture()), graph = r['messages'] as JsonObject, items = graph['items'] as JsonObject[], identity = r['identity'] as JsonObject[];
-  assert.deepEqual(items.map(m => m['id']), ['root', 'u', 'b', 'recap', 'a']);
-  assert.equal(graph['current'], 'u'); assert.equal(items[0]!['speaker'], undefined);
+test('ChatGPT native trees keep sibling order, internal selection, omitted structural root and per-message identity', () => {
+  const r = assemble(fixture()), graph = r['messages'] as JsonObject[], items = readingOccurrences(graph), identity = r['identity'] as JsonObject[];
+  assert.deepEqual(items.map(m => m['id']), ['u', 'b', 'recap', 'a']);
+  assert.equal(graph[1]!['selected'],undefined); assert(items[0]!['speaker']);
   assert.equal(JSON.stringify(r).includes('DO NOT ATTRIBUTE'), false);
   assert(identity.some(f => JSON.stringify(f['names']).includes('gpt-test')));
   assert(identity.some(f => JSON.stringify(f['names']).includes('ChatGPT')));
-  assert.equal(((items[1]!['content'] as JsonObject[])[0]!)['text'], 'line one\nline two');
-  assert.equal((items[1]!['content'] as JsonObject[]).filter(b => b['type'] === 'image' || b['type'] === 'attachment').length, 1);
-  assert.equal((items[2]!['content'] as JsonObject[])[0]!['type'], 'reasoning_summary');
-  assert.equal((items[3]!['content'] as JsonObject[])[0]!['type'], 'status');
-  assert.equal((items[3]!['content'] as JsonObject[])[0]!['text'], undefined, 'elapsed-only status has no expandable body');
-  const view = conversationMessagePath({ messages: items, current_message: graph['current']! });
-  assert.deepEqual(view.path.map(i => items[i]!['id']), ['root', 'u', 'a'], 'an internal current must not truncate its descendants');
-  assert.deepEqual(conversationMessagePath({ messages: items }, undefined, { u: 'b' }).path.map(i => items[i]!['id']), ['root', 'u', 'b', 'recap']);
+  assert.equal(((items[0]!['content'] as JsonObject[])[0]!)['text'], 'line one\nline two');
+  assert.equal((items[0]!['content'] as JsonObject[]).filter(b => b['type'] === 'image' || b['type'] === 'attachment').length, 1);
+  assert.equal((items[1]!['content'] as JsonObject[])[0]!['type'], 'reasoning_summary');
+  assert.equal((items[2]!['content'] as JsonObject[])[0]!['type'], 'status');
+  assert.equal((items[2]!['content'] as JsonObject[])[0]!['text'], undefined, 'elapsed-only status has no expandable body');
+  const view = conversationMessagePath({ messages: items, ordered_sequence:true });
+  assert.deepEqual(view.path.map(i => items[i]!['id']), ['u', 'b', 'recap'], 'an internal current must not truncate its descendants');
+  assert.deepEqual(conversationMessagePath({ messages: items, ordered_sequence:true }, undefined, { u: 'a' }).path.map(i => items[i]!['id']), ['u', 'a']);
   assert.equal((r['resources'] as JsonObject[]).length, 1);
 });
 test('native references render supplied alternatives; system/tool identity and unknown data are retained', () => {
@@ -73,7 +75,7 @@ test('native references render supplied alternatives; system/tool identity and u
   result = assemble(record); assert((result['identity'] as JsonObject[]).some(f => f['role'] === 'system'));
   message['content'] = { content_type: 'future-visible', text: 'Keep this payload' };
   assert(JSON.stringify(assemble(record)).includes('Keep this payload'));
-  assert.equal(((assemble({ ...record, mapping: null, current_node: null })['messages'] as JsonObject)['items'] as unknown[]).length, 0);
+  assert.equal((messageDefinitions(assemble({ ...record, mapping: null, current_node: null }))).length, 0);
   (mapping['root'] as JsonObject)['parent'] = 'a'; (mapping['a'] as JsonObject)['children'] = ['root'];
   assert.throws(() => assemble(record), /cycle/u);
 });
@@ -97,10 +99,10 @@ test('independent ChatGPT library images restore exact messages or remain unplac
   const {index}=await indexRecordOfficialContainer(root,'Inbox/library.zip');
   const row=index.records[0]!, result=await extractIndexedOfficialRecord(root,index,String(row['selector']));
   const record=assembleConversationRecord({...result,parserVersion:'1.1.22',timestamp});
-  const items=(record['messages'] as JsonObject)['items'] as JsonObject[], resources=record['resources'] as JsonObject[];
-  assert.equal(items.length,Object.keys(fixture()['mapping'] as JsonObject).length,'no synthetic turn');
+  const items=messageDefinitions(record), resources=record['resources'] as JsonObject[];
+  assert.equal(items.length,Object.keys(fixture()['mapping'] as JsonObject).length-1,'no synthetic turn or empty root');
   const baseline=assembleConversationRecord({...extractChatGptOfficial({record:fixture(),source}),parserVersion:'1.1.22',timestamp});
-  assert.deepEqual(items.map(m=>[m['id'],m['parent']]),((baseline['messages'] as JsonObject)['items'] as JsonObject[]).map(m=>[m['id'],m['parent']]));
+  assert.deepEqual(items.map(m=>[m['id'],m['parent']]),(messageDefinitions(baseline)).map(m=>[m['id'],m['parent']]));
   const restored=resources.find(r=>(r['original'] as JsonObject)?.['url']==='file-service://file-restored')!;
   const unplaced=resources.find(r=>(r['original'] as JsonObject)?.['url']==='file-service://file-unplaced')!;
   assert(restored&&unplaced); assert.equal(resources.filter(r=>r['id']===restored['id']).length,1);
@@ -115,6 +117,45 @@ test('independent ChatGPT library images restore exact messages or remain unplac
   assert(Number(index.resource_bytes_by_record?.[String(row['selector'])])>=png.length*3,'include library bytes in worker budget');
   assert.deepEqual(await readFile(path.join(root,'Inbox/library.zip')),data);
 }));
+test('ChatGPT feedback follows only the exact reply and owner, including unselected branches', () => temporary(async root => {
+  const first = fixture(), second = { ...fixture(), conversation_id:'second', id:'second' };
+  for (const record of [first, second] as JsonObject[]) {
+    for (const node of Object.values(record['mapping'] as JsonObject) as JsonObject[]) {
+      if (node['message']) (node['message'] as JsonObject)['id'] = node['id']!;
+    }
+  }
+  const vote = { conversation_id:'conversation', user_id:'self', id:'a', rating:'thumbs_down', create_time:'2026-01-01T12:30:40.123456Z', content:'private survey' };
+  const votes = [vote, vote, {...vote, id:'b', rating:'thumbs_up'}, {...vote, id:'root'},
+    {...vote, id:'u'}, {...vote, id:'absent'}, {...vote, id:'recap', user_id:'other'}];
+  const pack = (feedback:string) => fixtureZip([
+    {name:'export/conversations.json',data:JSON.stringify([first,second])},
+    {name:'export/message_feedback.json',data:feedback},
+    {name:'export/user.json',data:JSON.stringify({id:'self',email:'do-not-import'})}
+  ]);
+  async function parse(leaf:string, data:Buffer) {
+    const file='Inbox/'+leaf+'.zip';
+    await writeFile(path.join(root,file),data);
+    const {index}=await indexRecordOfficialContainer(root,file);
+    return Promise.all(index.records.map(async row => {
+      const result=await extractIndexedOfficialRecord(root,index,String(row['selector']));
+      return assembleConversationRecord({...result,parserVersion:'1.1.75',timestamp});
+    }));
+  }
+  const [record,other]=await parse('votes',pack(JSON.stringify(votes)));
+  const marked=(r:JsonObject) => messageDefinitions(r).filter(m=>m['marks']);
+  assert.equal(marked(other!).length,0);
+  assert.equal(marked(record!).length,2);
+  for(const m of marked(record!)) {
+    assert.deepEqual(m['marks'],[{kind:m['id']==='a'?'dislike':'like',authors:[{identity:'self',created_at:'2026-01-01T12:30:40.123Z'}]}]);
+  }
+  assert.doesNotMatch(JSON.stringify(record), /private survey|do-not-import/);
+  const [conflict]=await parse('conflict',pack(JSON.stringify([vote,{...vote,rating:'thumbs_up'}])));
+  assert.equal(marked(conflict!).length,0);
+  const [broken]=await parse('broken',pack('{bad json'));
+  assert.equal(marked(broken!).length,0);
+  assert.ok((broken!['limitations'] as JsonObject[]).some(row=>row['code']==='official_fragment_unmapped'));
+}));
+
 function zipBytes(extraEntries: { name: string; data: string | Buffer }[] = []) {
   const second = fixture();
   const pool = second['mapping'] as JsonObject;
@@ -163,14 +204,24 @@ test('mail export ZIP uses the same shard and attachment contract without import
   assert.deepEqual(await readFile(path.join(root, source)), bytes);
 }));
 
-test('manifest omissions, outer privacy ZIP and isolated ChatGPT JSON are not accepted as conversation ZIP', () => temporary(async root => {
+test('manifest omissions and unstaged privacy bundles stay invalid while independent ChatGPT shards use JSON indexing', () => temporary(async root => {
   const file = path.join(root, 'Inbox/bad.zip');
   await writeFile(file, fixtureZip([{ name: 'User Online Activity/Conversations__inner.zip', data: zipBytes() }]));
   await assert.rejects(inspectOfficialZip(file), /内层|inner/u);
   await writeFile(file, fixtureZip([{ name: 'conversations-000.json', data: JSON.stringify([fixture()]) }]));
   await assert.rejects(inspectOfficialZip(file), /manifest/u);
-  await writeFile(path.join(root, 'Inbox/shard.json'), JSON.stringify([fixture()]));
-  await assert.rejects(indexRecordOfficialContainer(root, 'Inbox/shard.json'), /完整ChatGPT/u);
+  for (const [filename,records] of [['shard.json',[fixture()]],['conversations-000.json',[{},fixture()]]] as const) {
+    const relative = 'Inbox/'+filename;
+    await writeFile(path.join(root,relative), JSON.stringify(records));
+    const {index}=await indexRecordOfficialContainer(root,relative);
+    assert.equal(index.schema,'cloudig/official-json-index/1.0.0');
+    assert.equal(index.records.length,1);
+    const record=await extractIndexedOfficialRecord(root,index,String(index.records[0]!["selector"]));
+    const source=record.parsed.draft["source"] as JsonObject;
+    assert.equal(source["format"],"json-container");
+    assert.equal(record.parsed.draft["platform"],"chatgpt");
+    assert.equal((await scanRecordSources(root)).find(s=>s.path===relative)?.platform,"chatgpt");
+  }
 }));
 test('ChatGPT ZIP passes the common Engine, worker and per-record reparse history', () => temporary(async root => {
   await writeFile(path.join(root, 'Inbox/chat.zip'), zipBytes());

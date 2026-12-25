@@ -261,6 +261,22 @@
   ],
   "npm_packages": [
     {
+      "name": "@babel/runtime",
+      "version": "7.29.10",
+      "declared_license": "MIT",
+      "repository": "https://github.com/babel/babel.git",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1106,
+          "sha256": "117da2af0d4ce0fe1c8e19b5cff9dcd806adf973d328d27b11d4448c4ff24f76"
+        }
+      ]
+    },
+    {
       "name": "@babel/standalone",
       "version": "7.28.5",
       "declared_license": "MIT",
@@ -345,6 +361,38 @@
       ]
     },
     {
+      "name": "@floating-ui/core",
+      "version": "1.7.3",
+      "declared_license": "MIT",
+      "repository": "https://github.com/floating-ui/floating-ui.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1089,
+          "sha256": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+        }
+      ]
+    },
+    {
+      "name": "@floating-ui/dom",
+      "version": "1.7.4",
+      "declared_license": "MIT",
+      "repository": "https://github.com/floating-ui/floating-ui.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1089,
+          "sha256": "0e4c9a9b6c71019cbbea3bdc20b01223110a9035700f9c960c8fcbf78c2325ce"
+        }
+      ]
+    },
+    {
       "name": "@iconify/utils",
       "version": "3.1.4",
       "declared_license": "MIT",
@@ -407,6 +455,22 @@
           "name": "LICENSE",
           "bytes": 1077,
           "sha256": "d374061c40bfb6f99c5033290caefda97a9b3e7e477e5ee02f487143ef2177e8"
+        }
+      ]
+    },
+    {
+      "name": "@observablehq/plot",
+      "version": "0.6.17",
+      "declared_license": "ISC",
+      "repository": "https://github.com/observablehq/plot.git",
+      "consumers": [
+        "visualize_plot"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 735,
+          "sha256": "4b295e011e0e046170041b5b46f1349393aeceb95797793a55bd21dbb543363a"
         }
       ]
     },
@@ -853,6 +917,39 @@
       ]
     },
     {
+      "name": "@react-three/drei",
+      "version": "9.122.0",
+      "declared_license": "MIT",
+      "repository": "git+https://github.com/pmndrs/drei.git",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1069,
+          "sha256": "2e36b208b403882158daf95cae207087bbb830db4d434a79ebafffca177244c8"
+        }
+      ]
+    },
+    {
+      "name": "@react-three/fiber",
+      "version": "8.18.0",
+      "declared_license": "MIT",
+      "repository": "git+https://github.com/pmndrs/react-three-fiber.git",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "licenses/react-three-fiber-8.18.0-LICENSE.txt",
+          "bytes": 1070,
+          "sha256": "ebd6a29bec64bdfcf8795388f2eceaf1479c14d343c0846de347ab8609d66139",
+          "source": "https://raw.githubusercontent.com/pmndrs/react-three-fiber/f81bfe8cb29373d2687433c6130e0ce1daf7222c/LICENSE"
+        }
+      ]
+    },
+    {
       "name": "@reduxjs/toolkit",
       "version": "2.12.0",
       "declared_license": "MIT",
@@ -1003,6 +1100,7 @@
       "repository": "git+https://github.com/acornjs/acorn.git",
       "consumers": [
         "engine",
+        "interactive_frame",
         "parser_worker",
         "renderer"
       ],
@@ -1044,6 +1142,22 @@
           "name": "LICENSE",
           "bytes": 1071,
           "sha256": "30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9"
+        }
+      ]
+    },
+    {
+      "name": "binary-search-bounds",
+      "version": "2.0.5",
+      "declared_license": "MIT",
+      "repository": "git://github.com/mikolalysenko/binary-search-bounds.git",
+      "consumers": [
+        "visualize_plot"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1087,
+          "sha256": "f2b10f2958d2724d6df0f16b1ea25d32cd7e6333ce88ac3c5cdff37c2c4222b8"
         }
       ]
     },
@@ -1301,7 +1415,8 @@
       "repository": "https://github.com/d3/d3-array.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1317,7 +1432,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-axis.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1333,7 +1449,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-brush.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1349,7 +1466,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-chord.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1366,7 +1484,8 @@
       "repository": "https://github.com/d3/d3-color.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1382,7 +1501,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-contour.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1398,7 +1518,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-delaunay.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1414,7 +1535,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-dispatch.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1430,7 +1552,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-drag.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1446,7 +1569,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-dsv.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1462,7 +1586,8 @@
       "declared_license": "BSD-3-Clause",
       "repository": "https://github.com/d3/d3-ease.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1478,7 +1603,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-fetch.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1494,7 +1620,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-force.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1511,7 +1638,8 @@
       "repository": "https://github.com/d3/d3-format.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1527,7 +1655,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-geo.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1543,7 +1672,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-hierarchy.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1560,7 +1690,8 @@
       "repository": "https://github.com/d3/d3-interpolate.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1593,7 +1724,8 @@
       "repository": "https://github.com/d3/d3-path.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1609,7 +1741,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-polygon.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1625,7 +1758,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-quadtree.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1641,7 +1775,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-random.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1673,7 +1808,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-scale-chromatic.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1690,7 +1826,8 @@
       "repository": "https://github.com/d3/d3-scale.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1706,7 +1843,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-selection.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1739,7 +1877,8 @@
       "repository": "https://github.com/d3/d3-shape.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1756,7 +1895,8 @@
       "repository": "https://github.com/d3/d3-time-format.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1773,7 +1913,8 @@
       "repository": "https://github.com/d3/d3-time.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1789,7 +1930,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-timer.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1805,7 +1947,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-transition.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1821,7 +1964,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/d3/d3-zoom.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1838,7 +1982,8 @@
       "repository": "https://github.com/d3/d3.git",
       "consumers": [
         "interactive_work",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -1902,7 +2047,8 @@
       "declared_license": "ISC",
       "repository": "https://github.com/mapbox/delaunator.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -2114,6 +2260,22 @@
     },
     {
       "name": "fflate",
+      "version": "0.6.11",
+      "declared_license": "MIT",
+      "repository": "https://github.com/101arrowz/fflate",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1069,
+          "sha256": "62249119bb7df6e54300f37a37145c26a6d4420410aac8881a119c5b427cf751"
+        }
+      ]
+    },
+    {
+      "name": "fflate",
       "version": "0.8.2",
       "declared_license": "MIT",
       "repository": "https://github.com/101arrowz/fflate",
@@ -2127,6 +2289,22 @@
           "name": "LICENSE",
           "bytes": 1069,
           "sha256": "805f6cb28bb8b6d3a0badd83c93bccd9671fa01a3b4b92b7042b0743325ac243"
+        }
+      ]
+    },
+    {
+      "name": "framer-motion",
+      "version": "11.18.2",
+      "declared_license": "MIT",
+      "repository": "https://github.com/motiondivision/motion/",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE.md",
+          "bytes": 1078,
+          "sha256": "5ff46083b88563822b0560dd6221ab89d2f74bc97a52d4c97a75020fd62c6f32"
         }
       ]
     },
@@ -2147,6 +2325,23 @@
       ]
     },
     {
+      "name": "gsap",
+      "version": "3.15.1",
+      "declared_license": "Standard 'no charge' license: https://gsap.com/standard-license.",
+      "repository": "git+https://github.com/greensock/GSAP.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "licenses/GSAP-3.15.1-NOTICE.txt",
+          "bytes": 305,
+          "sha256": "1ce2644fa4d9d32711d983069a64b956493dadf3814ec8d0ed81f79e61d7e773",
+          "source": "https://registry.npmjs.org/gsap/-/gsap-3.15.1.tgz"
+        }
+      ]
+    },
+    {
       "name": "highlight.js",
       "version": "11.11.1",
       "declared_license": "BSD-3-Clause",
@@ -2162,6 +2357,22 @@
           "name": "LICENSE",
           "bytes": 1514,
           "sha256": "6c081431591d9df696c82dc598fe1423765b8a299b200ed00b281afd0f64c490"
+        }
+      ]
+    },
+    {
+      "name": "html2canvas",
+      "version": "1.4.1",
+      "declared_license": "MIT",
+      "repository": "git@github.com:niklasvh/html2canvas.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1061,
+          "sha256": "86200ce4e92d9a22c41c8647a55f7a5fddff304ff89b4d36ecc699ed8c123d2c"
         }
       ]
     },
@@ -2204,13 +2415,62 @@
       "repository": "https://github.com/mbostock/internmap.git",
       "consumers": [
         "interactive_react",
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
           "name": "LICENSE",
           "bytes": 726,
           "sha256": "9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f"
+        }
+      ]
+    },
+    {
+      "name": "interval-tree-1d",
+      "version": "1.0.4",
+      "declared_license": "MIT",
+      "repository": "git://github.com/mikolalysenko/interval-tree-1d.git",
+      "consumers": [
+        "visualize_plot"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1082,
+          "sha256": "e67aed7df22dc8031e4fcf5338fe91cb33e3817e5c58a99a2a2802eea9069791"
+        }
+      ]
+    },
+    {
+      "name": "isoformat",
+      "version": "0.2.1",
+      "declared_license": "ISC",
+      "repository": "https://github.com/mbostock/isoformat.git",
+      "consumers": [
+        "visualize_plot"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 726,
+          "sha256": "9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f"
+        }
+      ]
+    },
+    {
+      "name": "its-fine",
+      "version": "1.2.5",
+      "declared_license": "MIT",
+      "repository": "https://github.com/pmndrs/its-fine",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1088,
+          "sha256": "978e8e1b1678b5e73758171a2d1a3cc1b2732495874a5e82d4a73a290e66158b"
         }
       ]
     },
@@ -2266,6 +2526,22 @@
       ]
     },
     {
+      "name": "jszip",
+      "version": "3.10.2",
+      "declared_license": "(MIT OR GPL-3.0-or-later)",
+      "repository": "https://github.com/Stuk/jszip.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE.markdown",
+          "bytes": 33753,
+          "sha256": "566c953c6090b1218ca6217dd7359d45dde46581968586dc607d59a78af6a9c4"
+        }
+      ]
+    },
+    {
       "name": "katex",
       "version": "0.16.47",
       "declared_license": "MIT",
@@ -2290,6 +2566,7 @@
       "repository": "https://github.com/KaTeX/KaTeX.git",
       "consumers": [
         "interactive_frame",
+        "interactive_work",
         "renderer"
       ],
       "license_files": [
@@ -2433,6 +2710,22 @@
       ]
     },
     {
+      "name": "lucide",
+      "version": "1.17.0",
+      "declared_license": "ISC",
+      "repository": "https://github.com/lucide-icons/lucide.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 3208,
+          "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+        }
+      ]
+    },
+    {
       "name": "maplibre-gl",
       "version": "6.11.2",
       "declared_license": "BSD-3-Clause",
@@ -2541,6 +2834,7 @@
       "declared_license": "MIT",
       "repository": "git://github.com/markedjs/marked.git",
       "consumers": [
+        "interactive_work",
         "mermaid_layout"
       ],
       "license_files": [
@@ -2565,6 +2859,27 @@
           "name": "LICENSE",
           "bytes": 11358,
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
+    {
+      "name": "mathjs",
+      "version": "15.3.0",
+      "declared_license": "Apache-2.0",
+      "repository": "https://github.com/josdejong/mathjs.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 10172,
+          "sha256": "3b0f65a9308588e12b619b2f05c788b4a5f41220006ce563b826b0feb489fd26"
+        },
+        {
+          "name": "NOTICE",
+          "bytes": 629,
+          "sha256": "40e0c8aac7a769ef524e089b8ef75f81325ab7deca50def443b9b20d425e65b5"
         }
       ]
     },
@@ -2637,6 +2952,38 @@
       ]
     },
     {
+      "name": "motion-dom",
+      "version": "11.18.1",
+      "declared_license": "MIT",
+      "repository": "https://github.com/motiondivision/motion",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE.md",
+          "bytes": 1100,
+          "sha256": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1"
+        }
+      ]
+    },
+    {
+      "name": "motion-utils",
+      "version": "11.18.1",
+      "declared_license": "MIT",
+      "repository": "https://github.com/motiondivision/motion",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE.md",
+          "bytes": 1100,
+          "sha256": "1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1"
+        }
+      ]
+    },
+    {
       "name": "nanoid",
       "version": "3.3.20",
       "declared_license": "MIT",
@@ -2650,6 +2997,22 @@
           "name": "LICENSE",
           "bytes": 1095,
           "sha256": "da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987"
+        }
+      ]
+    },
+    {
+      "name": "papaparse",
+      "version": "5.7.2",
+      "declared_license": "MIT",
+      "repository": "git+https://github.com/mholt/PapaParse.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1079,
+          "sha256": "99aa68e4b42758b09828a46515f70369e5463458ab7a990189f641af2b8d9b4e"
         }
       ]
     },
@@ -2773,6 +3136,22 @@
       ]
     },
     {
+      "name": "potpack",
+      "version": "1.0.2",
+      "declared_license": "ISC",
+      "repository": "git+https://github.com/mapbox/potpack.git",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 738,
+          "sha256": "2c620eaf6c3ee3e33b07f3b6ef0dfd0a9e0a52c93a46aa4ccf7773dbb562daec"
+        }
+      ]
+    },
+    {
       "name": "punycode.js",
       "version": "2.3.1",
       "declared_license": "MIT",
@@ -2811,6 +3190,22 @@
     {
       "name": "react-is",
       "version": "18.3.1",
+      "declared_license": "MIT",
+      "repository": "https://github.com/facebook/react.git",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1086,
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      ]
+    },
+    {
+      "name": "react-reconciler",
+      "version": "0.27.0",
       "declared_license": "MIT",
       "repository": "https://github.com/facebook/react.git",
       "consumers": [
@@ -2906,6 +3301,22 @@
       ]
     },
     {
+      "name": "react-use-measure",
+      "version": "2.1.7",
+      "declared_license": "MIT",
+      "repository": "https://github.com/pmndrs/react-use-measure",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1093,
+          "sha256": "1f9038eff8dbd6505a26f9d6830cc6da2b87ab1a9305d1100884986e9c11a31a"
+        }
+      ]
+    },
+    {
       "name": "react",
       "version": "18.3.1",
       "declared_license": "MIT",
@@ -2992,7 +3403,8 @@
       "declared_license": "Unlicense",
       "repository": "https://github.com/mourner/robust-predicates.git",
       "consumers": [
-        "mermaid_layout"
+        "mermaid_layout",
+        "visualize_plot"
       ],
       "license_files": [
         {
@@ -3015,6 +3427,22 @@
           "name": "LICENSE",
           "bytes": 1068,
           "sha256": "dca9a392272606ac748ac0976a2a1133f14eef841c27beaa51a844d53c56a09d"
+        }
+      ]
+    },
+    {
+      "name": "scheduler",
+      "version": "0.21.0",
+      "declared_license": "MIT",
+      "repository": "https://github.com/facebook/react.git",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1086,
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
         }
       ]
     },
@@ -3100,6 +3528,22 @@
       ]
     },
     {
+      "name": "suspend-react",
+      "version": "0.1.3",
+      "declared_license": "MIT",
+      "repository": "pmndrs/suspend-react",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1070,
+          "sha256": "997e79b828d8b85d6f18730c8dbf58074811360a199506bd84e1263e17c227a2"
+        }
+      ]
+    },
+    {
       "name": "tailwind-merge",
       "version": "3.4.0",
       "declared_license": "MIT",
@@ -3112,6 +3556,22 @@
           "name": "LICENSE.md",
           "bytes": 1070,
           "sha256": "d4c70c7ce38cea8778f0aed3fc0bef0a9dbd27f13bd8b6773cbd6d37941971e5"
+        }
+      ]
+    },
+    {
+      "name": "three-stdlib",
+      "version": "2.36.1",
+      "declared_license": "MIT",
+      "repository": "https://github.com/pmndrs/three-stdlib",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1072,
+          "sha256": "28eb7edf059a39094aa3d169db1fec46ac4a6279c921a90f965828d92ec86e79"
         }
       ]
     },
@@ -3169,6 +3629,7 @@
       "declared_license": "MIT",
       "repository": "https://github.com/mrdoob/three.js",
       "consumers": [
+        "interactive_react",
         "interactive_work"
       ],
       "license_files": [
@@ -3192,6 +3653,22 @@
           "name": "LICENSE",
           "bytes": 1073,
           "sha256": "b1c501095de70182748cb8e8d97ac5577701a4ef3b755ba30d59fd87b24bdb0f"
+        }
+      ]
+    },
+    {
+      "name": "topojson-client",
+      "version": "3.1.0",
+      "declared_license": "ISC",
+      "repository": "https://github.com/topojson/topojson-client.git",
+      "consumers": [
+        "interactive_work"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 734,
+          "sha256": "4c4d15b635e04e691825a76db7d33f7f2033b55669a7430011694f31e6c65999"
         }
       ]
     },
@@ -3393,6 +3870,22 @@
           "sha256": "b303783d5eb7ca50b853ffa5f145e4e7998fab339831d848f507ca6cd970577a"
         }
       ]
+    },
+    {
+      "name": "zustand",
+      "version": "3.7.2",
+      "declared_license": "MIT",
+      "repository": "git+https://github.com/pmndrs/zustand.git",
+      "consumers": [
+        "interactive_react"
+      ],
+      "license_files": [
+        {
+          "name": "LICENSE",
+          "bytes": 1070,
+          "sha256": "c1e6e266563517467b1bf874817d23e426f3149252bd7d42758cd697514b8417"
+        }
+      ]
     }
   ],
   "bundled_fonts": [
@@ -3540,8 +4033,8 @@
   ],
   "summary": {
     "runtime_components": 3,
-    "npm_packages": 189,
+    "npm_packages": 217,
     "bundled_fonts": 6,
-    "license_texts": 204
+    "license_texts": 233
   }
 }

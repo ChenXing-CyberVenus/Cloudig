@@ -11,7 +11,7 @@ test("the V1 Engine and Renderer have a complete deterministic runtime license i
   const output = await mkdtemp(path.join(root, 'tmp', "cloudig-v1-licenses-"));
   try {
     const metafiles = await analyzeV1BundleMetafiles(root);
-    assert.deepEqual(Object.keys(metafiles).sort(), ["document_preview", "engine", "file_preview", "interactive_frame", "interactive_react", "map_frame", "map_worker", "mermaid_layout", "parser_worker", "renderer"]);
+    assert.deepEqual(Object.keys(metafiles).sort(), ["document_preview", "engine", "file_preview", "interactive_frame", "interactive_react", "map_frame", "map_worker", "mermaid_layout", "parser_worker", "renderer", "visualize_plot"]);
     const first = await writeV1ThirdPartyInventory({ repository: root, outputRoot: output, metafiles });
     const firstJson = await readFile(path.join(output, "third-party-inventory.json"), "utf8");
     const firstText = await readFile(path.join(output, "THIRD-PARTY-LICENSES.txt"), "utf8");
@@ -44,7 +44,7 @@ test("the V1 Engine and Renderer have a complete deterministic runtime license i
     for (const name of ["react", "react-dom", "three", "chart.js", "@tabler/icons"]) {
       assert.ok(first.inventory.npm_packages.some(entry => entry.name === name && entry.consumers.includes("interactive_work")));
     }
-    for (const name of ["@babel/standalone", "recharts", "lucide-react"]) {
+    for (const name of ["@babel/standalone", "recharts", "lucide-react", "framer-motion", "three", "@react-three/fiber", "@react-three/drei"]) {
       assert.ok(first.inventory.npm_packages.some(entry => entry.name === name && entry.consumers.includes("interactive_react")));
     }
     assert.ok(first.inventory.npm_packages.some(entry => entry.name === "@tailwindcss/browser"));

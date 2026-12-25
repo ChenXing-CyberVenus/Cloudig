@@ -99,6 +99,6 @@ export function extractGrokOfficial(input: OfficialRecordInput) {
     facts.push({ id: messageId, role, ...(parent ? { parent } : {}), ...(model ? { model } : {}) });
   }
   const title = text(conversation['title']), current = text(conversation['leaf_response_id']), created = grokOfficialTime(conversation['create_time']), updated = grokOfficialTime(conversation['modify_time']);
-  return finishOfficial(input, GROK_OFFICIAL_MANIFEST, id, { messages, facts, resources, references, limitations,
+  return finishOfficial(input, GROK_OFFICIAL_MANIFEST, id, { parentGraph:true, messages, facts, resources, references, limitations,
     ...(title ? { title } : {}), ...(current ? { current } : {}), ...(created ? { created } : {}), ...(updated ? { updated } : {}) });
 }

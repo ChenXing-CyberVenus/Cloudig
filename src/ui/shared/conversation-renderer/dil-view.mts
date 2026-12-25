@@ -5,11 +5,13 @@ import { DilSession, DIL_SOURCE_FORMAT, DIL_VIEW_FORMAT, type DilNode } from "..
 import { parseRecordJson } from "../../../core/records/json.mts";
 import { containerDisplay } from "../../../core/records/content-container.mts";
 import { paintDil, morphDilChildren, dilColor, bindDilCarousels, type DilAction } from "./dil-controls.mts";
+import { savedAlbum } from "./archive-cards.mts";
 import { boxImages, boxLink, type BoxContext } from "./box-controls.mts";
 import { chartBox } from "./data-boxes.mts";
 import { savedDilChart } from "./dil-chart-evidence.mts";
 import { functionGraph } from "./function-graph.mts";
-import { mapBox } from "./map-box.mts";
+import { quizBox } from "./learning-boxes.mts";
+import { savedRouteMap } from "./saved-route-map.mts";
 import { savedMediaBox } from "./media-box.mts";
 import { bindDilDatePicker } from "./dil-date-picker.mts";
 import { openInteractiveWindow } from "./interactive-window.mts";
@@ -87,6 +89,23 @@ function chart(ctx:DilViewOptions,v:DilNode):HTMLElement{
 
 function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLElement):void{
   const {document,signal}=options,{bundle,session}=ctx;
+  const siteIcon=(address:string,slot:string):HTMLElement|undefined=>{
+    let url:URL;
+    try { url=new URL(address); } catch { return; }
+    if(!/^https?:$/u.test(url.protocol)||url.username||url.password||url.port)return;
+    return mountedIcon(str(obj(bundle["site_icons"])[url.hostname]),slot,"");
+  };
+  const mountedIcon=(path:string,slot:string,label:string):HTMLElement|undefined=>{
+    if(!path.startsWith("assets/"))return;
+    // paintDil builds a detached tree; a loading image there would be
+    // cloned before its promise resolves. Load only on the live node.
+    const icon=document.createElement("span"),key=slot+":site:"+path;
+    icon.dataset["dilPreserve"]=key;
+    icon.dataset["dilKey"]=key;
+    mounts.set(key,host=>host.append(options.image(path,label,"site-icon")));
+    icon.setAttribute("aria-hidden","true");
+    return icon;
+  };
   // Preserve source semantic emphasis, not the source site's light surfaces.
   const palette=obj(obj(bundle["captured"])["palette"]);
   for(const key of ["danger","success","warning","info"]){const color=str(palette[key]);if(/^(?:#[a-f\d]{3,8}|(?:rgb|hsl)a?\([\d\s.,%/+-]+\))$/iu.test(color))parent.style.setProperty(`--cloudig-dil-${key}`,color);}
@@ -110,8 +129,19 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
     if(mediaOnly){
       const mediaController=new AbortController();localSignal(mediaController);views.set(key,()=>mediaController.abort());
       const saved=list(bundle["media"]).filter(m=>m["reference_index"]===referenceIndex);
-      host.append(savedMediaBox({document,source,language:options.language,signal:mediaController.signal,readFile:options.readFile,
-        resolve:url=>{const item=saved.find(m=>m["source_url"]===url);const path=obj(bundle["source_links"])[url]??obj(bundle["resource_paths"])[str(item?.["resource_id"])];return typeof path==="string"?path:undefined;},
+      host.append(savedMediaBox({offlineOnly:options.workTrust?.level==="untrusted",document,source,language:options.language,signal:mediaController.signal,readFile:options.readFile,
+        resolve:(url,slot)=>{
+          const item=saved.find(m=>m["source_url"]===url&&(m["video_index"]===undefined||m["video_index"]===slot));
+          const path=obj(bundle["resource_paths"])[str(item?.["resource_id"])]??obj(bundle["source_links"])[url];
+          return typeof path==="string"?path:undefined;
+        },
+        playbackCopy:(urls,slot)=>{
+          for(const row of saved)if(row["video_index"]===slot&&urls.includes(str(row["source_url"]))&&row["playback_resource_id"]){
+            const path=obj(bundle["resource_paths"])[str(row["playback_resource_id"])];
+            if(typeof path==="string")return path;
+          }
+          return;
+        },
         ...(options.onOpenExternal?{openExternal:options.onOpenExternal}:{})}));return;
     }
     const editorKey=`${options.stateKey}:editor:${referenceIndex}`;
@@ -121,7 +151,7 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
     const run=()=>{
       closeRun?.();
       const entry="work.html";
-      const instance=openInteractiveWindow({document,title,entry,format:"html",source:"chatgpt.com_app_block",inlineParent:host,flowHeight:options.inWindow===true,stateKey:`${options.stateKey}:${referenceIndex}`,theme:readerTheme(options.themeRoot,options.theme),...(options.themeRoot?{themeRoot:options.themeRoot}:{}),language:options.language,signal:controller.signal,
+      const instance=openInteractiveWindow({workTrust:options.workTrust,document,title,entry,format:"html",source:"chatgpt.com_app_block",inlineParent:host,flowHeight:options.inWindow===true,stateKey:`${options.stateKey}:${referenceIndex}`,theme:readerTheme(options.themeRoot,options.theme),...(options.themeRoot?{themeRoot:options.themeRoot}:{}),language:options.language,signal:controller.signal,
         ...(options.frameUrl?{frameUrl:options.frameUrl,opaqueOrigin:true}:{}),bindings,
         readFiles:async readSignal=>{
           const files:InteractiveFile[]=[{path:entry,mime:"text/html",bytes:new TextEncoder().encode(currentSource).buffer as ArrayBuffer}];
@@ -134,6 +164,30 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
   });
   const widget=(v:DilNode,key:string):HTMLElement|undefined=>{
     const p=v.props;
+    if (v.tag==="LearningQuiz")return placeholder(v,key,host=>{
+      const questions=list(p["questions"]).map(q=>{
+        const correct=Array.isArray(q["correctValues"])?q["correctValues"]:[];
+        return {prompt:str(q["question"]),options:list(q["options"]).map(o=>({id:str(o["value"]),text:str(o["label"]),explanation:str(o["feedback"])})),
+          ...(correct.length===1?{correct_option_id:str(correct[0])}:{}),hint:str(q["hint"])};
+      });
+      host.append(quizBox(options,{title:str(p["title"]),questions},true));
+    });
+    if (v.tag==="DotList" || v.tag==="DotCarousel") return placeholder(v,key,host=>{
+      const result=obj(obj(obj(bundle["app_data"])["opGenui"])["componentResults"]);
+      const state=obj(obj(result[String(p["__resolutionId"])])["state"]);
+      const items=list(state["items"]??p["items"]),pictures=list(state["images"]);
+      host.classList.add(v.tag==="DotCarousel"?"cloudig-post-strip":"cloudig-post-list");
+      for(const [i,item] of items.entries()){
+        const row=document.createElement("article"),title=str(item["title"]),caption=document.createElement("div");
+        const path=resolvedPaths(pictures[i],bundle)[0];
+        if(path)row.append(options.image(path,title));
+        else if(str(item["emoji"])){const glyph=document.createElement("span");glyph.textContent=str(item["emoji"]);row.append(glyph);}
+        const action=obj(item["on_click"]),url=str(action["url"]);
+        if(action["type"]==="open_url"&&/^https?:\/\//iu.test(url))caption.append(boxLink(options,title,url));
+        else {const h=document.createElement("strong");h.textContent=title;caption.append(h);}
+        const subtitle=document.createElement("small");subtitle.textContent=str(item["subtitle"]);caption.append(subtitle);row.append(caption);host.append(row);
+      }
+    });
     if(v.tag==="svg"){
       const asset=obj(bundle["static_svgs"])[v.key.split(":")[0]!];
       if(typeof asset==="string")return placeholder(v,key,h=>{h.classList.add("cloudig-dil-original-svg");h.append(options.image(asset,str(p["ariaLabel"]),p["color"]||p["style"]?undefined:"drawing"));});
@@ -149,9 +203,19 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
       const row=obj(state), task=saved["id"]===id?saved:taskView(row["id"]===id?row:{id});
       renderTaskList(h,{kind:"task-list",tasks:[task]},{language:options.language,formatTimestamp:options.formatTimestamp,richText:s=>options.text({type:"markdown",text:s})});
     });
-    if(["AsyncImage","AsyncImageGroup","Cite","MemoryCite","SuggestAutomation","Link","Entity"].includes(v.tag)){
+    if(["AsyncImage","AsyncImageGroup","Cite","MemoryCite","PlacesMetadataBar","SuggestAutomation","Link","Entity"].includes(v.tag)){
       const result=obj(obj(obj(bundle["app_data"])["opGenui"])["componentResults"]),state=obj(obj(result[String(p["__resolutionId"])])["state"]);
       if(v.tag==="SuggestAutomation")return renderSavedDil(document,{type:"box",source:"chatgpt.com_dil",data:{name:"suggest_automation",dil:{initialState:{label:str(state["label"])||String(p["label"]??""),submitted:state["submitted"]===true}}}},options.language)??document.createElement("span");
+      if(v.tag==="PlacesMetadataBar"){
+        const name=str(state["provider_label"]),rating=str(state["rating_label"]),count=str(state["review_count_label"]);
+        const badge=boxLink(options,[rating&&"★ "+rating,count,name].filter(Boolean).join(" "),str(state["provider_url"]));
+        badge.classList.add("cloudig-rating");
+        const icon=state["provider_logo_src"],logos=obj(bundle["rating_logos"]);
+        const logo=[obj(icon)["light"],obj(icon)["dark"],icon].map(value=>str(logos[str(value)])).find(Boolean);
+        const mark=logo && mountedIcon(logo,key,name);
+        if(mark)badge.prepend(mark);
+        return badge;
+      }
       if(v.tag==="MemoryCite"){
         const n=document.createElement("span");n.className="cloudig-dil-memory-cite";
         for(const item of list(state["items"])){
@@ -162,20 +226,75 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
         // or permission to invent a link to a different memory/message.
         return n;
       }
-      if(v.tag.startsWith("AsyncImage"))return placeholder(v,key,host=>{host.classList.add("cloudig-box","cloudig-dil-gallery");const gallery=boxImages(options,resolvedPaths(state,bundle),String(p["alt"]??p["query"]??""));if(gallery)host.append(gallery);});
+      if(v.tag.startsWith("AsyncImage"))return placeholder(v,key,host=>{
+        host.classList.add("cloudig-box","cloudig-dil-gallery");
+        const images=list(state["images"]), label=String(p["alt"]??p["query"]??"");
+        const paths=obj(bundle["image_groups"])[String(p["__resolutionId"])];
+        const links=obj(bundle["source_links"]);
+        // A newer archive maps each slot explicitly. The legacy fallback uses
+        // the photo's own addresses, never the shared attribution page.
+        const path=(image:JsonObject,i:number)=>Array.isArray(paths) ? str(paths[i])
+          : ["content_url","thumbnail_url","original_content_url"].map(k=>str(links[str(image[k])])).find(Boolean)??"";
+        const album=v.tag==="AsyncImageGroup"
+          ? savedAlbum(options,state,images,path,label,p["layout"],p["aspectRatio"]) : undefined;
+        const gallery=album??boxImages(options,images.length>1 ? images.map((image,i)=>({
+          path:path(image,i),title:str(image["title"])||str(image["attribution"])||label,url:str(image["url"])
+        })) : resolvedPaths(state,bundle),label);
+        if(gallery)host.append(gallery);
+      });
       if(v.tag==="Entity"){const n=document.createElement("span");n.className="cloudig-source-link";n.textContent=str(state["value"])||String(p["value"]??"");return n;}
-      if(v.tag==="Cite"){const n=document.createElement("span");n.className="cloudig-dil-citations";for(const item of list(state["items"])){
-        const url=str(item["url"]);let label=str(item["source_label"])||str(item["title"]);
-        if(!label||/^source$/iu.test(label)){try{label=new URL(url).hostname.replace(/^www\./u,"");}catch{label=str(item["title"])||url;}}
-        const link=boxLink(options,label,url);if(str(item["title"]))link.title=str(item["title"]);n.append(link);
-      }return n;}
+      if(v.tag==="Cite"){
+        const n=document.createElement("span");n.className="cloudig-dil-citations";
+        const items=list(state["items"]),active=state["active_index"]??0;
+        for(const [i,item] of items.entries()){
+          const url=str(item["url"]);let label=str(item["source_label"])||str(item["title"]);
+          if(!label||/^source$/iu.test(label)){try{label=new URL(url).hostname.replace(/^www\./u,"");}catch{label=str(item["title"])||url;}}
+          const link=boxLink(options,label,url);if(str(item["title"]))link.title=str(item["title"]);
+          // A citation group has one visible badge. Its other links stay readable.
+          const icon=i===active?siteIcon(url,key):undefined;
+          if(icon)link.prepend(icon);
+          n.append(link);
+        }
+        return n;
+      }
       const url=str(state["url"])||String(p["url"]??""),title=str(state["title"])||String(p["title"]??url),path=obj(bundle["source_links"])[url];
       return typeof path==="string"?placeholder(v,key,h=>h.append(options.attachment(path,title))):boxLink(options,title,url);
     }
-    if(v.tag==="favicon"){const n=document.createElement("span");n.textContent="↗";n.setAttribute("aria-hidden","true");return n;}
+    if(v.tag==="favicon"){
+      const icon=siteIcon(str(p["url"]),key);if(icon)return icon;
+      const n=document.createElement("span");n.textContent="↗";n.setAttribute("aria-hidden","true");return n;
+    }
     if(v.tag!=="__chatgptClientDefinedWidget")return;
     const refIndex=Number(obj(obj(bundle["widgets"])[String(p["invocationId"])])["refIndex"]),ref=list(bundle["references"])[refIndex];if(!ref)return document.createElement("span");
     const data=obj(ref["data"]),snapshot=obj(bundle["snapshots"])[String(refIndex)];
+    if(ref["category"]==="language_learning_block")return placeholder(v,key,h=>{
+      h.className="cloudig-box cloudig-language-card";
+      const word=document.createElement("strong");word.textContent=str(data["content"]);
+      word.lang=str(data["pronunciation_language"]);h.append(word);
+      const hint=document.createElement("span");hint.textContent=str(data["pronunciation_hint"]);h.append(hint);
+      const audio=str(obj(bundle["resource_paths"])[str(obj(bundle["pronunciations"])[String(refIndex)])]);
+      if(audio){
+        const controller=new AbortController();localSignal(controller);views.set(key,()=>controller.abort());
+        const clip=document.createElement("audio"),listen=document.createElement("button"),en=options.language==="en";
+        listen.type="button";listen.className="cloudig-pronounce";listen.disabled=true;
+        listen.title=en?"Play pronunciation":"听发音";listen.setAttribute("aria-label",listen.title);
+        const glyph=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        glyph.setAttribute("viewBox","0 0 24 24");glyph.setAttribute("aria-hidden","true");
+        const path=document.createElementNS(glyph.namespaceURI,"path");path.setAttribute("d","M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 5q7 7 0 14");
+        glyph.append(path);listen.append(glyph);clip.volume=0.5;clip.preload="metadata";
+        const failed=()=>{if(!controller.signal.aborted){listen.disabled=true;listen.title=en?"Recording unavailable":"录音不可用";listen.setAttribute("aria-label",listen.title);}};
+        clip.onerror=failed;clip.onplay=()=>listen.setAttribute("aria-pressed","true");
+        clip.onpause=()=>listen.setAttribute("aria-pressed","false");
+        listen.onclick=()=>{if(!clip.paused)clip.pause();else{clip.currentTime=0;void clip.play().catch(failed);}};
+        h.prepend(listen,clip);
+        void options.readFile(audio,controller.signal).then(file=>{
+          if(!file||!file.mime.startsWith("audio/")||controller.signal.aborted){failed();return;}
+          const url=URL.createObjectURL(new Blob([file.bytes],{type:file.mime}));
+          controller.signal.addEventListener("abort",()=>{clip.pause();clip.removeAttribute("src");URL.revokeObjectURL(url);},{once:true});
+          clip.src=url;listen.disabled=false;
+        },failed);
+      }
+    });
     if(ref["category"]==="learning_block")return placeholder(v,key,host=>{
       const graphs=obj(bundle["function_graphs"]);
       host.append(functionGraph(options,data,obj(graphs[String(refIndex)]),typeof snapshot==="string"?snapshot:undefined,options.stateKey+":graph:"+index+":"+refIndex));
@@ -185,24 +304,16 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
       else {const spec=obj(data["content"]),series=list(spec["series"]).map(s=>({...s,type:spec["chartType"]}));host.append(chart(options,{tag:spec["chartType"]==="pie"?"pie-chart":"chart",key:v.key,children:[],props:{data:spec["data"],series,xAxis:spec["xKey"]??spec["nameKey"]}}));}
     });
     if(ref["category"]==="map")return placeholder(v,key,host=>{
-      if(typeof snapshot==="string")host.append(options.image(snapshot,str(data["title"])));
+
       const locations=list(data["points"]).map(p=>({place_id:str(p["id"]),name:str(p["name"]),latitude:p["latitude"]!,longitude:p["longitude"]!,address:str(p["address"]),notes:str(p["description"])}));
       const enriched:JsonObject={},images:JsonObject[]=[];
       for(const point of list(data["points"])){
         const id=str(point["id"]),e=obj(point["entity"]);
-        enriched[id]={...(typeof e["rating"]==="number"?{rating:e["rating"]}:{}),...(typeof e["review_count"]==="number"?{rating_count:e["review_count"]}:{}),website:str(e["website_url"]),maps_url:str(e["provider_url"]),phone_number:str(e["phone"])};
+        enriched[id]={provider:str(e["provider_label"])||str(e["provider"]).replace(/-feed$/u,""),logo:str(obj(bundle["rating_logos"])[str(e["provider_logo_url_short"])]??obj(bundle["rating_logos"])[str(e["provider_logo_url"])]),...(typeof e["rating"]==="number"?{rating:e["rating"]}:{}),...(typeof e["review_count"]==="number"?{rating_count:e["review_count"]}:{}),website:str(e["website_url"]),maps_url:str(e["provider_url"]),phone_number:str(e["phone"])};
         for(const path of resolvedPaths(e,bundle))images.push({source_id:id,path});
       }
       if(str(data["narrative"]))host.append(options.text({type:"markdown",text:data["narrative"]!}));
-      for(const group of list(data["groups"])){
-        const section=document.createElement("section"),heading=document.createElement("h4"),ordered=document.createElement("ol");heading.textContent=str(group["title"]);
-        for(const place of list(group["locations"])){const item=document.createElement("li");item.textContent=str(place["name"]);ordered.append(item);}
-        section.append(heading,ordered);
-        const route=obj(group["route"]),facts=document.createElement("p");
-        facts.textContent=[str(route["route_mode"]),typeof route["distance_meters"]==="number"?`${(route["distance_meters"]/1000).toFixed(2)} km`:"",typeof route["duration_seconds"]==="number"?`${Math.round(route["duration_seconds"]/60)} min`:""].filter(Boolean).join(" · ");
-        if(facts.textContent)section.append(facts);host.append(section);
-      }
-      host.append(mapBox(options,{title:data["title"]??"Map",locations},{enriched_places:enriched},images));
+      host.append(savedRouteMap(options, data, obj(obj(bundle["map_views"])[String(refIndex)]), str(snapshot), locations, enriched, images));
     });
     if(ref["category"]==="writing_block")return placeholder(v,key,h=>h.append(options.text({type:"markdown",text:str(data["content"])})));
     if(ref["category"]==="app_block"||ref["category"]==="code_block"&&data["language"]==="html")return work(v,key,ref,refIndex);
@@ -233,9 +344,17 @@ function mountView(options:DilViewOptions,ctx:Context,index:number,parent:HTMLEl
 export function renderDilView(options:DilViewOptions,block:JsonObject,cache:DilContexts):HTMLElement{
   const {document,signal}=options,index=Number(obj(block["data"])["root"]),host=document.createElement("section"),title=str(block["title"])||(options.language==="en"?"Work":"作品");
   host.className="cloudig-dil-view";host.dataset["dilView"]=String(index);
+  const preview=str(obj(block["data"])["post_preview"]);
   const mount=async(parent:HTMLElement,viewOptions:DilViewOptions)=>{
     const loading=document.createElement("div");loading.className="cloudig-dil-loading";loading.textContent=options.language==="en"?"Opening…":"正在打开…";parent.append(loading);
-    try{const ctx=await context(options,cache);if(viewOptions.signal.aborted)return;loading.remove();mountView(viewOptions,ctx,index,parent);}
+    try{const ctx=await context(options,cache);if(viewOptions.signal.aborted)return;loading.remove();
+      if (preview && viewOptions.inWindow) {
+        for(let i=1;i<ctx.session.program.roots.length;i++){
+          const section=document.createElement("div");section.className="cloudig-post-section";
+          parent.append(section);mountView(viewOptions,ctx,i,section);
+        }
+      } else mountView(viewOptions,ctx,index,parent);
+    }
     catch(error){if(viewOptions.signal.aborted)return;loading.remove();parent.textContent=str(obj(block["data"])["text"]);console.warn("Saved UI could not mount",error);}
   };
   if(containerDisplay(block)==="window"){
@@ -247,8 +366,18 @@ export function renderDilView(options:DilViewOptions,block:JsonObject,cache:DilC
       const sizing=bindWorkWindowLayout(dialog,header,body,view);
       const untheme=followReaderTheme(options.themeRoot,options.theme,theme=>{dialog.dataset["theme"]=theme;});
       close=()=>{if(!close)return;close=undefined;untheme();sizing.close();abort.abort();dialog.close();dialog.remove();signal.removeEventListener("abort",dismiss);if(!signal.aborted)open.focus();};const dismiss=()=>close?.();
-      done.addEventListener("click",dismiss);dialog.addEventListener("cancel",e=>{e.preventDefault();dismiss();});signal.addEventListener("abort",dismiss,{once:true});header.append(caption,done);body.append(view);dialog.append(header,body);document.body.append(dialog);dialog.showModal();sizing.refresh();void mount(view,{...options,signal:abort.signal,inWindow:true}).then(sizing.refresh);
-    });host.append(h,open);
+      done.addEventListener("click",dismiss);dialog.addEventListener("cancel",e=>{e.preventDefault();dismiss();});signal.addEventListener("abort",dismiss,{once:true});if(options.workTrust)header.append(options.workTrust.badge());header.append(caption,done);body.append(view);dialog.append(header,body);document.body.append(dialog);dialog.showModal();sizing.refresh();void mount(view,{...options,signal:abort.signal,inWindow:true}).then(sizing.refresh);
+    });
+    if(preview){
+      const cover=document.createElement("div");cover.className="cloudig-post-front";
+      host.className="cloudig-dil-view cloudig-post-preview";
+      open.textContent=options.language==="en"?"Open post ↗":"查看全文 ↗";
+      if(preview==="cover"){
+        cover.classList.add("cloudig-post-cover");
+        cover.addEventListener("click",event=>{if(!(event.target as Element).closest("button,a,input,select"))open.click();});
+      }
+      host.append(cover,open);void mount(cover,options);
+    }else host.append(h,open);
   }else void mount(host,options);
   return host;
 }

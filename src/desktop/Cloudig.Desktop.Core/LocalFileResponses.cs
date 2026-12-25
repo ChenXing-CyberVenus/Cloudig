@@ -14,7 +14,7 @@ public sealed partial class LocalFileResponses(string applicationRoot, string? r
     // These four origins are always fulfilled/denied by this responder, never
     // remote websites. Resolve them locally to avoid WebView's ~2 s DNS wait.
     // This is scoped to this browser environment, not hosts/system DNS/proxy.
-    public const string BrowserArguments = "--host-resolver-rules=\"MAP cloudig.local 127.0.0.1, MAP cloudig-runtime.local 127.0.0.1, MAP cloudig-work.invalid 127.0.0.1, MAP cloudig-map.local 127.0.0.1\"";
+    public const string BrowserArguments = "--host-resolver-rules=\"MAP cloudig.local 127.0.0.1, MAP cloudig-runtime.local 127.0.0.1, MAP cloudig-work.invalid 127.0.0.1, MAP *.cloudig-work.invalid 127.0.0.1, MAP cloudig-map.local 127.0.0.1\"";
     private readonly string _applicationRoot = Path.GetFullPath(applicationRoot);
     private readonly string? _runtimeRoot = runtimeRoot is null ? null : Path.GetFullPath(runtimeRoot);
     private readonly ConcurrentDictionary<ReadLease, byte> _open = new();
@@ -27,12 +27,13 @@ public sealed partial class LocalFileResponses(string applicationRoot, string? r
 
     public LocalFileResponse Open(string address, string method)
     {
-        if (_disposed || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Host is not ("cloudig-runtime.local" or "cloudig.local" or "cloudig-work.invalid" or "cloudig-map.local"))
+        if (_disposed || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.Host is not ("cloudig-runtime.local" or "cloudig.local" or "cloudig-map.local") && !BridgePolicy.IsWorkHost(uri.Host))
             return new(null, 403, "Forbidden", DenyHeaders);
         var runtime = uri.Host == "cloudig-runtime.local";
-        var work = uri.Host == "cloudig-work.invalid";
+        var work = BridgePolicy.IsWorkHost(uri.Host);
         var map = uri.Host == "cloudig-map.local";
-        if (work && uri.AbsolutePath is not ("/runtime/interactive-frame.html" or "/runtime/interactive-frame.js")) return new(null, 403, "Forbidden", DenyHeaders);
+        if (work && uri.AbsolutePath is not ("/runtime/interactive-frame.html" or "/runtime/interactive-frame.js"
+            or "/runtime/interactive/chunk.js" or "/runtime/interactive/saved-work-documents.js")) return new(null, 403, "Forbidden", DenyHeaders);
         if (map && uri.AbsolutePath is not ("/runtime/map-frame.html" or "/runtime/map-frame.js" or "/runtime/map-frame.css" or "/runtime/map-worker.js")) return new(null, 403, "Forbidden", DenyHeaders);
         if (runtime && (_runtimeRoot is null || !AllowedPath().IsMatch(uri.AbsolutePath))) return new(null, 403, "Forbidden", DenyHeaders);
         var segments = uri.AbsolutePath[1..].Split('/').Select(Uri.UnescapeDataString).ToArray();
@@ -47,7 +48,7 @@ public sealed partial class LocalFileResponses(string applicationRoot, string? r
             : uri.Host == "cloudig.local"
                 ? DenyHeaders
                 : "Cache-Control: private, max-age=3600\r\nX-Content-Type-Options: nosniff\r\n";
-        if (work && uri.AbsolutePath == "/runtime/interactive-frame.html") baseHeaders += "Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-downloads\r\n";
+        if (work && uri.AbsolutePath == "/runtime/interactive-frame.html") baseHeaders += "Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-downloads; default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline' blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src blob:; worker-src blob:; frame-src 'none'; base-uri 'none'; form-action 'none'\r\n";
         if (map && uri.AbsolutePath == "/runtime/map-frame.html") baseHeaders += "Content-Security-Policy: sandbox allow-scripts allow-same-origin\r\n";
         if (method is not ("GET" or "HEAD")) return new(null, 405, "Method Not Allowed", baseHeaders + "Allow: GET, HEAD\r\n");
         try

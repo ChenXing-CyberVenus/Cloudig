@@ -5,7 +5,8 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, unlink,
 import { moveFileNoReplace } from "./no-replace.mts";
 import path from "node:path";
 import { decodeRecord, parseRecordJson, type RecordKind } from "../../core/records/index.mts";
-import { isInboxImportLocation } from "../../core/records/layout.mts";
+import { inboxFileSuffix } from "./names.mts";
+import { isConversationLocation, isInboxImportLocation, isInboxSource } from "../../core/records/layout.mts";
 import { recordValidationError } from "../../core/records/errors.mts";
 import { assertRecordLocation, confinedRelativePath, RECORD_STORAGE_LIMITS } from "../../core/records/layout.mts";
 import { uuidV7 } from "../../core/records/ids.mts";
@@ -59,12 +60,27 @@ export async function recordFileIdentity(root: string, relative: string, kind: "
   return { device: String(value.dev), inode: String(value.ino) };
 }
 const identityEqual = (a: RecordFileIdentity, b: RecordFileIdentity) => a.device === b.device && a.inode === b.inode;
+// A source rename never changes the parent, file type, or the contents of the source.
+// A JSON sidecar may move only with its exact parent source in the same transaction.
+function inboxRename(r: Relocation, group: readonly Relocation[]): boolean {
+  const sameParent = path.posix.dirname(r.from) === path.posix.dirname(r.to);
+  if (!sameParent) return false;
+  if (r.kind === "file") return isInboxSource(r.from) && isInboxSource(r.to)
+    && isInboxImportLocation(r.from) && isInboxImportLocation(r.to)
+    && inboxFileSuffix(r.from) === inboxFileSuffix(r.to)
+    && path.posix.basename(r.to).length > inboxFileSuffix(r.to).length;
+  return r.kind === "directory" && group.some(file => file.kind === "file" && /\.json$/iu.test(file.from)
+    && r.from === file.from + ".assets" && r.to === file.to + ".assets" && inboxRename(file, group));
+}
+
 function validateRelocations(j: Journal, targets: Set<string>): void {
   const occupied = [...targets, ...j.reads.map(r => r.path.toLowerCase())];
   for (const [i, r] of (j.relocations ?? []).entries()) {
     confinedRelativePath(r.from); confinedRelativePath(r.to);
     const source = r.from.toLowerCase(), target = r.to.toLowerCase();
-    if (!/^(Conversations|Archives)\/.+/u.test(r.from) || (r.kind === "empty_directory" ? r.to !== opPath(j.operation_id, `removed/${i}`) : !/^(Conversations|Archives)\/.+/u.test(r.to))
+    const inboxDirectory = r.kind !== "file" && r.from.startsWith("Inbox/") && !/\.json\.assets(?:\/|$)/iu.test(r.from);
+    const sourceRename = inboxRename(r, j.relocations!);
+    if (!sourceRename && (!(inboxDirectory || /^(Conversations|Archives)\/.+/u.test(r.from)) || (r.kind === "empty_directory" ? r.to !== opPath(j.operation_id, `removed/${i}`) : inboxDirectory ? !r.to.startsWith("Inbox/") || /\.json\.assets(?:\/|$)/iu.test(r.to) : !/^(Conversations|Archives)\/.+/u.test(r.to)))
       || !/^[0-9]+$/u.test(r.identity.device) || !/^[1-9][0-9]*$/u.test(r.identity.inode)
       || (r.kind === "file" ? !SHA.test(r.sha256 ?? "") : r.sha256 !== undefined)
       || (r.identity_mode === "content" && r.kind !== "file" ? !SHA.test(r.tree_sha256 ?? "") : r.tree_sha256 !== undefined)
@@ -134,10 +150,12 @@ async function fingerprint(root: string, relative: string): Promise<string | nul
 
 /** Operation-local source read memo. Never used for write targets or persisted in a journal. */
 export class RecordSourceReads {
+  readonly scope:"inbox"|"trust";
+  constructor(scope:"inbox"|"trust"="inbox"){this.scope=scope}
   readonly #files = new Map<string, { stamp: string; sha256: string }>();
   readonly metrics = { hashes: 0, reused: 0 };
   async fingerprint(root: string, relative: string): Promise<string | null> {
-    if (!relative.startsWith("Inbox/")) return fingerprint(root, relative);
+    if (!relative.startsWith("Inbox/") && !(this.scope==="trust" && isConversationLocation(relative))) return fingerprint(root, relative);
     const file = await resolveRecordPath(root, relative);
     try {
       const before = await lstat(file, { bigint: true });
@@ -218,6 +236,18 @@ async function requireNoPending(root: string): Promise<string[]> {
 }
 
 async function requireReads(root: string, reads: readonly RecordReadGuard[], sourceReads?: RecordSourceReads): Promise<void> {
+  if(sourceReads?.scope==="trust"){
+    // Keep the writer until every started read settles, including on failure.
+    for(let i=0;i<reads.length;i+=6){
+      const group=reads.slice(i,i+6);
+      const results=await Promise.allSettled(group.map(r=>sourceReads.fingerprint(root,r.path)));
+      for(const [j,result] of results.entries()){
+        if(result.status==="rejected")throw result.reason;
+        if(result.value!==group[j]!.expected)throw new RecordStoreConflict("Read dependency changed: "+group[j]!.path);
+      }
+    }
+    return;
+  }
   for (const r of reads) if (await (sourceReads ? sourceReads.fingerprint(root, r.path) : fingerprint(root, r.path)) !== r.expected) throw new RecordStoreConflict(`Read dependency changed: ${r.path}`);
 }
 
@@ -405,7 +435,7 @@ export async function commitRecords(rootInput: string, changes: readonly RecordC
       }
       if (p.data) await writeNew(await resolveRecordPath(root, opPath(id, `after/${i}.bin`)), p.data);
       if (p.encoding) {
-        const staged = await writeOwnedStagingFile(Readable.from(p.encoding.chunks()), await resolveRecordPath(root, opPath(id, `after/${i}.bin`)), options.signal ? { signal: options.signal } : {});
+        const staged = await writeOwnedStagingFile(Readable.from(p.encoding.chunks(), { objectMode: false, highWaterMark: 1024 * 1024 }), await resolveRecordPath(root, opPath(id, `after/${i}.bin`)), options.signal ? { signal: options.signal } : {});
         if (staged.sha256 !== p.c.after_sha256) throw new RecordStoreConflict("Record value changed while preparing staged bytes", id);
       }
       if (p.imported) {

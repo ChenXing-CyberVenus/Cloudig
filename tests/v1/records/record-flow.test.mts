@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, realpath, lstat, writeFile } from "node:fs/promises";
@@ -34,6 +35,30 @@ async function temporary(run: (root: string) => Promise<void>): Promise<void> {
   try { await createRecordLibrary(root, { timestamp, anchor: { date: "2026-09-11", offset: "Z" } }); await run(root); passed = true; }
   finally { if (passed) { assert.equal(path.dirname(await realpath(root)), await realpath(base)); assert.equal((await lstat(root)).isSymbolicLink(), false); await rm(root, { recursive: true }); } else console.error(`Retained failed flow: ${root}`); }
 }
+test("a June excerpt keeps January–December in the file, rebuilt catalog and archive sort",async()=>temporary(async root=>{
+  const span={start:"2025-01-01T00:00:00Z",end:"2025-12-31T00:00:00Z"};
+  const prepared=await html(root);
+  const message=(prepared.extracted.parsed.draft["messages"] as JsonObject[])[0]!;
+  message["timestamp"]="2025-06-03T00:00:00Z";
+  prepared.extracted.parsed.draft["message_time"]=span;
+  const c=assembleConversationRecord({...prepared.extracted,timestamp,parserVersion:prepared.parserVersion});
+  const source=messageDefinitions(c)[0]!;
+  const excerpt={...c,messages:[source]};
+  const written=encodeRecord("conversation",excerpt);
+  assert.deepEqual(JSON.parse(written).message_time,span);
+  await writeFile(path.join(root,"Conversations","June.json"),written);
+  const {conversations}=await readRecordCatalog(root), entry=conversations[0]!;
+  assert.deepEqual(entry.header["message_time"],span);
+  const {recordArchiveTimes}=await import("../../../src/app/reader/record-archive-list.mts");
+  const read=await readConversationRecord(root,String(c["conversation_id"]),builtins);
+  const times=recordArchiveTimes({...entry,id:String(c["conversation_id"]),markSha:null,messages:1,resources:0,resolved:read.resolved,access:"normal"});
+  assert.equal(times["message_start"],span.start);assert.equal(times["message_end"],span.end);
+  assert.equal(await readFile(path.join(root,"Conversations","June.json"),"utf8"),written);
+  delete prepared.extracted.parsed.draft["message_time"];
+  const full=assembleConversationRecord({...prepared.extracted,timestamp,parserVersion:prepared.parserVersion});
+  assert.ok(full["message_time"]);
+}));
+
 async function html(root: string, file = "First (1).html") {
   const sourcePath = `Inbox/${file}`; await copyFile(fixture, path.join(root, sourcePath));
   const extracted = await extractHtmlRecord({ filePath: path.join(root, sourcePath), temporaryRoot: path.join(root, "cache") });
@@ -61,7 +86,7 @@ test("HTML -> independent records -> source-preserving Mark -> Reader and Markdo
   assert.equal(validateRecord("conversation", conversation).ok, true);
   assert.equal(obj(conversation["title"])["filename"], "First (1)");
   assert(!("archive" in conversation)); assert(!("user" in conversation)); assert(!("content_time" in conversation));
-  assert((obj(conversation["messages"])["items"] as JsonObject[]).every(m => !("role" in m) && !("model" in m) && typeof m["speaker"] === "string"));
+  assert((messageDefinitions(conversation)).every(m => !("role" in m) && !("model" in m) && typeof m["speaker"] === "string"));
   const original = await readFile(path.join(root, saved.path));
   const view = await readConversationRecord(root, String(conversation["conversation_id"]), builtins);
   assert.equal(view.resolved.contentTime.state, "unavailable");
@@ -80,20 +105,26 @@ test("HTML -> independent records -> source-preserving Mark -> Reader and Markdo
   assert(markdown.startsWith("# My title\n")); assert(!markdown.includes("generation")); assert(markdown.includes("My declared model"));
 }));
 
-test("new-format parse updates the Library declaration atomically while ordinary parses leave the old declaration alone", async () => temporary(async root => {
+test("first array-format parse updates the Library declaration atomically, including ordinary messages", async () => temporary(async root => {
   const old = JSON.parse(await readFile(new URL("./fixtures/01-1.json", import.meta.url), "utf8"));
   await writeFile(path.join(root, "CloudigLibrary.json"), encodeRecord("library", old));
   const before = await readFile(path.join(root, "CloudigLibrary.json"));
   const input = await html(root);
   await saveExtractedRecord(root, input);
-  assert.deepEqual(await readFile(path.join(root, "CloudigLibrary.json")), before);
+  assert.notDeepEqual(await readFile(path.join(root, "CloudigLibrary.json")), before);
+  assert.equal(JSON.parse(await readFile(path.join(root,"CloudigLibrary.json"),"utf8")).schema, LIBRARY_SCHEMA);
   const messages = input.extracted.parsed.draft["messages"] as JsonObject[];
   (messages[0]!["content"] as JsonObject[]).push({ type: "interactive", display: "box", source: "claude.ai_quiz_display_v0", format: "structured", data: { input: { title: "Quiz", questions: [] } } });
   const saved = await saveExtractedRecord(root, input);
   assert.equal(saved.conversation["schema"], CONVERSATION_SCHEMA);
   const current = JSON.parse(await readFile(path.join(root, "CloudigLibrary.json"), "utf8"));
   assert.equal(current.schema, LIBRARY_SCHEMA); assert.equal(current.schemas.conversation, CONVERSATION_SCHEMA.split('/').at(-1));
-  assert.deepEqual(current.settings, old.settings);
+  const expectedSettings = structuredClone(old.settings);
+  expectedSettings.style = { theme: expectedSettings.theme }; delete expectedSettings.theme;
+  for (const key of ["parser", "claude_json"]) expectedSettings.one_click_parse[key].incremental_update = false;
+  expectedSettings.time_type.parser = "imported_at";
+  expectedSettings.time_type.archiver = "last_parsed_at";
+  assert.deepEqual(current.settings, expectedSettings, "adopt the new time defaults, keep the other settings and leave incremental updates off");
   const read = await readConversationRecord(root, String(saved.conversation["conversation_id"]), builtins);
   const page = prepareRecordConversationView(read).page(request);
   const views = (page["messages"] as JsonObject[]).flatMap(m => m["blocks"] as JsonObject[]);
@@ -201,8 +232,15 @@ test("corrupt parse history cannot block explicit parsing or authorize overwriti
 test("official Claude uses source parents and Front models; tool results belong to the actual tool", async () => temporary(async root => {
   const saved = await saveExtractedRecord(root, await official(root));
   assert.equal(obj(saved.conversation["title"])["filename"], undefined);
-  const messages = obj(saved.conversation["messages"])["items"] as JsonObject[];
-  assert.deepEqual(messages.map(m => [m["id"], m["parent"]]), [["u", undefined], ["a", "u"], ["b", "u"], ["orphan", "outside"]]);
+  const messages = messageDefinitions(saved.conversation);
+  const orphan=messages.pop();
+  assert.equal(orphan?.["id"],"orphan");assert.match(JSON.stringify(saved.conversation["limitations"]),/message_order_unknown/);
+  assert.deepEqual(messages.map(m=>m["id"]),["u","a","b"]);
+  const entry=(saved.conversation["messages"] as JsonObject[])[0]!;
+  assert.equal(entry["selected"],"u");
+  const routes=entry["branches"] as JsonObject[][];
+  assert.equal(routes.length,2);
+  assert.equal((routes[0]![1]!["branches"] as JsonObject[][]).length,2);
   assert.equal(obj((messages[0]!["content"] as JsonObject[])[0])["text"], "  user indentation\n\n");
   const fronts = new Map((saved.conversation["identity"] as JsonObject[]).map(f => [String(f["source_id"]), f]));
   assert.equal(frontName(fronts.get(String(messages[1]!["speaker"]))), "Claude");
@@ -212,11 +250,13 @@ test("official Claude uses source parents and Front models; tool results belong 
   assert.equal(tools[0]!["recipient"], tools[1]!["speaker"]); assert.equal(frontName(fronts.get(String(tools[1]!["speaker"]))), "python");
   const read = await readConversationRecord(root, String(saved.conversation["conversation_id"]), builtins);
   const defaultPage = prepareRecordConversationView(read).page(request), alternate = prepareRecordConversationView(read).page({ ...request, session: { expanded: { reasoning: false, tools: false, references: false }, hidden: { reasoning: false, tools: false }, navigation: { user: true, assistant: true, process: false }, branchChoices: { u: "a" } } });
-  assert.equal(obj(defaultPage["pagination"])["total_visible"], 3);
+  assert.equal(obj(defaultPage["pagination"])["total_visible"], 2);
   const activity = (alternate["messages"] as JsonObject[]).flatMap(m => m["blocks"] as JsonObject[]).filter(b => ["tool", "reasoning"].includes(String(b["category"])));
   assert.equal(activity.length, 3); assert(activity.every(b => b["collapsed"] === true));
   const md = buildRecordMarkdown({ ...read, locale: "en", branchChoices: { u: "a" } }).parts.filter(p => typeof p === "string").join("");
-  assert(md.includes("Branch A")); assert(!md.includes("Branch B")); assert(md.includes("Native platform error")); assert(md.includes("python"));
+  assert(md.includes("Branch A")); assert(!md.includes("Branch B")); assert(!md.includes("Native platform error")); assert(md.includes("python"));
+  const fragment=buildRecordMarkdown({ ...read, locale:"en",selectedLeaf:"orphan" }).parts.filter(p=>typeof p==="string").join("");
+  assert(fragment.includes("Native platform error"));assert(!fragment.includes("Branch A"));
 }));
 
 test("different real actors with the same name remain separate Fronts", () => {
@@ -300,4 +340,25 @@ test("duplicate Conversation UUIDs are preserved, not silently re-numbered or re
   await assert.rejects(readConversationRecord(root, String(saved.conversation["conversation_id"]), builtins));
   const catalog = await withRecordSnapshot(root, () => readRecordCatalog(root)); assert.equal(catalog.conversations.length, 2);
   assert.deepEqual(await readFile(path.join(root, saved.path)), before);
+}));
+
+test("conversation style is independent of the message order, identity images must resolve, previous files stay readable",async()=>temporary(async root=>{
+  const prepared=await html(root);
+  const value=assembleConversationRecord({...prepared.extracted,timestamp,parserVersion:prepared.parserVersion});
+  const original=JSON.stringify(value["messages"]);
+  for(const message_alignment of ["timeline","duet"])for(const bubble_roles of [[],["assistant"],["user"],["user","assistant"]]){
+    const styled:JsonObject={...value,style:{message_alignment,bubble_roles}};
+    assert.equal(validateRecord("conversation",styled).ok,true);
+    assert.equal(JSON.stringify(styled["messages"]),original);
+  }
+  const style={message_alignment:"duet",bubble_roles:["assistant","user"]};
+  for (const fields of [{channel_icon:"missing"},{bubble_roles:["user","user"]},{message_alignment:"unknown"}])
+    assert.equal(validateRecord("conversation",{...value,style:{...style,...fields}}).ok,false);
+  const previous:JsonObject={...value,schema:"cloudig/conversation/1.0.4"};
+  delete previous["style"];
+  assert.equal(validateRecord("conversation",previous).ok,true);
+  assert.equal(validateRecord("conversation",{...previous,style}).ok,false);
+  const changed=structuredClone(value);
+  (changed["identity"] as JsonObject[])[0]!["image_resource"]="unresolved";
+  assert.equal(validateRecord("conversation",changed).ok,false);
 }));

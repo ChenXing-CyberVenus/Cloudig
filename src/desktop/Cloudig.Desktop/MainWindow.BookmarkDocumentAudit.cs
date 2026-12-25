@@ -6,6 +6,28 @@ namespace Cloudig.Desktop;
 
 public partial class MainWindow
 {
+    private System.Net.Http.HttpClient? _publicationAuditHttp;
+    // Isolated visual journeys exercise the exact staged Pages bytes before publication.
+    private sealed class StagedSite(string site) : System.Net.Http.HttpMessageHandler
+    {
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken token)
+        {
+            var uri=request.RequestUri!;
+            if(uri.Host!="chenxing-cybervenus.github.io"||!uri.AbsolutePath.StartsWith("/Cloudig/",StringComparison.Ordinal))
+                throw new InvalidOperationException("Unexpected publication request.");
+            var path=Path.GetFullPath(Path.Combine(site,uri.AbsolutePath[9..]));
+            if(!path.StartsWith(site+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+            var bytes=await File.ReadAllBytesAsync(path,token);
+            if(uri.AbsolutePath=="/Cloudig/document-feed.json"){
+                // Request the actual WebP guide even if its prose is equivalent
+                // to the bundled PNG guide, so the activation path is exercised.
+                var feed=System.Text.Json.Nodes.JsonNode.Parse(bytes)!;
+                feed["topics"]!["bookmark"]!.AsObject().Remove("source");
+                bytes=JsonSerializer.SerializeToUtf8Bytes(feed);
+            }
+            return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=new System.Net.Http.ByteArrayContent(bytes)};
+        }
+    }
     private readonly List<string> _bookmarkDocumentExternalRequests = new();
 
     private async Task VerifyBookmarkDocumentAsync(VisualAuditOptions audit)
@@ -53,13 +75,19 @@ public partial class MainWindow
         await Wait("Boolean(document.querySelector('[data-document=bookmark] .bookmark-document[data-document-ready=true]'))");
         await Check("(()=>{const e=document.querySelector('.bookmark-document'),s=e.querySelector('.standard-scroll'),b=e.querySelector('.standard-bar').getBoundingClientRect();return e.querySelectorAll('.standard-prose img[src*=bookmark-guide]').length===6&&getComputedStyle(e.querySelector('.standard-prose')).fontSize==='16px'&&s.scrollWidth<=s.clientWidth+1&&[...e.querySelectorAll('.standard-bar button')].every(n=>{const r=n.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1})&&!e.querySelector('iframe');})()", "Guide text size, screenshots or central geometry failed");
         await Capture("guide-opening");
+        await Pointer(".document-refresh");
+        await Wait("document.querySelector('.document-refresh')?.dataset.state==='updated'");
+        await Check("document.querySelectorAll('.standard-prose img[src*=\"/document-editions/bookmark/\"]').length===6","Saved guide did not replace the built-in image set");
+        await Capture("guide-current");
         await Pointer("[data-standard-menu=all]");
         await Pointer(".standard-nav-panel a[href='#bookmark-section-3']");
         await WebView.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.bookmark-document img[loading]').forEach(i=>i.loading='eager')");
         await Wait("[...document.querySelectorAll('.bookmark-document img')].every(i=>i.complete&&i.naturalWidth)");
         await Capture("guide-screenshots");
+        await Pointer(".document-refresh");
+        await Wait("document.querySelector('.document-refresh')?.dataset.state==='current'");
         await Pointer("[data-doc-topic=platforms]");
-        await Wait("document.querySelectorAll('[data-example-platform]').length===12");
+        await Wait("document.querySelectorAll('[data-example-platform]').length===13");
         await Pointer("[data-standard-menu=all]");
         await Pointer(".standard-nav-panel a[href='#platform-catalog']");
         await Check("document.querySelector('.standard-scroll').scrollWidth<=document.querySelector('.standard-scroll').clientWidth+1", "Example catalogue overflow");
@@ -98,7 +126,7 @@ public partial class MainWindow
                     if (await WebView.CoreWebView2.ExecuteScriptAsync("/(已保存至|已存在完整文件|Saved to|Already saved)/.test(document.querySelector('.example-status').textContent)") == "true") break;
                     await Task.Delay(100);
                 }
-                var file = await new Cloudig.Desktop.Core.ExampleDownloadClient().PublishedFileAsync(Path.Combine(_layout.WebRoot,"pages","document","content","examples.json"),selectedExample,action.Field=="html"?"html":"json",default);
+                var file = selected.GetProperty(action.Field);
                 var target = Path.Combine(_libraryRoot!, "docs", "examples", file.GetProperty("path").GetString()!.Replace('/', Path.DirectorySeparatorChar));
                 if (!File.Exists(target) || new FileInfo(target).Length != file.GetProperty("bytes").GetInt64()) throw new InvalidDataException("Example download did not reach Library docs");
                 await using var bytes = File.OpenRead(target); var sha = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(bytes));
@@ -118,6 +146,6 @@ public partial class MainWindow
         await Pointer("[data-doc-topic=platforms]"); await Wait("Boolean(document.querySelector('[data-document=platforms]'))");
         await Pointer("[data-standard-menu=all]"); await Pointer(".standard-nav-panel a[href='#platform-catalog']");
         await File.WriteAllTextAsync(Path.ChangeExtension(audit.OutputFile, ".example-links.json"), JsonSerializer.Serialize(_bookmarkDocumentExternalRequests));
-        TraceVisualAudit("bookmark-document-pointer-roundtrip-passed", "six original screenshots; online view native external boundary; two real verified downloads into isolated Library docs; 12 platforms; host/selection; TOC/folding/return");
+        TraceVisualAudit("bookmark-document-pointer-roundtrip-passed", "six original screenshots; online view native external boundary; two real verified downloads into isolated Library docs; 13 platforms; host/selection; TOC/folding/return");
     }
 }

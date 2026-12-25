@@ -8,7 +8,7 @@ public static class WorkDownloadPolicy
         if (address.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return address.IndexOf(',') > 4;
         return address.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)
             && Uri.TryCreate(address[5..], UriKind.Absolute, out var origin)
-            && origin.Scheme == "https" && origin.Host == "cloudig-work.invalid"
+            && origin.Scheme == "https" && BridgePolicy.IsWorkHost(origin.Host)
             && origin.IsDefaultPort && origin.UserInfo.Length == 0
             && Guid.TryParse(origin.AbsolutePath.TrimStart('/'), out _);
     }

@@ -12,17 +12,63 @@ const code=`DIL.render(__dil.jsx(()=>{const [score,setScore]=DIL.useState(62,{ke
  __dil.jsx("box",null,__dil.jsx("popover",{open},__dil.jsx("popover-trigger",{onClick:()=>setOpen(!open)},"Details"),__dil.jsx("popover-content",null,"Hidden content")))
  );}));`;
 const pause=()=>new Promise<void>(resolve=>setImmediate(resolve));
+test("DIL citations and standalone favicons use saved icons without changing labels or borrowing sibling hosts",async()=>{
+ const program='DIL.render(__dil.jsx("box",null,__dil.jsx(Cite,{__resolutionId:"c"}),__dil.jsx("favicon",{url:"https://news.example.org/more"})));';
+ for(const legacy of [true,false]){
+  const s=setup(program,{...(!legacy?{site_icons:{"news.example.org":"assets/saved","example.org":"assets/inactive","bad.example.org":"https://bad.example.org"}}:{}),
+   app_data:{opGenui:{componentResults:{c:{state:{active_index:1,items:[{url:"https://example.org/",title:"Home"},{url:"https://news.example.org/article?q=1",source_label:"News"},{url:"https://bad.example.org",source_label:"Other"}]}}}}}});
+  try{
+   const image=s.options.image;
+   Object.assign(s.options,{image:(path:string,alt:string)=>{
+     const holder=s.document.createElement("span");
+     queueMicrotask(()=>holder.append(image(path,alt)));
+     return holder;
+   }});
+   const root=s.mount(0);await pause();
+   assert.deepEqual([...root.querySelectorAll("a")].map(a=>a.textContent),["Home","News","Other"]);
+   assert.equal(root.querySelector<HTMLAnchorElement>("a:nth-child(2)")?.href,"https://news.example.org/article?q=1");
+   assert.deepEqual([...root.querySelectorAll("img")].map(i=>i.dataset["path"]),legacy?[]:["assets/saved","assets/saved"]);
+   assert.equal(root.querySelectorAll("a:nth-child(2) img").length,legacy?0:1);
+  }finally{s.close();}
+ }
+});
 test("native image ratios belong to the gallery viewport, not a second outer card",async()=>{
  const s=setup('DIL.render(__dil.jsx("AsyncImageGroup",{aspectRatio:"5:4"}));');
  try{const root=s.mount(0);await pause();const gallery=root.querySelector<HTMLElement>('.cloudig-dil-gallery')!;assert(gallery);assert.equal(gallery.style.aspectRatio,'');assert.equal(gallery.style.getPropertyValue('--cloudig-image-ratio'),'5 / 4');assert.equal(gallery.dataset['imageRatio'],'true');}finally{s.close();}
 });
-function setup(program=code){
+test("group slots retain their own source and title even when two share a preview or page", async()=>{
+ const items=[{title:"First",url:"https://example.org/a",content_url:"photo"},{title:"Second",url:"https://example.org/a",content_url:"other"},{title:"Third",url:"https://example.org/b",content_url:"photo"},{title:"Fourth",url:"https://example.org/c",content_url:"last"}];
+ for(const legacy of [false,true]){
+  const s=setup('DIL.render(__dil.jsx("AsyncImageGroup",{__resolutionId:"component"}));',{
+   app_data:{opGenui:{componentResults:{component:{state:{images:items}}}}},
+   source_links:{photo:"a",other:"b",last:"c","https://example.org/a":"bad"},
+   ...(!legacy?{image_groups:{component:["a","b","a","c"]}}:{})
+  });
+  try{
+   const root=s.mount(0);await pause();
+   const tiles=[...root.querySelectorAll<HTMLButtonElement>(".cloudig-gallery-tile")];
+   assert.equal(root.querySelector(".cloudig-box-images")?.getAttribute("data-image-count"),"4");
+   assert.deepEqual(tiles.map(b=>b.querySelector("img")?.dataset["path"]),["a","b","a"]);
+   tiles[2]!.click();
+   const modal=root.querySelector<HTMLDialogElement>("dialog")!;
+   assert.ok(modal.open);
+   assert.equal(modal.querySelector("a")?.textContent,"Third");
+   assert.equal(modal.querySelector("a")?.href,"https://example.org/b");
+   modal.dispatchEvent(new s.dom.window.KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));
+   assert.equal(modal.querySelector("img")?.dataset["path"],"c");
+   modal.querySelector<HTMLButtonElement>('[aria-label="Next image"]')!.click();
+   assert.equal(modal.querySelector("img")?.alt,"First");
+   s.controller.abort();assert.equal(modal.open,false);
+  }finally{s.close();}
+ }
+});
+function setup(program=code,extra:JsonObject={}){
   const dom=new JSDOM("<!doctype html>",{url:"https://cloudig.test/"}),document=dom.window.document,controller=new AbortController(),cache:DilContexts=new Map();let reads=0;
   dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
-  const source=new TextEncoder().encode(JSON.stringify({format:DIL_SOURCE_FORMAT,source_message:"one",code:program,constants:{},captured_state:{score:62}}));
+  const source=new TextEncoder().encode(JSON.stringify({format:DIL_SOURCE_FORMAT,source_message:"one",code:program,constants:{},captured_state:{score:62},...extra}));
   const options:DilViewOptions={document,language:"en",theme:"dawn",signal:controller.signal,stateKey:crypto.randomUUID(),
     readFile:async()=>{reads++;return{path:"ui.json",mime:"application/json",bytes:source.buffer as ArrayBuffer};},
-    attachment:()=>document.createElement("button"),image:()=>document.createElement("img"),text:v=>{const n=document.createElement("div");n.textContent=String(v["tex"]??v["text"]??"");return n;}};
+    attachment:()=>document.createElement("button"),image:(path,alt)=>{const img=document.createElement("img");img.alt=alt;img.dataset["path"]=path;return img;},text:v=>{const n=document.createElement("div");n.textContent=String(v["tex"]??v["text"]??"");return n;}};
   const mount=(root:number,type="box")=>{const block:JsonObject={type,source:"chatgpt.com_dil",format:"structured",title:"Example",data:{format:DIL_VIEW_FORMAT,root,text:"Saved"}};const el=renderDilView(options,block,cache);document.body.append(el);return el;};
   return{dom,document,controller,cache,options,mount,reads:()=>reads,close(){controller.abort();dom.window.close();}};
 }
@@ -181,4 +227,83 @@ test("Window delays source loading until open, shares its source with Box and cl
 test("a declared check-circle uses a semantic vector when no glyph bytes were captured",async()=>{
  const s=setup('DIL.render(__dil.jsx("text",null,__dil.jsx("icon",{name:"check-circle",inline:true,color:"success"}),"Ready"));');
  try{const root=s.mount(0);await pause();assert.equal(root.querySelectorAll('.cloudig-dil-icon svg circle').length,1);assert.doesNotMatch(root.textContent??"",/◇/);assert.match(root.textContent??"",/Ready/);}finally{s.close();}
+});
+
+test("album previews follow saved layout and focus, independent of message, image count and names",async()=>{
+ const images=Array.from({length:7},(_,i)=>({title:"Frame "+i,url:"https://example.org/"+i,content_url:"asset"+i,thumbnail_crop_info:{center_x_percent:0.25,center_y_percent:0.5}}));
+ for(const [prop,resolved,count,expected] of [["bento",undefined,3,"bento"],["carousel","bento",7,"bento"],[undefined,"carousel",7,"carousel"],["carousel",undefined,2,"carousel"],["future",undefined,7,undefined]] as const){
+  const state={images:images.slice(0,count),aspect_ratio:"4:3",...(resolved?{layout:resolved}:{})};
+  const s=setup('DIL.render(__dil.jsx("AsyncImageGroup",'+JSON.stringify({__resolutionId:"set",layout:prop})+'));',{
+   app_data:{opGenui:{componentResults:{set:{state}}}},source_links:Object.fromEntries(images.map((_,i)=>["asset"+i,"frame"+i]))});
+  try{
+   const root=s.mount(0);await pause();
+   const group=root.querySelector<HTMLElement>(".cloudig-box-images")!;
+   assert.equal(group.dataset["layout"],expected);
+   const tiles=group.querySelectorAll<HTMLButtonElement>(".cloudig-gallery-tile");
+   assert.equal(tiles.length,Math.min(count,3));
+   assert.equal(!!group.querySelector(".cloudig-gallery-controls"),!expected&&count>3);
+   assert.equal(group.querySelector(".cloudig-gallery-total")?.textContent,count>3&&expected?String(count):undefined);
+   if(expected==="carousel")assert.equal(group.style.getPropertyValue("--cloudig-image-ratio"),"4 / 3");
+   if(expected){
+    const tile=tiles[0]!,img=tile.querySelector("img")!;
+    Object.defineProperties(img,{naturalWidth:{value:200},naturalHeight:{value:100}});
+    tile.getBoundingClientRect=()=>new s.dom.window['DOMRect'](0,0,100,100);
+    img.dispatchEvent(new s.dom.window.Event("load"));
+    assert.match(img.style.objectPosition,/^0(?:\.0)?% 50(?:\.0)?%$/u);
+    tiles[1]!.click();
+    const modal=group.querySelector("dialog")!;
+    assert.equal(modal.querySelector("img")?.alt,"Frame 1");
+    assert.equal(modal.querySelector("img")?.style.objectPosition,"");
+    for(let i=2;i<count;i++)modal.querySelector<HTMLButtonElement>('[aria-label="Next image"]')!.click();
+    assert.equal(modal.querySelector("img")?.alt,"Frame "+(count-1));
+   }
+  }finally{s.close();}
+ }
+});
+test("album never moves a missing slot, including repeated originals",async()=>{
+ const s=setup('DIL.render(__dil.jsx("AsyncImageGroup",{__resolutionId:"group",layout:"bento"}));',{
+  app_data:{opGenui:{componentResults:{group:{state:{images:[{title:"a"},{title:"b"},{title:"c"},{title:"d"}]}}}}},
+  image_groups:{group:["same",null,"same","tail"]}
+ });
+ try{
+  const root=s.mount(0);await pause();
+  const tiles=root.querySelectorAll<HTMLButtonElement>(".cloudig-gallery-tile");
+  assert.deepEqual([...tiles].map(t=>t.querySelector("img")?.alt),["a",undefined,"c"]);
+  tiles[2]!.click();
+  assert.equal(root.querySelector<HTMLImageElement>("dialog img")?.alt,"c");
+  root.querySelector<HTMLButtonElement>('dialog [aria-label="Next image"]')!.click();
+  assert.equal(root.querySelector<HTMLImageElement>("dialog img")?.alt,"d");
+ }finally{s.close();}
+});
+
+test("explicit grouped search metadata and native DIL use one album without reclassifying plain search or news",async()=>{
+ const {searchReferenceBox}=await import("../../../src/ui/shared/conversation-renderer/archive-cards.mts");
+ const s=setup();
+ try{
+  const items=Array.from({length:5},(_,i)=>({title:"Title "+i,image:"file"+i}));
+  for(const [type,layout,album] of [["image_group","bento",true],["image_v2","carousel",true],["image_v2","",false],["nav_list","bento",false]] as const){
+   const host=searchReferenceBox(s.options,{reference:{type,layout},items});
+   assert.equal(host.querySelector(".cloudig-box-images")?.getAttribute("data-layout"),album?layout:undefined);
+   assert.equal(host.querySelectorAll(".cloudig-search-reference-card").length,album?0:items.length);
+  }
+ }finally{s.close();}
+});
+
+test("rating providers resolve on mounted nodes even when their icon arrives after the inline label",async()=>{
+ const state={provider_label:"Station",provider_logo_src:{light:"missing",dark:"saved"},rating_label:"4.6",provider_url:"https://example.org/"};
+ const s=setup('DIL.render(__dil.jsx("PlacesMetadataBar",{__resolutionId:"rating"}));',{
+   app_data:{opGenui:{componentResults:{rating:{state}}}},rating_logos:{saved:"assets/provider"}
+ });
+ try {
+   const original=s.options.image;
+   Object.assign(s.options,{image:(path:string,alt:string)=>{
+     const el=s.document.createElement("span");el.textContent="Loading";
+     queueMicrotask(()=>el.replaceChildren(original(path,alt)));
+     return el;
+   }});
+   const root=s.mount(0);await pause();
+   assert.equal(root.querySelector<HTMLImageElement>(".cloudig-rating img")?.dataset["path"],"assets/provider");
+   assert.ok(root.textContent?.includes("4.6"));
+   assert.ok(!root.textContent?.includes("Loading"));
+ }finally{s.close();}
 });

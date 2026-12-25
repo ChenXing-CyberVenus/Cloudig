@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { JSDOM } from "jsdom";
+const layoutCss = await readFile(new URL("../../../src/ui/shell/pages/archiver/archiver.css", import.meta.url), "utf8");
 const layoutSource = await readFile(new URL("../../../src/ui/shell/pages/archiver/archiver-layout.js", import.meta.url), "utf8");
 const { bindArchiverLayout, clampArchiverSplit } = await import(`data:text/javascript,${encodeURIComponent(layoutSource)}`) as {
   bindArchiverLayout: (root: HTMLElement, signal: AbortSignal, environment: {
@@ -32,9 +33,6 @@ test("actual panorama height, pointer drag, keyboard, resize restoration and cle
   let width = 1272, height = 117.88, resize = () => {}, disconnected = false;
   center.getBoundingClientRect = () => new view["DOMRect"](400, 48, width, 1032);
   scene.getBoundingClientRect = () => new view["DOMRect"](400, 1080 - height, width, height);
-  const headers = [...root.querySelectorAll<HTMLElement>(".archiver-workspace-header")];
-  headers[0]!.getBoundingClientRect = () => new view["DOMRect"](400, 48, width / 2, width < 1000 ? 156 : 128);
-  headers[1]!.getBoundingClientRect = () => new view["DOMRect"](400 + width / 2, 48, width / 2, 128);
   const toolbars = [...root.querySelectorAll<HTMLElement>(".archiver-list-toolbar-content")];
   toolbars[0]!.getBoundingClientRect = () => new view["DOMRect"](0, 0, width / 2, 42);
   toolbars[1]!.getBoundingClientRect = () => new view["DOMRect"](0, 0, width / 2, width < 1000 ? 64 : 42);
@@ -72,7 +70,10 @@ test("actual panorama height, pointer drag, keyboard, resize restoration and cle
   gutter = 0; resize();
   assert.equal(bodies[1]!.parentElement!.style.getPropertyValue('--archiver-list-gutter'), '0px', 'No phantom space after rows are filtered or removed');
   gutter = 8; resize();
-  assert.equal(root.style.getPropertyValue("--archiver-workspace-header-height"), "128px");
+  assert.match(layoutCss, /--archiver-workspace-header-height:\s*128px/);
+  assert.match(layoutCss, /data-stacked-folders="true"\]\s*\{--archiver-workspace-header-height:148px/);
+  assert.equal(root.dataset["stackedFolders"], "false");
+  assert.equal(root.dataset["compactFolders"], "false");
   assert.equal(root.style.getPropertyValue("--archiver-information-height"), "117.88px");
   assert.equal(root.style.getPropertyValue("--archiver-table-toolbar-height"), "58px");
   assert.equal(root.style.getPropertyValue("--archiver-column-header-height"), "44px");
@@ -87,7 +88,8 @@ test("actual panorama height, pointer drag, keyboard, resize restoration and cle
   assert.equal(root.style.getPropertyValue("--archiver-information-height"), "117.88px", "Dragging must not independently resize either background half");
   width = 720; height = 120 * width / 1272; resize();
   assert.equal(ratio(), .5);
-  assert.equal(root.style.getPropertyValue("--archiver-workspace-header-height"), "156px", "Both lists must reserve the taller wrapped header");
+  assert.equal(root.dataset["stackedFolders"], "true", "Both lists switch to the shared stacked header");
+  assert.equal(root.dataset["compactFolders"], "true");
   assert.equal(root.style.getPropertyValue("--archiver-table-toolbar-height"), "80px", "Search wrapping and status wrapping share one row");
   assert.equal(root.style.getPropertyValue("--archiver-column-header-height"), "61px", "Long time-field labels cannot offset the first data row");
   assert.equal(parseFloat(root.style.getPropertyValue("--archiver-information-height")), height);

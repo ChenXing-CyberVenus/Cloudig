@@ -106,8 +106,8 @@ test("Library workflow commands persist independent Archiver and Reader time cho
     });
     const handlers = new LibraryEngineCommands(root).handlers();
     const initial = await handlers["library.preferences.query"]!({}, context()) as JsonObject;
-    assert.deepEqual(initial["workflow_archiver"], { sort: "time_desc", time_field: "cloudig_edited_at" });
-    assert.deepEqual(initial["workflow_reader"], { sort: "time_desc", time_field: "cloudig_edited_at" });
+    assert.deepEqual(initial["workflow_archiver"], { sort: "time_desc", time_field: "file_modified_at" });
+    assert.deepEqual(initial["workflow_reader"], { sort: "time_desc", time_field: "file_modified_at" });
     const updated = await handlers["library.preferences.commit"]!({
       expected_revision: 1,
       workflow_archiver: { sort: "time_asc", time_field: "source_captured_at" },

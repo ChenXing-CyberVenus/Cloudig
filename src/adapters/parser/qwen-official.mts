@@ -34,6 +34,13 @@ export function extractQwenOfficial(input: OfficialRecordInput) {
           references.push(ref); return ref['id']!;
         });
         content.push({ type: 'search', ...(ids.length ? { sources: ids } : {}), ...(body ? { query: body } : {}) });
+      } else if (phase === 'web_extractor') {
+        const call = object(block['function_call']);
+        content.push({type:'tool',kind:'activity',title:'Web',name:text(call['name'])??'web_extractor',
+          ...(text(block['function_id'])?{call:block['function_id']!}:{}),
+          ...(text(block['status'])?{status:block['status']!}:{}),
+          ...(call['arguments']!==undefined?{input:call['arguments']}:{}),
+          output:{...(body?{text:body}:{}),...extra}});
       } else if (phase === 'bio') {
         const call = object(block['function_call']);
         content.push({ type: 'tool', kind: 'activity', name: text(call['name']) ?? 'bio', title: 'Memory',
@@ -70,6 +77,6 @@ export function extractQwenOfficial(input: OfficialRecordInput) {
   }
   const title = text(record['title']) ?? text(chat['title']), current = text(history['currentId']) ?? text(record['currentId']);
   const created = nativeTime(record['created_at'], 'seconds'), updated = nativeTime(record['updated_at'], 'seconds');
-  return finishOfficial(input, QWEN_OFFICIAL_MANIFEST, id, { messages, facts, resources, references, limitations,
+  return finishOfficial(input, QWEN_OFFICIAL_MANIFEST, id, { parentGraph:true, messages, facts, resources, references, limitations,
     ...(title ? { title } : {}), ...(current ? { current } : {}), ...(created ? { created } : {}), ...(updated ? { updated } : {}) });
 }

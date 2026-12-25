@@ -4,6 +4,13 @@ import path from "node:path";
 import { build } from "esbuild";
 import { buildBundledWorkComponents } from "./build-v1-work-components.mjs";
 
+export async function analyzeVisualizePlotBundle(repository) {
+  return build({ entryPoints: [path.join(repository, "src/ui/shared/conversation-renderer/visualize-plot.mjs")],
+    bundle: true, write: false, metafile: true, format: "esm", platform: "browser",
+    outfile: path.join(repository, "tmp/interactive-plot-analysis/visualize-plot.js"),
+    target: ["chrome120"], minify: true, legalComments: "linked" });
+}
+
 export async function analyzeReactWorkBundle(repository) {
   return build({ entryPoints: [path.join(repository, "src/ui/shared/conversation-renderer/interactive-react.mts")],
     bundle: true, write: false, metafile: true, format: "iife", globalName: "CloudigReactWork",
@@ -35,6 +42,11 @@ export async function buildWorkDependencies(repository, output) {
     const bytes = await readFile(path.join(root, file)), font = manifest.fonts.find(font => font.file === file);
     if (font && createHash("sha256").update(bytes).digest("hex") !== font.sha256) throw new Error(`Work font byte drift: ${file}`);
     const target = path.join(output, file); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, bytes);
+  }
+  const pinned = JSON.parse(await readFile(path.join(repository,"package.json"),"utf8")).dependencies;
+  for (const group of manifest.bundles) for (const {name,version} of group.modules) {
+    const key=name.split("/").slice(0,name.startsWith("@")?2:1).join("/");
+    if (!version || pinned[key] !== version) throw new Error("Work runtime catalog drift: "+name);
   }
   const components = JSON.parse(await readFile(path.join(root, "optional-components.json"), "utf8"));
   const result = await buildBundledWorkComponents(repository, output, components);
@@ -80,6 +92,7 @@ export async function buildWorkDependencies(repository, output) {
     result.push({ file: library.file, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
   }
   const react = await analyzeReactWorkBundle(repository);
+  const plot = await analyzeVisualizePlotBundle(repository);
   const preview = await analyzeFilePreviewBundle(repository);
   const documentPreview = await analyzeDocumentPreviewBundle(repository);
   for(const file of documentPreview.outputFiles){await writeFile(path.join(output,path.basename(file.path)),file.contents);result.push({file:path.basename(file.path),bytes:file.contents.length,sha256:createHash("sha256").update(file.contents).digest("hex")});}
@@ -100,9 +113,9 @@ export async function buildWorkDependencies(repository, output) {
     await mkdir(path.dirname(target),{recursive:true});await writeFile(target,bytes);
     result.push({file:icons.file,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")});
   }
-  for (const file of react.outputFiles) {
+  for (const file of [...react.outputFiles, ...plot.outputFiles]) {
     await writeFile(path.join(output, path.basename(file.path)), file.contents);
     result.push({ file: path.basename(file.path), bytes: file.contents.length, sha256: createHash("sha256").update(file.contents).digest("hex") });
   }
-  return { files: result, metafile: react.metafile };
+  return { files: result, metafile: react.metafile, plot: plot.metafile };
 }

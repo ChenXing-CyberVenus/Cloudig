@@ -9,6 +9,14 @@ import { JSDOM } from "jsdom";
 
 const shellRoot = path.join(process.cwd(), "src", "ui", "shell");
 
+test("the two conversation artboards supply flat Agent fills and one Muse user colour per theme", async () => {
+  const css = await readFile(path.join(shellRoot,"pages/reader/conversation.css"),"utf8");
+  const colours = (key:string) => [...css.matchAll(new RegExp(key+"\\s*:\\s*(#[a-fA-F0-9]{6})","gu"))].map(m=>m[1]!.toLowerCase());
+  assert.deepEqual(colours("--reader-agent-bubble"),["#eacfb5","#323041"]);
+  assert.deepEqual(colours('\\[data-platform="muse"\\]\\s*\\{\\s*--reader-user-bubble'),["#abc9c3","#586f7a"]);
+  assert.doesNotMatch(css,/\.cloudig-muse-speech\s*\{[^}]*gradient\(/u);
+});
+
 test("Dawn laptop retains the authored drawing/shadow and expands only its cropped SVG viewport", async () => {
   const svg = await readFile('src/ui/assets/reader/Reader-Cover-Computer-Dawn.svg', 'utf8');
   const original = svg.replace('viewBox="-13.41 -13.99 297 260.28"', 'viewBox="0 0 265.68 246.29"');
@@ -181,17 +189,17 @@ test("Reader All is unrestricted, individual sources accumulate, last removal re
     const settle=async()=>{for(let i=0;i<3;i++)await new Promise(r=>setImmediate(r));};
     const click=async(id:string)=>{button(id).click();await settle();};
     const search=()=>{const input=root.querySelector<HTMLInputElement>('[data-reader-search-input]')!;input.value='words';input.dispatchEvent(new dom.window.Event('input'));document.querySelector<HTMLButtonElement>('[data-search-content]')!.click();return searches.at(-1);};
-    assert.equal(all.textContent,'All');assert.equal(all.getAttribute('aria-pressed'),'true');assert.equal(selected().length,17);assert.equal(search().selectedPlatforms,undefined);
+    assert.equal(all.textContent,'All');assert.equal(all.getAttribute('aria-pressed'),'true');assert.equal(selected().length,20);assert.equal(search().selectedPlatforms,undefined);
     await click('chatgpt');assert.deepEqual(queries.at(-1).platforms,['chatgpt']);assert.deepEqual(selected(),['chatgpt']);assert.deepEqual(search().selectedPlatforms,['chatgpt']);
     await click('claude');assert.deepEqual(queries.at(-1).platforms,['chatgpt','claude']);
     await click('chatgpt');assert.deepEqual(queries.at(-1).platforms,['claude']);
-    await click('claude');assert.equal(Object.hasOwn(queries.at(-1),'platforms'),false);assert.equal(all.getAttribute('aria-pressed'),'true');assert.equal(selected().length,17);
+    await click('claude');assert.equal(Object.hasOwn(queries.at(-1),'platforms'),false);assert.equal(all.getAttribute('aria-pressed'),'true');assert.equal(selected().length,20);
     await click('codex');const before=queries.length;root.querySelector<HTMLButtonElement>('[data-reader-platform-toggle]')!.click();await settle();
     assert.equal(root.dataset['platformFilterCollapsed'],'true');assert.deepEqual(selected(),['codex']);assert.equal(queries.length,before);assert.deepEqual(search().selectedPlatforms,['codex']);
-    all.click();await settle();assert.equal(root.dataset['platformFilterCollapsed'],'true');assert.equal(selected().length,17);assert.equal(Object.hasOwn(queries.at(-1),'platforms'),false);
+    all.click();await settle();assert.equal(root.dataset['platformFilterCollapsed'],'true');assert.equal(selected().length,20);assert.equal(Object.hasOwn(queries.at(-1),'platforms'),false);
     assert.equal(search().selectedPlatforms,undefined);root.querySelector<HTMLButtonElement>('[data-reader-platform-toggle]')!.click();
     for(const id of [...root.querySelectorAll<HTMLElement>('[data-reader-platforms] [data-platform]')].map(n=>n.dataset['platform']!))await click(id);
-    assert.equal(all.getAttribute('aria-pressed'),'true');assert.equal(selected().length,17);assert.equal(Object.hasOwn(queries.at(-1),'platforms'),false);
+    assert.equal(all.getAttribute('aria-pressed'),'true');assert.equal(selected().length,20);assert.equal(Object.hasOwn(queries.at(-1),'platforms'),false);
     assert.equal(all.closest('[aria-hidden=true]'),null,'controls must not sit in an inaccessible decorative rail');
   } finally {controller?.cleanup();dom.window.close();for(const [key,d]of globals){if(d)Object.defineProperty(globalThis,key,d);else Reflect.deleteProperty(globalThis,key);}}
 });
@@ -336,6 +344,8 @@ test("Reader and Archiver share one explicit persisted-time workflow mapping", a
   assert.equal(workflow.archiveRowTimestamp(row, "cloudig_edited"), row.edited_at);
   assert.equal(workflow.archiveRowTimestamp(row, "json_created"), row.times.json_created_at);
   assert.equal(workflow.archiveRowTimestamp({ edited_at: row.edited_at }, "json_modified"), undefined);
+  assert.equal(workflow.archiveQueryTimeField("last_parsed_at"), "last_parsed_at");
+  assert.equal(workflow.archiveRowTimestamp({ times: {last_parsed_at: row.edited_at} }, "last_parsed_at"), row.edited_at);
   assert.equal(workflow.archiveQueryTimeField("first_parsed_at"), "json_created");
   assert.equal(workflow.archivePreferenceTimeField("content_end"), "content_time_end");
 });
@@ -349,7 +359,7 @@ test("Reader to Archiver routing does not wait for Chrome bookmark inventory and
   assert.doesNotMatch(modelBody, /bookmarkQuery\(/u);
   assert.match(shell, /const bookmarkLoad = screenshotQuery[\s\S]*bookmarkQuery\("light"\)[\s\S]*mountedPage\.replaceBookmarks/u);
   assert.match(shell, /revealRoute\(route === "reader" \? "reader\/cover" : route\)\.catch\(\(error\) => showActionError\(error\)\)/u);
-  assert.match(archiver, /replaceBookmarks\(bookmarks\) \{ bookmarkModel = bookmarks; render\(\); \}/u);
+  assert.match(archiver, /replaceBookmarks\(bookmarks\) \{[\s\S]*?profile !== "light"[\s\S]*?bookmarkModel = bookmarks; render\(\);/u);
 });
 
 test("Reader process state resets expanded, hidden and navigation choices on a fresh app session", async () => {
@@ -423,20 +433,27 @@ test("Reader keeps Agent Tool sources out of the fixed official platform rail an
     readFile(path.join(shellRoot, "pages", "reader", "conversation.css"), "utf8"),
     readFile(path.join(process.cwd(), "src", "ui", "shared", "conversation-renderer", "renderer.css"), "utf8")
   ]);
-  assert.match(module, /const platformDefinitions = Object\.freeze\(\[/u);
-  assert.match(module, /const agentPlatformDefinitions = Object\.freeze\(\[/u);
-  assert.match(module, /const allPlatformDefinitions = Object\.freeze\(\[\.\.\.platformDefinitions, \.\.\.agentPlatformDefinitions\]\)/u);
-  const officialRail = module.slice(module.indexOf("const platformDefinitions"), module.indexOf("const agentPlatformDefinitions"));
-  for (const id of ["cline", "sillytavern", "kimi-code", "claude-code", "codex"]) assert.equal(officialRail.includes(`["${id}"`), false, `${id} must not occupy the official rail`);
-  assert.match(css, /\.reader-platform-filter \{[^}]*grid-template-rows: 96px 40px;[^}]*height: 188px;[^}]*row-gap: 16px;/u);
-  assert.match(css, /\.reader-platform-filter \{[^}]*grid-template-rows: 96px; height: 132px;[^}]*padding: 18px 28px;/u);
-  assert.match(css, /\.reader-official-platforms \{[^}]*grid-template-columns: repeat\(6, minmax\(0, 40px\)\)/u);
-  assert.match(css, /\.reader-official-platforms \{[^}]*row-gap: 16px;/u);
-  assert.match(css, /\.reader-agent-platforms \{[^}]*display: flex;[^}]*width: calc\(80% \+ 8px\)/u);
+  const catalogue = new Function((await readFile(path.join(shellRoot, 'platforms.js'), 'utf8')).replace(/^export /gmu,'')+';return {webSources,agentPlatforms,sourcesById}')();
+  assert.match(module, /import \{ webSources, agentPlatforms as agentPlatformDefinitions \}/u);
+  assert.equal(catalogue.webSources.length,13);
+  assert.equal(catalogue.agentPlatforms.length,7);
+  assert.equal(Object.keys(catalogue.sourcesById).length,20);
+  assert.equal(catalogue.webSources.at(-1)[0],'muse');
+  // A newly registered platform must not silently fall back to ChatGPT's palette.
+  const bubbles = [...conversationCss.matchAll(/(:root\[data-theme="star-night"\]\s+)?\[data-page="reader"\]\[data-platform="([^"]+)"\]\s*\{[^}]*?--reader-user-bubble:\s*([^;]+);/gu)];
+  for (const [id] of catalogue.webSources) {
+    for (const night of [false, true]) {
+      assert.ok(bubbles.some(([, theme, platform]) => Boolean(theme) === night && platform === id),
+        `Missing ${night ? "StarNight" : "Dawn"} user bubble for ${id}`);
+    }
+  }
+  for (const id of ["cline","sillytavern","kimi-code","claude-code","codex","antigravity","dsh"]) assert(catalogue.agentPlatforms.some(([key]: string[])=>key===id));
+  assert.match(css, /--visible-source-rows: calc\(var\(--web-rows,2\) \+ var\(--agent-rows,1\)\)/u);
+  assert.match(css, /\.reader-platform-filter \{[^}]*height: calc\(132px \+ var\(--source-row-delta\)\);[^}]*padding: 18px 12px; row-gap: 16px;/u);
+  assert.match(css, /data-platform-filter-collapsed="true"\] \.reader-agent-platforms \{ display: none;/u);
   assert.match(css, /\.reader-platform-toggle \{[^}]*position: absolute;/u);
-  assert.match(css, /data-platform-filter-collapsed="true"/u);
-  assert.match(css, /\.reader-platform-region \{ height: 220px;/u);
-  assert.match(css, /data-platform-filter-collapsed="false"\] \.reader-conversation-list \{ top: 489\.149222px;/u);
+  assert.match(css, /\.reader-platform-region \{ height: calc\(164px \+ var\(--source-row-delta\)\)/u);
+  assert.match(css, /\.reader-conversation-list \{ top:calc\(433\.149222px \+ var\(--source-row-delta\)\)/u);
   assert.match(css, /reader-platform-button\[data-platform="kimi-code"\][\s\S]*content: "CODE"/u);
   assert.match(css, /reader-platform-mark\[data-platform="claude-code"\][\s\S]*content: "CODE"/u);
   assert.match(conversationCss, /reader-conversation-platform-logo\[data-platform="kimi-code"\][\s\S]*content: "CODE"/u);
@@ -554,7 +571,7 @@ test("Reader page code stays page-scoped, module-valid, and free of old graph im
   assert.match(css, /\.reader-catalog-toggle svg rect\s*\{[^}]*fill:\s*var\(--reader-catalog-toggle\);[^}]*stroke:\s*none;/u);
   assert.match(css, /data-catalog-collapsed="true"[^}]*\.reader-catalog-folded-navigation\s*\{[^}]*border:\s*2px solid var\(--reader-catalog-toggle\);[^}]*inset:\s*50% 0 auto;/u);
   assert.match(shell, /function scrollRegionHit[\s\S]*function updateScrollRegionState[\s\S]*cloudig-scroll-operating/u);
-  assert.match(module, /platform-doubao\.png/u);
+  assert.equal(new Function((await readFile(path.join(shellRoot,'platforms.js'),'utf8')).replace(/^export /gmu,'')+';return sourcesById.doubao[1]')(),'/assets/platforms/platform-doubao.png');
   assert.match(module, /data-reader-catalog-toggle/u);
   assert.match(module, /index \+= 6/u);
   assert.match(module, /--reader-directory-overlay-shelves[\s\S]*Math\.max\(1, Math\.ceil\(values\.length \/ 6\)\)/u);
@@ -565,7 +582,7 @@ test("Reader page code stays page-scoped, module-valid, and free of old graph im
   assert.match(module, /function dateLabel\(row, field, language\)[\s\S]*archiveRowTimestamp\(row, field\)[\s\S]*formatTimeRange\(\{ start: endpoint \}, language\)/u);
   assert.match(module, /openTimeFieldPopover[\s\S]*archiveTimeFieldLabels[\s\S]*radio\.type = "radio"[\s\S]*applyReaderWorkflow/u);
   assert.match(module, /time_field:\s*query\.time_field/u);
-  assert.match(shell, /workflowArchiver:\s*normalizeArchiveWorkflow\(result\.workflow_archiver\)[\s\S]*workflowReader:\s*normalizeArchiveWorkflow\(result\.workflow_reader\)/u);
+  assert.match(shell, /workflowArchiver:\s*normalizeArchiveWorkflow\(result\.workflow_archiver \?\? defaultArchiverWorkflow\)[\s\S]*workflowReader:\s*normalizeArchiveWorkflow\(result\.workflow_reader\)/u);
   assert.match(shell, /onWorkflowChange:\s*\(workflow\) => setArchiveWorkflow\("reader", workflow\)/u);
   assert.match(module, /data-directory-capability/u);
   assert.match(shell, /showArchiveConfirmation/u);

@@ -1,3 +1,4 @@
+import { sourcesById as platformDefinitions } from "../../platforms.js";
 import { terranLabel, terranShortcutNames } from "/shared/time/preset-labels.js";
 import { bindRecordTextInput, refreshRecordTextInputs } from "/shared/record-text-input.js";
 import { formatTimeEndpoint as formatEndpoint, formatTimeRange as formatRange, timeInputError } from "/shared/time/endpoint-editor.js";
@@ -15,31 +16,13 @@ export async function commitCurrentConversationInfo(request, archive, payload) {
   return request("reader.archive.info.commit", { archive, ...payload });
 }
 
-const platformDefinitions = Object.freeze({
-  chatgpt: ["ChatGPT", "/assets/platforms/platform-chatgpt.svg"],
-  claude: ["Claude", "/assets/platforms/platform-claude.svg"],
-  gemini: ["Gemini", "/assets/platforms/platform-gemini.svg"],
-  grok: ["Grok", "/assets/platforms/platform-grok.svg"],
-  deepseek: ["DeepSeek", "/assets/platforms/platform-deepseek.svg"],
-  doubao: ["豆包", "/assets/platforms/platform-doubao.png"],
-  qwen: ["Qwen", "/assets/platforms/platform-qwen.svg"],
-  chatglm: ["ChatGLM", "/assets/platforms/platform-chatglm.svg"],
-  yuanbao: ["元宝", "/assets/platforms/platform-yuanbao.svg"],
-  zai: ["Z.ai", "/assets/platforms/platform-zai.svg"],
-  kimi: ["Kimi", "/assets/platforms/platform-kimi.svg"],
-  mistral: ["Mistral", "/assets/platforms/platform-mistral.svg"],
-  cline: ["Cline", "/assets/platforms/platform-cline.svg"],
-  sillytavern: ["SillyTavern", "/assets/platforms/platform-sillytavern.svg"],
-  "kimi-code": ["Kimi Code", "/assets/platforms/platform-kimi-code.svg"],
-  "claude-code": ["Claude Code", "/assets/platforms/platform-claude-code.svg"],
-  codex: ["Codex", "/assets/platforms/platform-codex.svg"]
-});
+
 
 const copy = Object.freeze({
   "zh-CN": {
-    titleLabel: "会话名称", addModelLabel: "添加型号", modelName: "模型型号", editedAt: "最后编辑时间", firstParsed: "首次解析时间",
-    messageTime: "会话消息时间", sourceFile: "原文件", capturedAt: "原文件采集时间", jsonFile: "当前JSON文件",
-    details: "解析详情", nameRuleTitle: "文件名与标题相互独立", nameRule: "修改会话名称不会修改JSON文件名；修改JSON文件名也不会修改会话名称。",
+    titleLabel: "对话名称", addModelLabel: "添加型号", modelName: "模型型号", editedAt: "最后编辑时间", firstParsed: "首次解析时间",
+    messageTime: "对话消息时间", sourceFile: "原文件", capturedAt: "原文件采集时间", jsonFile: "当前JSON文件",
+    details: "解析详情", nameRuleTitle: "文件名与标题相互独立", nameRule: "修改对话名称不会修改JSON文件名；修改JSON文件名也不会修改对话名称。",
     contentTime: "内容时间", clear: "清空", editTimeline: "编辑时间轴", presets: "预设时间",
     terran: "此地时间：以现实地球时间为主轴", sovereign: "独立时间：自定义时间与意义", sameStart: "同起点",
     exactCalendar: "精确公历时间", fuzzyCalendar: "模糊公历时间", relative: "单位年前/后", special: "特殊时间",
@@ -47,10 +30,10 @@ const copy = Object.freeze({
     confirmTime: "确认时间", save: "保存", cancel: "取消", start: "起点", end: "终点", editStart: "编辑起点", editEnd: "编辑终点",
     emptySummary: "内容覆盖的时间\n编辑后点击确认时间保存", clearedSummary: "内容时间已明确清空", unavailableSummary: "没有可用的解析内容时间",
     parserDefault: "解析所得内容时间", userSet: "用户设定内容时间", removeModel: "删除模型", duplicateModel: "模型标签已经存在。",
-    invalidTime: "时间尚未通过校验。", confirmPending: "内容时间尚未确认。请先点击“确认时间”，检查后再保存会话。", reversedTime: "起点晚于终点；采云保留这一反向时间。", noChangeTitle: "内容未被更改",
+    invalidTime: "时间尚未通过校验。", confirmPending: "内容时间尚未确认。请先点击“确认时间”，检查后再保存对话。", reversedTime: "起点晚于终点；采云保留这一反向时间。", noChangeTitle: "内容未被更改",
     noChangeMessage: "是否更新最后编辑时间戳？这将改变“现今”“单位年前/后”的时间锚点。", update: "更新", noWrite: "否，零写返回",
     discardTitle: "放弃尚未保存的修改？", discardMessage: "当前页面草稿尚未写入资料库。", discard: "放弃修改", stay: "继续编辑",
-    saving: "正在保存…", saveConflict: "会话信息已在别处改变，请关闭后重新打开。", add: "添加", calendar: "公历", fuzzy: "模糊",
+    saving: "正在保存…", saveConflict: "对话信息已在别处改变，请关闭后重新打开。", add: "添加", calendar: "公历", fuzzy: "模糊",
     era: "纪元", year: "年", month: "月", day: "日", hour: "时", minute: "分", offset: "时区", direction: "方向", before: "前", after: "后",
     unit: "单位", value: "数值", fuzzyKind: "精度", decade: "年代", century: "世纪", whenever: "无论何时", unknown: "不知何时",
     infinitePast: "无限久前", infiniteFuture: "无限久后", now: "现今", parserBasis: "Parser 首次创建", unavailable: "不可得"
@@ -71,7 +54,7 @@ const copy = Object.freeze({
     discardTitle: "Discard unsaved changes?", discardMessage: "The current draft has not been written to the Library.", discard: "Discard", stay: "Keep editing",
     saving: "Saving…", saveConflict: "Conversation information changed elsewhere. Close and reopen the editor.", add: "Add", calendar: "Calendar", fuzzy: "Fuzzy",
     era: "Era", year: "Year", month: "Month", day: "Day", hour: "Hour", minute: "Minute", offset: "Zone", direction: "Direction", before: "Before", after: "After",
-    unit: "Unit", value: "Value", fuzzyKind: "Precision", decade: "Decade", century: "Century", whenever: "Whenever", unknown: "Unknown",
+    unit: "Unit", value: "Value", fuzzyKind: "Precision", decade: "Decade", century: "Century", whenever: "Whenever", unknown: "Sometime",
     infinitePast: "Infinite past", infiniteFuture: "Infinite future", now: "Now", parserBasis: "Created by Parser", unavailable: "Unavailable"
   }
 });

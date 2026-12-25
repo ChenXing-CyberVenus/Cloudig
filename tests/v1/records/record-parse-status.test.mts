@@ -44,6 +44,19 @@ test("an HTML locator is source metadata, while a container locator identifies a
   assert.notDeepEqual(unitKey({ source: container, locator: "record-a" }), unitKey({ source: container, locator: "record-b" }));
 });
 
+test("source-index 1.11 rechecks an unchanged JSON file that was not recognized as a ChatGPT shard", async () => temporary(async root => {
+  const file="Inbox/conversations-001.json";
+  await writeFile(path.join(root,file),JSON.stringify([{}, {conversation_id:"record",current_node:"node",mapping:{}}]));
+  await scanRecordSources(root);
+  const indexPath=path.join(root,"appdata/indexes/sources.json"),index=JSON.parse(await readFile(indexPath,"utf8"));
+  index.schema="cloudig/source-index/1.11.0";
+  delete index.files[file].platform;delete index.files[file].adapterId;
+  await writeFile(indexPath,JSON.stringify(index));
+  const entry=(await scanRecordSources(root)).find(row=>row.path===file);
+  assert.equal(entry?.platform,"chatgpt");
+  assert(entry?.adapterId);
+}));
+
 test("source-index 1.6 upgrades reuse unchanged observations and only reprobe newly supported Zstd files", async () => temporary(async root => {
   await writeFile(path.join(root,"Inbox","official.json"),JSON.stringify([{uuid:"sample",name:"Example",chat_messages:[]}]));
   const compressed=path.join(root,"Inbox","compressed.jsonl.zst");
@@ -60,7 +73,7 @@ test("source-index 1.6 upgrades reuse unchanged observations and only reprobe ne
   assert.deepEqual(migrated.find(s=>s.path==="Inbox/official.json"),oldObservation,"unchanged existing formats must not be re-inspected on a compatible index upgrade");
   const zstd=migrated.find(s=>s.path==="Inbox/compressed.jsonl.zst")!;
   assert.equal(zstd.format,"jsonl");assert.equal(zstd.platform,"codex");
-  assert.equal(JSON.parse(await readFile(indexPath,"utf8")).schema,"cloudig/source-index/1.8.0");
+  assert.equal(JSON.parse(await readFile(indexPath,"utf8")).schema,"cloudig/source-index/1.13.0");
 }));
 
 test("legacy HTML histories restore completed status without parsing or rewriting originals, and keep safe reparse ownership", async () => temporary(async root => {
@@ -217,4 +230,180 @@ test("changed source after preview is not silently parsed as the confirmed bytes
   await writeFile(path.join(root, "Inbox/One.html"), (await readFile(fixture, "utf8")) + "\n");
   const result = await runRecordParseBatch(root, plan.jobs, { parserVersion: "1.1.0", timestamp, units: plan.units });
   assert.equal(result.items[0]!.status, "failed"); assert.deepEqual(await readdir(path.join(root, "Conversations")), []);
+}));
+
+test("a reused Inbox filename cannot claim a different conversation, even after moving the previous output to Archives", async()=>temporary(async root=>{
+ const plan=await prepareRecordParsePlan(root,{mode:"parser",selected:new Set()});
+ const results=await runRecordParseBatch(root,plan.jobs,{parserVersion:"1.1.69",timestamp,units:plan.units});
+ const item=results.items[0]!;
+ if(!("path" in item))throw Error("missing output");
+ const bytes=await readFile(path.join(root,item.path)), a=JSON.parse(bytes.toString());
+ const {createHash}=await import("node:crypto");
+ const sameName=async(body:string,locator:string)=>{
+   const b=structuredClone(a);b.conversation_id=uuidV7();b.source.locator=locator;
+   b.source.sha256=createHash("sha256").update(body).digest("hex");b.source.bytes=Buffer.byteLength(body);
+   await writeFile(path.join(root,"Inbox/One.html"),body);return b;
+ };
+ const b=await sameName("unrelated","unrelated-session");
+ const different=await savePreparedRecord(root,{sourcePath:"Inbox/One.html",conversation:b,incremental:true});
+ assert(!different.replaced);assert.notEqual(item.path,different.path);assert.notEqual(a.conversation_id,different.conversation["conversation_id"]);
+ assert.deepEqual(await readFile(path.join(root,item.path)),bytes);
+ const {rename}=await import("node:fs/promises");
+ const oldPath=path.join(root,"Archives","retained.json");
+ await rename(path.join(root,different.path),oldPath);
+ const old=await readFile(oldPath);const c=structuredClone(b);c.conversation_id=uuidV7();
+ const again=await savePreparedRecord(root,{sourcePath:"Inbox/One.html",conversation:c,relocateExisting:true});
+ assert(!again.replaced);assert.deepEqual(await readFile(oldPath),old);
+}));
+
+test("newer files update only a proven complete extension when opted in",async()=>temporary(async root=>{
+ const {createHash}=await import("node:crypto");
+ const plan=await prepareRecordParsePlan(root,{mode:"parser",selected:new Set()});
+ const result=await runRecordParseBatch(root,plan.jobs,{parserVersion:"1.1.69",timestamp,units:plan.units});
+ const first=result.items[0]!;if(!("path" in first))throw Error("missing");
+ const a=JSON.parse(await readFile(path.join(root,first.path),"utf8"));
+ a.source.locator="stable-id";await savePreparedRecord(root,{sourcePath:"Inbox/One.html",conversation:a});
+ const b=structuredClone(a);b.conversation_id=uuidV7();b.source.file="Two.html";b.source.sha256=createHash("sha256").update("next").digest("hex");b.source.bytes=4;
+ b.messages.push({...structuredClone(a.messages.at(-1)),id:"new-message"});
+ const {completeExtension}=await import("../../../src/adapters/library-data/record-parser-commit.mts");
+ assert(completeExtension(a,b));
+ const withPickerId = (row:typeof a)=>({...row,source:{...row.source,locator:"agent:"+"a".repeat(64)}});
+ assert(!completeExtension(withPickerId(a),withPickerId(b)), "legacy path hashes do not prove session identity");
+ const lost=structuredClone(b);lost.messages[0].content=[];assert(!completeExtension(a,lost));
+ assert(!completeExtension({...a,resources:[{id:"old",sha256:"old"}]},b));
+ await writeFile(path.join(root,"Inbox/Two.html"),"next");
+ const extended=await savePreparedRecord(root,{sourcePath:"Inbox/Two.html",conversation:b,incremental:true});
+ assert(extended.replaced);assert.equal(extended.path,first.path);assert.equal(extended.conversation["conversation_id"],a.conversation_id);
+ const prior=await readFile(path.join(root,first.path));
+ const oldStatus=await readRecordParseStatuses(root,[plan.units[0]!]);assert.equal(oldStatus[0]?.status,"parsed","an extension must not make its original pending again");
+ const independent=await savePreparedRecord(root,{sourcePath:"Inbox/One.html",conversation:{...a,conversation_id:uuidV7()}});
+ assert(!independent.replaced);assert.notEqual(independent.path,first.path);assert.deepEqual(await readFile(path.join(root,first.path)),prior);
+}));
+
+test("an incremental update follows proven history in a nested Inbox without claiming its root namesake",async()=>temporary(async root=>{
+  const nested="Inbox/Team/Notes/One.html";
+  await mkdir(path.dirname(path.join(root,nested)),{recursive:true});
+  await copyFile(fixture,path.join(root,nested));
+  const plan=await prepareRecordParsePlan(root,{mode:"parser",selected:new Set()});
+  const parsed=await runRecordParseBatch(root,plan.jobs,{parserVersion:"1.1.83",timestamp,units:plan.units});
+  assert.equal(parsed.items.length,2);
+  const history=(file:string)=>{
+    const key=recordHistoryKey(file,{platform:"chatgpt",source:{format:"exporter-html"}});
+    return path.join(root,recordHistoryPath(key));
+  };
+  const rootHistory=history("Inbox/One.html"), nestedHistory=history(nested);
+  const rootBefore=await readFile(rootHistory);
+  const first=JSON.parse(await readFile(nestedHistory,"utf8")).output;
+  const a=JSON.parse(await readFile(path.join(root,first.path),"utf8"));
+  assert.equal(a.source.file,"One.html");
+  a.source.locator="nested-stable-id";
+  assert((await savePreparedRecord(root,{sourcePath:nested,conversation:a})).replaced);
+  const b=structuredClone(a);
+  const {createHash}=await import("node:crypto");
+  b.conversation_id=uuidV7();b.source.file="One.html";b.source.sha256=createHash("sha256").update("next").digest("hex");b.source.bytes=4;
+  b.messages.push({...structuredClone(a.messages.at(-1)),id:"added"});
+  const sourcePath="Inbox/Team/One.html";
+  await writeFile(path.join(root,sourcePath),"next");
+  const updated=await savePreparedRecord(root,{sourcePath,conversation:b,incremental:true});
+  assert(updated.replaced);assert.equal(updated.path,first.path);
+  assert.equal(updated.conversation["conversation_id"],a.conversation_id);
+  assert.equal(obj(updated.conversation["lifecycle"])["first_parsed_at"],a.lifecycle.first_parsed_at);
+  assert.equal(JSON.parse(await readFile(nestedHistory,"utf8")).covered_source_sha256,a.source.sha256);
+  assert.deepEqual(await readFile(rootHistory),rootBefore);
+  assert.equal((await readdir(path.join(root,"Conversations"))).length,2);
+}));
+
+test("keep previous wins over incremental and a retained archive does not block the unique active successor",()=>temporary(async root=>{
+  const {createHash}=await import("node:crypto");
+  const {rename}=await import("node:fs/promises");
+  const plan=await prepareRecordParsePlan(root,{mode:"parser",selected:new Set()});
+  const result=await runRecordParseBatch(root,plan.jobs,{parserVersion:"1.1.69",timestamp,units:plan.units});
+  const first=result.items[0]!;if(!("path" in first))throw Error("missing");
+  const original=path.join(root,first.path), a=JSON.parse(await readFile(original,"utf8"));
+  a.source.locator="archive-stable";await savePreparedRecord(root,{sourcePath:"Inbox/One.html",conversation:a});
+  const bytes=await readFile(original);
+  const next=async(source:typeof a,file:string,keepPrevious:boolean)=>{
+    const b=structuredClone(source);b.conversation_id=uuidV7();b.source.file=file;b.source.sha256=createHash("sha256").update(file).digest("hex");b.source.bytes=file.length;
+    b.messages.push({...structuredClone(b.messages.at(-1)),id:file});
+    await writeFile(path.join(root,"Inbox",file),file);
+    return savePreparedRecord(root,{sourcePath:"Inbox/"+file,conversation:b,incremental:true,keepPrevious});
+  };
+  const second=await next(a,"Two.html",true);
+  assert(!second.replaced);assert.notEqual(second.path,first.path);
+  assert.deepEqual(bytes,await readFile(original));
+  const archived=path.join(root,"Archives","saved.json");await rename(original,archived);
+  const third=await next(second.conversation,"Three.html",false);
+  assert(third.replaced);assert.equal(third.path,second.path);
+  assert.equal(third.conversation["conversation_id"],second.conversation["conversation_id"]);
+  assert.deepEqual(bytes,await readFile(archived));
+}));
+
+// A later download may have another filename. Only a proven extension with
+// matching effective grades can replace the current conversation in place.
+for(const [existing,incoming,mode,expected] of [
+  ["trusted","trusted","normal","trusted"],
+  ["standard","standard","normal","standard"],
+  ["trusted","standard","normal",null],
+  ["standard","trusted","normal",null],
+  ["untrusted","untrusted","normal",null],
+  ["untrusted","trusted","normal",null],
+  ["trusted","untrusted","normal",null],
+  ["trusted","trusted","isolate-target",null],
+  ["trusted","trusted","isolate-source",null],
+  ["trusted","trusted","expired-grant",null],
+  ["trusted","trusted","missing-content",null],
+] as const) test(`download to a new path: ${existing} + ${incoming} (${mode})`,()=>temporary(async root=>{
+  const {createHash}=await import("node:crypto");
+  const {setTrust,trustForReading,setDirectoryTrust}=await import("../../../src/adapters/library-data/file-trust.mts");
+  const sha=(bytes:Buffer|string)=>createHash("sha256").update(bytes).digest("hex");
+  const plan=await prepareRecordParsePlan(root,{mode:"parser",selected:new Set()});
+  const parsed=await runRecordParseBatch(root,plan.jobs,{parserVersion:"1.1.87",timestamp,units:plan.units});
+  const first=parsed.items[0]!;if(!("path" in first))throw Error("missing");
+  const file=path.join(root,first.path), a=JSON.parse(await readFile(file,"utf8"));
+  a.source.locator="stable-download";
+  await savePreparedRecord(root,{sourcePath:"Inbox/One.html",conversation:a});
+  const prior=await readFile(file);
+  const b=structuredClone(a), sourcePath="Inbox/Two.html";
+  b.conversation_id=uuidV7();b.source.file="Two.html";b.source.sha256=sha("next");b.source.bytes=4;
+  b.messages.push({...structuredClone(a.messages.at(-1)),id:"next"});
+  if(mode==="missing-content")b.messages[0].content=[{type:"text",text:"changed"}];
+  await writeFile(path.join(root,sourcePath),"next");
+  await setTrust(root,[{path:first.path,sha256:sha(prior)}],existing);
+  await setTrust(root,[{path:sourcePath,sha256:b.source.sha256}],incoming);
+  if(mode==="isolate-target"||mode==="isolate-source")
+    await setDirectoryTrust(root,mode==="isolate-target"?"Conversations":"Inbox","untrusted",timestamp,false,[]);
+  if(mode==="expired-grant"){
+    const book=path.join(root,"appdata/trust.json"), data=JSON.parse(await readFile(book,"utf8"));
+    delete data.files[sourcePath].grant;
+    await writeFile(book,JSON.stringify(data));
+  }
+  const saved=await savePreparedRecord(root,{sourcePath,conversation:b,incremental:true});
+  assert.equal(saved.replaced,expected!==null);
+  if(expected===null){
+    assert.notEqual(saved.path,first.path);
+    assert.notEqual(saved.conversation["conversation_id"],a.conversation_id);
+    assert.deepEqual(await readFile(file),prior);
+  }else{
+    assert.equal(saved.path,first.path);
+    assert.equal(saved.conversation["conversation_id"],a.conversation_id);
+    const sha256=sha(await readFile(file));assert.notEqual(sha256,sha(prior));
+    assert.equal((await trustForReading(root,{path:saved.path,sha256})).level,expected);
+  }
+}));
+
+test("only a proven continuation can carry two grants to a different source digest",()=>temporary(async root=>{
+  const {TrustBook}=await import("../../../src/adapters/library-data/file-trust.mts");
+  const book=await TrustBook.read(root);
+  const original={path:"Conversations/one.json",sha256:"1".repeat(64)};
+  const source={path:"Inbox/new.html",sha256:"2".repeat(64)};
+  const target={path:original.path,sha256:"3".repeat(64)};
+  book.set(source,"trusted");book.set(original,"trusted");
+  await book.parsed(source,undefined,target,original);
+  assert.equal(await book.observe(target),"standard","unverified replacement");
+  book.set(original,"trusted");book.set(source,"standard");
+  await book.parsed(source,undefined,target,original,"same-source");
+  assert.equal(await book.observe(target),"trusted","a same-source reparse retains the archive decision");
+  book.set(original,"trusted");book.set(source,"untrusted");
+  await book.parsed(source,undefined,target,original,"same-source");
+  assert.equal(await book.observe(target),"untrusted","an untrusted input overrides the archive decision");
 }));

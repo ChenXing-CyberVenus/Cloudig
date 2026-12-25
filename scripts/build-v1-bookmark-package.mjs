@@ -9,24 +9,9 @@ import {
   validateCurrentBookmarkletBuildTargets
 } from "./build-current-bookmarklets.mjs";
 import { bookmarkSetVersion } from "./bookmarklet-targets.mjs";
-import { pendingBookmarkletTestIds } from "./refresh-bookmarklet-test-set.mjs";
+import { productBookmarkReview, platformOrder, platformCount, variantCount as expectedVariants, treeCount } from "./bookmark-package-policy.mjs";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-const platformOrder = Object.freeze([
-  ["chatgpt", "ChatGPT"],
-  ["claude", "Claude"],
-  ["deepseek", "DeepSeek"],
-  ["gemini", "Gemini"],
-  ["grok", "Grok"],
-  ["doubao", "豆包"],
-  ["kimi", "Kimi"],
-  ["qwen", "Qwen"],
-  ["chatglm", "ChatGLM"],
-  ["zai", "Z.ai"],
-  ["yuanbao", "腾讯元宝"],
-  ["mistral", "Mistral"]
-]);
 
 const profileMap = Object.freeze({
   light: "light",
@@ -54,7 +39,7 @@ export async function buildV1BookmarkPackage(outputRoot, {
   const relativeOutput = path.relative(projectRoot, resolvedOutput);
   assert.ok(relativeOutput && !relativeOutput.startsWith("..") && !path.isAbsolute(relativeOutput), "V1 bookmark package output must stay inside the project");
   if (!allowPending) {
-    assert.deepEqual(pendingBookmarkletTestIds, [], "V1 cannot package bookmarklets still awaiting focused acceptance");
+    assert.deepEqual(productBookmarkReview(projectRoot).pending, [], "V1 cannot package bookmarklets still awaiting focused acceptance");
   }
   validateCurrentBookmarkletBuildTargets();
 
@@ -104,18 +89,18 @@ export async function buildV1BookmarkPackage(outputRoot, {
     platforms.push(platformEntry);
   }
 
-  assert.equal(platforms.length, 12);
-  assert.equal(variantCount, 32);
-  assert.equal(platforms.filter((platform) => platform.fallback).length, 4);
+  assert.equal(new Set(platforms.map(p=>p.id)).size, platformCount);
+  assert.equal(variantCount, expectedVariants);
+  assert.equal(platforms.filter((platform) => platform.fallback).length, platformCount - treeCount);
   const manifest = {
     format: "cloudig/bookmark-package",
     version: "0.2.0",
     bookmark_set_version: bookmarkSetVersion,
     default_profile: "light",
     profiles: ["light", "full", "all_branches"],
-    platform_count: 12,
-    variant_count: 32,
-    effective_count_per_profile: 12,
+    platform_count: platformCount,
+    variant_count: variantCount,
+    effective_count_per_profile: platformCount,
     platforms
   };
   await writeFile(path.join(resolvedOutput, "bookmark-package.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");

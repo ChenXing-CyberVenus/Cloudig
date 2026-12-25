@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
+import { documentTables } from './document-tables.mjs';
 import { JSDOM } from 'jsdom';
 import { compileAppeal } from './compile-history-appeal.mjs';
 import { chronicleBlocks } from './import-history-dialogues.mjs';
@@ -19,7 +20,7 @@ const headingText = node => { const copy = node.cloneNode(true); copy.querySelec
 // Publication only: preserve the signed source; scope repeated note numbers to
 // their own work. Never turn a biographer's voice into another author's text.
 export function compileHistory(source, language, { appeal = null, artwork = [], dialogues = null, prefaceEnglish = null } = {}) {
-  const document = new JSDOM(`<main>${markdown.render(source)}</main>`).window.document;
+  const document = new JSDOM(`<main>${markdown.render(documentTables(source))}</main>`).window.document;
   const main = document.querySelector('main');
   if (main.querySelector('script, iframe, style, link, object, img') || [...main.querySelectorAll('*')].some(n => [...n.attributes].some(a => /^on/iu.test(a.name)))) throw new Error('Unexpected active history markup');
   if (dialogues) {
@@ -101,7 +102,11 @@ export function compileHistory(source, language, { appeal = null, artwork = [], 
         while (stack.length && stack.at(-1).rank >= rank) stack.pop();
         const match = valuePattern.exec(node.textContent);
         const value = match ? values[match[1] ?? match[2]] : null;
-        const sectionId = `history-${id}-${++serial}`, section = document.createElement('section');
+        // Keep the five published roadmap links stable when adding release plans.
+        // Point releases get language-independent keys outside the original numbering.
+        const release = id === 'future' && rank === 3 && /^V(\d+(?:\.\d+)+)(?=\s|$)/u.exec(headingText(node));
+        const key = release && !/^\d+\.0$/u.test(release[1]) ? 'v' + release[1].replaceAll('.', '-') : ++serial;
+        const sectionId = `history-${id}-${key}`, section = document.createElement('section');
         section.className = `history-section history-rank-${rank}`;
         section.id = sectionId; section.dataset.sectionId = sectionId;
         if (value) section.dataset.infovalue = value;

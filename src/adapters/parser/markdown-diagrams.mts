@@ -44,7 +44,8 @@ function stripOneTerminalEol(value: string): string {
 export function projectMarkdownWithDiagrams(
   value: string,
   resolveMermaid?: (source: string) => string | undefined,
-  resolveCode?: (source: string, language: string) => JsonObject | undefined
+  resolveCode?: (source: string, language: string) => JsonObject | undefined,
+  resolveLine?: (line: string) => JsonObject | undefined
 ): JsonObject[] {
   const lines = markdownLines(value);
   const result: JsonObject[] = [];
@@ -99,6 +100,8 @@ export function projectMarkdownWithDiagrams(
       markdown.push(line.raw);
       continue;
     }
+    const replacement = resolveLine?.(line.body);
+    if (replacement) { flush(); result.push(replacement); continue; }
     if (!/^ {0,3}:::writing(?:\{[^\r\n]*\})?[ \t]*$/u.test(line.body)) {
       markdown.push(line.raw);
       continue;

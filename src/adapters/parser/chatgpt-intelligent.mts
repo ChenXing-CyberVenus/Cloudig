@@ -59,10 +59,19 @@ export class ChatGptIntelligentUi {
   project(part: JsonObject, owners: readonly string[], findDiagram?: (source: string) => string | undefined): JsonObject[] | undefined {
     const descriptor = obj(part["intelligent_ui"]), id = str(descriptor["record_id"]);
     if (!id) return;
-    if (!owners.includes(id)) throw new TypeError("Intelligent UI belongs to a different source message");
-    if (this.#cache.has(id)) return structuredClone(this.#cache.get(id)!);
     const record = obj(obj(this.#extension["records"])[id]);
+    // A Dot post carries the original widget under an attachment-specific ID.
+    // Require both the explicit outer owner and its compound key, even on cache hits.
+    if (!owners.includes(id)) {
+      const owner=obj(record["dot_owner"]);
+      let key:unknown;
+      if(id.startsWith("post-")) try { key=JSON.parse(decodeURIComponent(id.slice(5))); } catch { /* invalid compound ID */ }
+      if (!Array.isArray(key) || key.length!==3 || !owners.includes(str(owner["message_id"])) || key[0]!==owner["message_id"] ||
+          (owner["attachment_id"] && key[1]!==owner["attachment_id"]) || (owner["source_message_id"] && key[2]!==owner["source_message_id"]))
+        throw new TypeError("Intelligent UI belongs to a different source message");
+    }
     if (record["message_id"] !== id) throw new TypeError("Missing owned Intelligent UI record");
+    if (this.#cache.has(id)) return structuredClone(this.#cache.get(id)!);
     if (descriptor["projection"] === "search_references") return projectSearchReferences(part, record, obj(this.#extension["resources"]), this.#write);
     const raw = obj(record["raw"]), metadata = obj(raw["metadata"]), dil = obj(metadata["model_dil_v2"]), source = str(dil["code"]);
     if (!source) throw new TypeError("Intelligent UI has no saved definition");
@@ -85,13 +94,61 @@ export class ChatGptIntelligentUi {
       files.push({ path: filename, resource: rid }); resourcePaths[key] = filename; embedded.set(canonical, filename); return filename;
     };
     const attachmentNames = new Map(list(record["attachments"]).map(a => [str(a["resource_id"]), str(a["name"])]));
-    for (const key of Array.isArray(record["resource_ids"]) ? record["resource_ids"] : []) register(String(key), resolve(String(key)), attachmentNames.get(String(key)) || String(key));
+    // Keep each icon within the answer that actually owns its bytes. The
+    // order of the downloads is unrelated to the order of the citations.
+    const siteIcons = new Map<string,{path:string,size:number}>();
+    for (const key of Array.isArray(record["resource_ids"]) ? record["resource_ids"] : []) {
+      const id = String(key), image = resolve(id);
+      const path = register(id, image, attachmentNames.get(id) || id);
+      if (!path || !str(image["src"]).startsWith("data:image/")) continue;
+      const address = str(obj(sourcePool[id])["source_url"]) || str(image["source_url"]);
+      if (!address) continue;
+      try {
+        const url = new URL(address);
+        if (url.origin !== "https://www.google.com" || url.pathname !== "/s2/favicons" ||
+            url.username || url.password || url.hash || url.searchParams.getAll("domain").length !== 1) continue;
+        const host = url.searchParams.get("domain")!.replace(/^https?:\/\//iu,"").toLowerCase();
+        if (!/^[a-z\d.-]+\.[a-z\d-]+$/u.test(host) || new URL("https://"+host).hostname !== host) continue;
+        const size = Number(url.searchParams.get("sz")) || 0;
+        if (!siteIcons.has(host) || siteIcons.get(host)!.size < size) siteIcons.set(host,{path,size});
+      } catch { /* An invalid source URL cannot identify the icon's site. */ }
+    }
     // All image aliases resolve to a single physical file, but every placement
     // retains its own source key/description in the saved UI definition.
     const sourceLinks: JsonObject = {};
+    const logos=new Map<string,string>();
+    for(const key of Array.isArray(record["resource_ids"])?record["resource_ids"]:[]){
+      const asset=resolve(String(key)),url=str(obj(sourcePool[String(key)])["source_url"])||str(asset["source_url"]);
+      if(url && resourcePaths[String(key)] && str(asset["src"]).startsWith("data:image/"))logos.set(url,String(resourcePaths[String(key)]));
+    }
+    const ratingLogos:JsonObject={};
+    const collectBrand=(place:JsonObject)=>{
+      const source=place["provider_logo_src"];
+      for(const candidate of [obj(source)["light"],place["provider_logo_url_short"],place["provider_logo_url"],obj(source)["dark"],source]){
+        const url=str(candidate);
+        if(!url)continue;
+        const resolved=logos.get(url);
+        if(resolved)ratingLogos[url]=resolved;
+      }
+    };
+    for(const point of references.flatMap(ref=>list(obj(ref["data"])["points"])))collectBrand(obj(point["entity"]));
+    for(const result of Object.values(obj(obj(obj(dil["appData"])["opGenui"])["componentResults"])))collectBrand(obj(obj(result)["state"]));
+    const imageKeys = ["content_url", "thumbnail_url", "original_content_url"];
+    const imageKey = (image: JsonObject) => JSON.stringify(imageKeys.map(key => str(image[key])));
+    const savedImages = new Map<string, string>();
     for (const item of list(record["resolved_images"])) {
       const path = register(str(item["resource_id"]), resolve(str(item["resource_id"])));
-      if (path) for (const k of ["url", "content_url", "thumbnail_url", "original_content_url"]) { const url = str(obj(item["source"])[k]); if (url) sourceLinks[url] = path; }
+      const image = obj(item["source"]);
+      if (path && imageKeys.some(key => str(image[key]))) savedImages.set(imageKey(image), path);
+      if (path) for (const k of ["url", ...imageKeys]) { const url = str(image[k]); if (url) sourceLinks[url] = path; }
+    }
+    // Group slots are local to a resolution in this message. The source page,
+    // preview and even the underlying bytes can be shared by several slots.
+    const imageGroups: JsonObject = Object.create(null);
+    for (const [component, result] of Object.entries(obj(obj(obj(dil["appData"])["opGenui"])["componentResults"]))) {
+      const images = list(obj(obj(result)["state"])["images"]);
+      if (images.length > 1 && images.some(image => savedImages.has(imageKey(image))))
+        imageGroups[component] = images.map(image => savedImages.get(imageKey(image)) ?? null);
     }
     for (const attachment of list(record["attachments"])) { const key = str(attachment["resource_id"]), path = register(key, resolve(key), str(attachment["name"]) || key); if (path) sourceLinks[`sandbox:${str(attachment["sandbox_path"])}`] = path; }
     const tree = parseFragment(str(part["html"])), dom = elements(tree), snapshots: JsonObject = {};
@@ -192,12 +249,16 @@ export class ChatGptIntelligentUi {
       }
     };
     for (const root of program.roots) visit(staticDilEvidence(root, constants), []);
-    const graphs: JsonObject = {};
+    const graphs: JsonObject = {}, mapViews: JsonObject = {};
     for (const placement of list(record["placements"])) {
       const index = placement["reference_index"];
       if (typeof index !== "number" || !Number.isSafeInteger(index) || !references[index]) continue;
       const asset = resourcePaths[str(placement["resource_id"])];
-      if (placement["method"] === "owner_scoped_map" && asset) snapshots[String(index)] = asset;
+      if (placement["method"] === "owner_scoped_map" && asset) {
+        snapshots[String(index)] = asset;
+        const route=obj(placement["route_view"]), base=resourcePaths[str(route["base_id"])];
+        mapViews[String(index)] = {pins:placement["pins"] ?? [], ...(base ? {base, width:route["width"]!,height:route["height"]!,paths:route["paths"]!,selected:route["selected"]??-1}: {})};
+      }
       if (placement["method"] === "native_function_graph" && references[index]["category"] === "learning_block") {
         graphs[String(index)] = { ...obj(graphs[String(index)]), rows: list(placement["rows"]), parameters: list(placement["parameters"]) };
         if (asset) snapshots[String(index)] = asset;
@@ -259,12 +320,22 @@ export class ChatGptIntelligentUi {
       taskSnapshots[taskId] = ownedTaskView(this.#scheduled, taskId, row); taskIds.add(taskId);
     });
     const bundle: JsonObject = { format: DIL_SOURCE_FORMAT, source_message: id, code: source, constants, app_data: obj(dil["appData"]), widgets, references,
+      ...(Object.keys(imageGroups).length ? { image_groups: imageGroups } : {}),
+      ...(siteIcons.size ? {site_icons:Object.fromEntries([...siteIcons].map(([host,icon])=>[host,icon.path]))} : {}),
       ...(taskIds.size ? { task_snapshots: taskSnapshots } : {}), captured_state: capturedState, resource_paths: resourcePaths, source_links: sourceLinks, snapshots, icons,
       ...(Object.keys(staticSvgs).length ? { static_svgs: staticSvgs } : {}),
+      ...(Object.keys(mapViews).length ? { map_views: mapViews } : {}),
       ...(Object.keys(graphs).length ? { function_graphs: graphs } : {}),
+      ...(Object.keys(ratingLogos).length?{rating_logos:ratingLogos}:{}),
+      ...(isJsonObject(record["pronunciations"])?{pronunciations:record["pronunciations"]}:{}),
       styles: obj(basic["styles"]), colors: obj(basic["colors"]), media: list(record["media"]),
       original: raw["content"] ?? {}, captured: obj(record["capture"]) };
     const output: JsonObject[] = [];
+    // A shared post owns its presentation excerpt and its inner document.
+    // Keep the common session and resource table, even when the body has many roots.
+    const first = program.roots.length ? unwrapDil(program.roots[0]!) : undefined;
+    const excerpt = record["dot_owner"] && first && isDilJsx(first) && first["arguments"][0]?.value === "excerpt" && program.roots.length > 1;
+    if (record["dot_owner"]) bundle["post"] = record["dot_owner"];
     for (const [index, root] of program.roots.entries()) {
       const plain = literalHtml(root, constants);
       if (plain !== undefined) { const html = inertHtmlEvidence(plain).html; if (html) output.push({ type: "html", html }); continue; }
@@ -299,6 +370,15 @@ export class ChatGptIntelligentUi {
         return r?.["category"] === "writing_block" ? str(d["content"]) : str(r?.["alt"]) || str(d["title"]);
       })].filter(Boolean).join("\n"), title = text.split("\n")[0]?.trim() || str(data["title"]) || (type === "window" ? `${str(data["language"]).toUpperCase()} 预览 / Preview`.trim() : "");
       output.push({ type, source: "chatgpt.com_dil", format: "structured", ...(title ? { title } : {}), data: { format: DIL_VIEW_FORMAT, root: index, text, ...(assets.size ? { assets: [...assets.values()] } : {}) }, files, entry: "ui.json" });
+    }
+    if (excerpt && output.length && output[0]?.["source"] === "chatgpt.com_dil") {
+      const cover=output[0], meta=obj(cover["data"]);
+      const inline=obj(dilLiteral(first!["arguments"][1],constants))["variant"]==="inline";
+      const allText=output.map(b=>str(obj(b["data"])["text"])||str(b["text"])||str(b["html"])||str(b["code"])).filter(Boolean).join("\n");
+      const title = str(meta["text"]).split("\n").find(Boolean)?.slice(0,160);
+      output.splice(0,output.length,{ ...cover, type:"window", ...(title?{title}:{}),
+        data:{ ...meta, post_preview:inline?"inline":"cover",text:allText,
+          assets:output.flatMap(b=>list(obj(b["data"])["assets"])) } });
     }
     if (output.some(block => block["type"] === "box" || block["type"] === "window")) {
       const bundleId = this.#write({ type: "attachment", name: "ui.json", mime_type: "application/json", src: `data:application/json;base64,${Buffer.from(JSON.stringify(bundle)).toString("base64")}` });

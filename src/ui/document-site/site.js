@@ -1,3 +1,4 @@
+import { exampleBytes, downloadExample, downloadCollection } from './edition.js';
 import { mountStandardDocument } from './pages/document/document.js';
 import { mountHistoryDocument } from './pages/document/history.js';
 import { mountLicenseDocument } from './pages/document/license.js';
@@ -17,7 +18,6 @@ const errorBox = document.querySelector('.site-error');
 function report(error) { console.error(error); errorBox.querySelector('span').textContent = en() ? 'This page could not be loaded. Please retry.' : '这页没有加载完成，请重试。'; errorBox.hidden = false; }
 function external(value) { const target = new URL(value, base); if (['http:', 'https:'].includes(target.protocol))
     window.open(target.href, '_blank', 'noopener,noreferrer'); }
-function download(path, filename) { const a = document.createElement('a'); a.href = url(path); a.download = filename; document.body.append(a); a.click(); a.remove(); }
 async function json(path, signal) { const r = await fetch(url(path), { signal }); if (!r.ok)
     throw new Error(`Unable to load ${path}: ${r.status}`); return r.json(); }
 function labels() {
@@ -39,12 +39,31 @@ function savePreferences() { try {
 }
 catch { } }
 function routeTopic() { const topic = location.hash.slice(1).split('/')[0]; return topics.includes(topic) ? topic : 'standard'; }
+const historyRoutes = {
+    href: id => id ? `#roadmap/${id}` : '#roadmap',
+    visit(id, replace = false) {
+        const hash = this.href(id);
+        if (location.hash === hash || routeTopic() !== 'roadmap') return;
+        if (replace) history.replaceState(null, '', hash);
+        else history.pushState(null, '', hash);
+    }
+};
+function historyTarget() { return location.hash.slice('#roadmap/'.length); }
+function labelReturn(instance) {
+    const back = instance.element.querySelector('.standard-return');
+    back.textContent = en() ? '↑ Documents' : '↑ 文档导航';
+    back.setAttribute('aria-label', back.textContent);
+}
 function go(topic) { if (!topics.includes(topic))
     topic = 'standard'; if (location.hash === `#${topic}`)
     void openTopic(topic);
 else
     location.hash = topic; }
 async function openTopic(topic) {
+    if (topic === 'roadmap' && currentTopic === topic && active?.navigate && errorBox.hidden) {
+        active.navigate(historyTarget());
+        return;
+    }
     const ticket = ++generation;
     active?.close();
     active = null;
@@ -63,12 +82,14 @@ async function openTopic(topic) {
         const route = topic === 'platforms' ? publicExampleRoute(location.hash) : null;
         const linkedExample = route ? (await catalogReady).examples.find(e => e.id === route.id) : null;
         const exampleRestore = linkedExample ? { ...restoreExamples, example: linkedExample.id, revealExample: true } : restoreExamples;
-        const instance = await mount({ page, language: state.language, topic, restore: topic === 'platforms' ? exampleRestore : {}, onClose: () => { document.querySelector(`[data-site-topic="${topic}"]`)?.focus(); }, onError: report, onDocument: go, environment: 'browser',
+        const instance = await mount({ page, language: state.language, topic, catalogData: topic==='platforms'?await catalogReady:null, restore: topic === 'platforms' ? exampleRestore : {}, onClose: () => { document.querySelector(`[data-site-topic="${topic}"]`)?.focus(); }, onError: report, onDocument: go, environment: 'browser',
+            routes: topic === 'roadmap' ? historyRoutes : undefined,
             onExternal: external, onDemo: openDemo,
             onChrome: async (id) => { const e = catalog.examples.find(item => item.id === id); if (!e)
-                throw Error('Unknown example'); external(url(`examples/${e.html.path}`)); return { opened: true }; },
-            onDownloadHtml: e => download(`examples/${e.html.path}`, e.html.file),
-            onDownloadRecord: e => download(`examples/${e.record.path}`, e.html.file.replace(/\.html$/u, '.json')) });
+                throw Error('Unknown example'); external(url(`preview.html#${e.id}`)); return { opened: true }; },
+            onDownloadCollection: (_e,options) => downloadCollection(catalog,options),
+            onDownloadHtml: (e,options) => downloadExample(catalog,e,'html',options),
+            onDownloadRecord: (e,options) => downloadExample(catalog,e,'record',options) });
         if (ticket !== generation) {
             instance?.close();
             return;
@@ -76,11 +97,15 @@ async function openTopic(topic) {
         active = instance;
         // There is no desktop cover to return to. This button reveals the website
         // document navigation instead; on wide screens it focuses the current item.
-        const back = instance.element.querySelector('.standard-return');
-        back.textContent = en() ? '↑ Documents' : '↑ 文档导航';
-        back.setAttribute('aria-label', back.textContent);
+        labelReturn(instance);
         page.querySelector('.site-loading')?.remove();
+        if (topic === 'roadmap' && historyTarget()) instance.navigate(historyTarget());
         host.dataset.ready = 'true';
+        if (route && !linkedExample) {
+            const box=instance.element.querySelector('.example-status');
+            if(box)box.textContent=en()?'That example has been retired. Choose a current example.':'该范例已下架，请从当前目录选择。';
+            history.replaceState(null,'','#platforms');
+        }
         if (linkedExample && route.action === 'reader') await openDemo(linkedExample, instance.snapshot());
         else if (linkedExample && route.action.startsWith('download-')) {
             // An explicit download link from Cloudig requests this one public
@@ -140,7 +165,7 @@ async function openDemo(example, snapshot) {
             requestPage: async (s, offsets) => prepared.page(readerSession(s), offsets), onSessionChange: s => { session = s; },
             resolveAvatar: async (reference) => ({ url: url(avatar(String(reference))) }), resolveResource: async (resource) => ({ url: resourceUrl(resource.id) }), workRuntime, onOpenExternal: external });
         page.querySelector('[data-route-target="reader-cover"]')?.addEventListener('click', () => go('platforms'));
-        record = await json(`examples/${example.record.path}`, abort.signal);
+        record = JSON.parse(new TextDecoder().decode(await exampleBytes(catalog,example,'record',{signal:abort.signal})));
         if (ticket !== generation)
             return;
         prepared = preparePublicReading(record, state.language, builtins);
@@ -155,14 +180,25 @@ async function openDemo(example, snapshot) {
         }
     }
 }
-document.addEventListener('click', event => { const a = event.target.closest('[data-site-topic]'); if (!a)
+document.addEventListener('click', event => { const a = event.target.closest('[data-site-topic]'); if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
     return; event.preventDefault(); go(a.dataset.siteTopic); });
 document.querySelector('.site-skip').addEventListener('click', event => { event.preventDefault(); host.focus(); });
 document.querySelector('[data-site-theme]').addEventListener('click', () => { state.theme = state.theme === 'dawn' ? 'star-night' : 'dawn'; savePreferences(); labels(); active?.updateTheme?.(); });
-document.querySelector('[data-site-language]').addEventListener('click', () => { state.language = en() ? 'zh-CN' : 'en'; savePreferences(); labels(); if (currentDemo)
-    void openDemo(currentDemo, restoreExamples);
-else
-    void openTopic(currentTopic); });
+document.querySelector('[data-site-language]').addEventListener('click', async () => {
+    state.language = en() ? 'zh-CN' : 'en';
+    savePreferences();
+    if (currentTopic === 'roadmap' && active?.updateLanguage) {
+        const instance = active;
+        await instance.updateLanguage(state.language);
+        if (instance !== active) return;
+        labels();
+        labelReturn(instance);
+        return;
+    }
+    labels();
+    if (currentDemo) void openDemo(currentDemo, restoreExamples);
+    else void openTopic(currentTopic);
+});
 document.querySelector('[data-site-retry]').addEventListener('click', () => { if (currentDemo)
     void openDemo(currentDemo, restoreExamples);
 else

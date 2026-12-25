@@ -1,3 +1,4 @@
+import { messageId, visitSequence } from "./sequence.mts";
 import { containerDisplay } from "./content-container.mts";
 import { createHash } from "node:crypto";
 import common from "./schemas/common.schema.json" with { type: "json" };
@@ -97,6 +98,67 @@ function ids(values: JsonObject[], key: string, path: string, issues: Validation
 }
 
 export type ObservedRecordResource = Readonly<{ bytes: number; sha256: string }>;
+function sourceMarks(target: JsonObject, path: string, fronts: Set<string>, issues: ValidationIssue[]): void {
+  const groups=new Set<string>();
+  for (const [i,m] of array(target["marks"]).entries()) {
+    const p=path+"/marks/"+i, key=JSON.stringify([m["kind"],m["value"]]), known=new Set<string>();
+    if (groups.has(key)) issue(issues,p,"Duplicate mark group at this target");
+    groups.add(key);
+    const authors=array(m["authors"]);
+    if (typeof m["count"]==="number" && m["count"]<authors.length) issue(issues,p+"/count","Reported total below known reactions");
+    for (const [j,a] of authors.entries()) {
+      const at=p+"/authors/"+j, id=a["identity"];
+      if (typeof id==="string") {
+        if (!fronts.has(id)) issue(issues,at,"Unknown mark author");
+        if (known.has(id)) issue(issues,at,"Duplicate mark author in this group");
+        known.add(id);
+      }
+      utc(a["created_at"],at+"/created_at",issues);
+    }
+  }
+}
+
+function sequenceDefinitions(value: JsonObject, fronts: Set<string>, issues: ValidationIssue[]): [JsonObject,string][] {
+  const definitions=new Set<string>(), active=new Set<string>(), linked=new Set<string>();
+  const items: [JsonObject,string][]=[];
+  sourceMarks(value,"",fronts,issues);
+  visitSequence(array(value["messages"]),{
+    fork(f,p,terminal) {
+      if (!terminal) issue(issues,p,"A fork must end its own sequence");
+      const heads=new Set<string>();
+      for (const route of f["branches"] as JsonObject[][]) {
+        const head=route[0]!;
+        if (head["branches"] || heads.has(messageId(head))) issue(issues,p,"Expected distinct message entries");
+        heads.add(messageId(head));
+      }
+      if (typeof f["selected"]==="string" && !heads.has(f["selected"])) issue(issues,p+"/selected","Selection must name a branch entry");
+    },
+    message(m,p) {
+      const id=String(m["id"]);
+      if (definitions.has(id)) issue(issues,p+"/id","Duplicate local identifier");
+      definitions.add(id); active.add(id);
+      items.push([m,p]);
+      sourceMarks(m,p,fronts,issues);
+      const targets=new Set<string>();
+      for (const r of array(m["refs"])) {
+        const to=String(r["id"]);
+        if (to===id || targets.has(to)) issue(issues,p+"/refs","Duplicate or self reply");
+        targets.add(to); linked.add(to);
+      }
+    },
+    leave(id) { active.delete(id); },
+    reuse(id,p) {
+      if (!definitions.has(id) || active.has(id)) issue(issues,p,"Included message must already be defined outside its ancestors");
+      linked.add(id);
+    }
+  });
+  for (const [m,p] of items) {
+    if (!array(m["content"]).length && !m["speaker"] && !m["timestamp"] && !array(m["marks"]).length &&
+      !array(m["messages"]).length && !array(m["refs"]).length && !linked.has(String(m["id"]))) issue(issues,p,"Empty structural shell");
+  }
+  return items;
+}
+
 function conversation(value: JsonObject, issues: ValidationIssue[], observed?: ReadonlyMap<string, ObservedRecordResource>): void {
   const fronts = array(value["identity"]), frontIds = ids(fronts, "source_id", "/identity", issues);
   fronts.forEach((f, i) => front(f, `/identity/${i}`, issues, "source", frontIds));
@@ -104,22 +166,30 @@ function conversation(value: JsonObject, issues: ValidationIssue[], observed?: R
   const resources = array(value["resources"]), resourceIds = ids(resources, "id", "/resources", issues);
   const imageIds = new Set(resources.filter(r => ["image", "diagram"].includes(String(r["kind"]))
     && (r["mime"] === undefined || /^image\//iu.test(String(r["mime"])))).map(r => String(r["id"])));
+  const icon=object(value["style"])?.["channel_icon"];
+  if (icon!==undefined&&!imageIds.has(String(icon))) issue(issues,"/style/channel_icon","Channel icon must refer to an image");
+  fronts.forEach((f,i)=>{if(f["image_resource"]!==undefined&&!imageIds.has(String(f["image_resource"]))) issue(issues,"/identity/"+i+"/image_resource","Identity image must refer to an image");});
   const refs = ids(array(value["references"]), "id", "/references", issues);
-  const tree = object(value["messages"]), messages = array(tree["items"]), messageIds = ids(messages, "id", "/messages/items", issues);
-  if (tree["current"] !== undefined && !messageIds.has(String(tree["current"]))) issue(issues, "/messages/current", "Default message is absent");
-  const parents = new Map(messages.map(m => [String(m["id"]), m["parent"] === undefined ? undefined : String(m["parent"])]));
-  const done = new Set<string>();
-  for (const id of messageIds) {
-    const visiting = new Set<string>(); let cursor: string | undefined = id;
-    while (cursor && messageIds.has(cursor) && !done.has(cursor)) {
-      if (visiting.has(cursor)) { issue(issues, "/messages/items", "Message parent cycle", "CLOUDIG_MESSAGE_CYCLE"); break; }
-      visiting.add(cursor); cursor = parents.get(cursor);
+  let entries: [JsonObject,string][];
+  if (Array.isArray(value["messages"])) entries=sequenceDefinitions(value,frontIds,issues);
+  else {
+    const tree = object(value["messages"]), messages = array(tree["items"]), messageIds = ids(messages, "id", "/messages/items", issues);
+    if (tree["current"] !== undefined && !messageIds.has(String(tree["current"]))) issue(issues, "/messages/current", "Default message is absent");
+    const parents = new Map(messages.map(m => [String(m["id"]), m["parent"] === undefined ? undefined : String(m["parent"])]));
+    const done = new Set<string>();
+    for (const id of messageIds) {
+      const visiting = new Set<string>(); let cursor: string | undefined = id;
+      while (cursor && messageIds.has(cursor) && !done.has(cursor)) {
+        if (visiting.has(cursor)) { issue(issues, "/messages/items", "Message parent cycle", "CLOUDIG_MESSAGE_CYCLE"); break; }
+        visiting.add(cursor); cursor = parents.get(cursor);
+      }
+      for (const seen of visiting) done.add(seen);
     }
-    for (const seen of visiting) done.add(seen);
+    // Missing external parents remain source facts, not a fabricated replacement edge.
+    entries=messages.map((m,i)=>[m,"/messages/items/"+i]);
   }
-  // Missing external parents remain source facts, not a fabricated replacement edge.
-  for (const [i, m] of messages.entries()) {
-    const p = `/messages/items/${i}`, speaker = m["speaker"];
+  for (const [m,p] of entries) {
+    const speaker=m["speaker"];
     if (array(m["content"]).length && (typeof speaker !== "string" || !frontIds.has(speaker))) issue(issues, `${p}/speaker`, "Actual message must reference a Front");
     if (speaker !== undefined && !frontIds.has(String(speaker))) issue(issues, `${p}/speaker`, "Unknown Front");
     utc(m["timestamp"], `${p}/timestamp`, issues);

@@ -1,3 +1,4 @@
+import { agentZipLayout } from './session-zip.mts';
 import { openPromise, type Entry, type ZipFile } from 'yauzl';
 import { lstat, mkdir } from 'node:fs/promises';
 import { crc32 } from 'node:zlib';
@@ -6,12 +7,13 @@ import { Readable } from 'node:stream';
 import { once } from 'node:events';
 import path from 'node:path';
 import { parseRecordJson } from '../../core/records/json.mts';
+import { validCaptureTime, type CapturedSourceTime } from '../../core/records/source-time.mts';
 import { isJsonObject } from '../../core/contracts/types.mts';
 import { writeOwnedStagingFile, fingerprintFile } from '../storage/stream.mts';
 
 export const OFFICIAL_ZIP_LIMITS = Object.freeze({ entries: 100000, pathBytes: 4096, memberBytes: 4 * 1024 ** 3, metadataBytes: 16 * 1024 ** 2 });
-export type OfficialZipPlatform = 'grok' | 'mistral' | 'chatgpt' | 'deepseek';
-export type ZipLayout = Readonly<{ platform: OfficialZipPlatform; jsonEntries: readonly string[]; resourceBytes: number }>;
+export type OfficialZipPlatform = 'grok' | 'mistral' | 'chatgpt' | 'deepseek' | 'muse' | 'claude' | 'gemini' | 'dsh' | 'antigravity';
+export type ZipLayout = Readonly<{ platform: OfficialZipPlatform; jsonEntries: readonly string[]; resourceBytes: number; captured?: CapturedSourceTime }>;
 export type ZipWorkspace = Readonly<{ sourceStamp: string; files: Readonly<Record<string, string>> }>;
 export const zipSourceStamp = async (file: string): Promise<string> => {
   const s = await lstat(file, { bigint: true });
@@ -62,11 +64,41 @@ export class OfficialZip {
     } catch (error) { zip.close(); signal?.throwIfAborted(); throw new TypeError(`Invalid ZIP directory: ${error instanceof Error ? error.message : String(error)}`); }
   }
   layout(): ZipLayout {
-    const names = [...this.entries.keys()];
+    let names = [...this.entries.keys()];
+    // User files inside a Muse workspace can themselves be exports. Never
+    // interpret their filenames as additional top-level conversation roots.
+    const muse = names.filter(n => /^Conversation with Muse AI(?:[ _-].*)?\.txt$/iu.test(path.posix.basename(n))
+      && this.entries.has(path.posix.join(path.posix.dirname(n), 'manifest.json'))).sort((a,b) => a.split('/').length - b.split('/').length);
+    const museDir = muse.length ? path.posix.dirname(muse[0]!) : undefined;
+    const roots = museDir ? ['workspace', 'files'].map(folder => path.posix.join(museDir, folder) + '/') : [];
+    const isMuseAsset = (n: string) => roots.some(root => n.startsWith(root));
+    if (museDir) names = names.filter(n => !isMuseAsset(n));
     const grok = names.filter(n => path.posix.basename(n) === 'prod-grok-backend.json');
     const mistral = names.filter(n => /^chat-[^/]+\.json$/u.test(path.posix.basename(n)) && !n.split('/').some(p => p.endsWith('-files') || p === 'knowledge'));
     const chatgpt = names.filter(n => /^conversations(?:-\d+)?\.json$/u.test(path.posix.basename(n)));
     const deepseek = names.filter(n => path.posix.basename(n) === 'chat_session_index.json');
+    const agent=agentZipLayout(names);
+    const channels=names.filter(n=>/(^|\/)claude_code_cloud\/channels\/messages\.json$/iu.test(n));
+    const takeout=names.filter(n=>/(^|\/)Gemini Apps\/(?:MyActivity|My Activity|我的活动记录|我的活動記錄)\.json$/iu.test(n));
+    if(channels.length||takeout.length){
+      if(channels.length+takeout.length!==1||agent||museDir||deepseek.length||grok.length||chatgpt.length||mistral.length)
+        throw new TypeError("Ambiguous official ZIP export");
+      if(channels.length){
+        const transcript=path.posix.join(path.posix.dirname(path.posix.dirname(channels[0]!)),"channel_session_transcripts.json");
+        return {platform:"claude",jsonEntries:[...channels,...(this.entries.has(transcript)?[transcript]:[])],resourceBytes:0};
+      }
+      const file=takeout[0]!;
+      return {platform:"gemini",jsonEntries:[file],resourceBytes:this.#resourceBytes(n=>n!==file&&path.posix.dirname(n)===path.posix.dirname(file))};
+    }
+    if (museDir) {
+      if (agent || deepseek.length || grok.length || chatgpt.length || mistral.length || muse.some(n => path.posix.dirname(n) !== museDir && !isMuseAsset(n)))
+        throw new TypeError('Ambiguous official ZIP export');
+      return {platform:'muse', jsonEntries:[path.posix.join(museDir,'manifest.json')], resourceBytes:this.#resourceBytes(isMuseAsset)};
+    }
+    if(agent){
+      if(grok.length||mistral.length||chatgpt.length||deepseek.length)throw new TypeError('Ambiguous Agent and official ZIP export');
+      const logs=new Set(agent.jsonEntries);return {...agent,resourceBytes:this.#resourceBytes(n=>!logs.has(n))};
+    }
     if (deepseek.length) {
       if (deepseek.length !== 1 || grok.length || mistral.length || chatgpt.length) throw new TypeError('Ambiguous official ZIP export');
       const directory = path.posix.dirname(deepseek[0]!);
@@ -80,7 +112,7 @@ export class OfficialZip {
       return { platform: 'chatgpt', jsonEntries: chatgpt.sort(), resourceBytes: this.#resourceBytes(n => path.posix.dirname(n) === directory && n.endsWith('.dat')) };
     }
     if (chatgpt.length || names.some(n => /(?:^|\/)Conversations__[^/]+\.zip$/u.test(n)))
-      throw new TypeError('请选择内层Conversations会话ZIP，不选择OpenAI隐私总包。 / Choose the inner Conversations ZIP, not the OpenAI privacy bundle.');
+      throw new TypeError('请选择内层Conversations对话ZIP，不选择OpenAI隐私总包。 / Choose the inner Conversations ZIP, not the OpenAI privacy bundle.');
     if (grok.length === 1 && !mistral.length) {
       const prefix = path.posix.join(path.posix.dirname(grok[0]!), 'prod-mc-asset-server') + '/';
       return { platform: 'grok', jsonEntries: grok, resourceBytes: this.#resourceBytes(n => n.startsWith(prefix)) };
@@ -116,7 +148,7 @@ export class OfficialZip {
       });
       const actual = new Set(layout.jsonEntries);
       if (new Set(declared).size!==declared.length || declared.length!==actual.size || declared.some(n=>!actual.has(n)))
-        throw new TypeError('DeepSeek 会话文件与导出清单不符。 / DeepSeek session files do not match the export index.');
+        throw new TypeError('DeepSeek 对话文件与导出清单不符。 / DeepSeek session files do not match the export index.');
       return {...layout,jsonEntries:declared};
     }
     if (layout.platform !== 'chatgpt') return layout;
@@ -124,13 +156,36 @@ export class OfficialZip {
     const manifest = await this.metadata(path.posix.join(directory, 'export_manifest.json'), signal);
     if (manifest === undefined) {
       if (layout.jsonEntries.length !== 1 || path.posix.basename(layout.jsonEntries[0]!) !== 'conversations.json') throw new TypeError('ChatGPT分片包缺少export_manifest.json。 / Sharded ChatGPT ZIP needs export_manifest.json.');
+      // Both companies ship conversations.json. Inspect top-level keys of the
+      // first entry, not words in content, before choosing the platform.
+      let depth=0, quoted=false, escaped=false, token="", key=false, scanned=0;
+      for await (const buf of this.chunks(layout.jsonEntries[0]!,signal)) {
+        for(const byte of buf){
+          if(++scanned>OFFICIAL_ZIP_LIMITS.metadataBytes)throw new TypeError("Cannot identify conversations.json envelope");
+          if(quoted){
+            if(escaped){escaped=false;continue;}
+            if(byte===92){escaped=true;continue;}
+            if(byte===34){
+              quoted=false;
+              if(depth===2&&key){
+                if(token==="uuid"||token==="chat_messages") return {...layout,platform:"claude",resourceBytes:0};
+                if(token==="mapping"||token==="conversation_id"||token==="current_node")return layout;
+                key=false;
+              }
+            } else if(depth===2&&key&&token.length<48)token+=String.fromCharCode(byte);
+          } else if(byte===34){quoted=true;token="";}
+          else if(byte===123||byte===91){depth++;if(depth===2)key=true;}
+          else if(byte===125||byte===93)depth--;
+          else if(depth===2&&byte===44)key=true;
+        }
+      }
       return layout;
     }
     if (!isJsonObject(manifest) || !isJsonObject(manifest['logical_files']) || !isJsonObject(manifest['logical_files']['conversations.json'])) throw new TypeError('Invalid ChatGPT export manifest');
     const declaration = manifest['logical_files']['conversations.json'], files = declaration['files'];
     if (!Array.isArray(files) || files.some(n => typeof n !== 'string') || (declaration['sharded'] === true && declaration['shard_count'] !== files.length)) throw new TypeError('Invalid ChatGPT shard declaration');
     const members = files.map(n => path.posix.join(directory, normalizedZipPath(String(n))));
-    if (new Set(members).size !== members.length || members.length !== layout.jsonEntries.length || members.some(n => !layout.jsonEntries.includes(n))) throw new TypeError('ChatGPT会话分片不完整或与清单不符。 / ChatGPT conversation shards are incomplete or disagree with the manifest.');
+    if (new Set(members).size !== members.length || members.length !== layout.jsonEntries.length || members.some(n => !layout.jsonEntries.includes(n))) throw new TypeError('ChatGPT对话分片不完整或与清单不符。 / ChatGPT conversation shards are incomplete or disagree with the manifest.');
     if (Array.isArray(manifest['export_files'])) for (const raw of manifest['export_files']) {
       if (!isJsonObject(raw) || typeof raw['path'] !== 'string') throw new TypeError('Invalid ChatGPT file manifest');
       const name = path.posix.join(directory, normalizedZipPath(raw['path']));
@@ -167,7 +222,20 @@ export class OfficialZip {
   async close(): Promise<void> { if (!this.handle.isOpen) return; const closed = once(this.handle, 'close'); this.handle.close(); await closed; }
 }
 export async function inspectOfficialZip(file: string, signal?: AbortSignal): Promise<ZipLayout> {
-  const zip = await OfficialZip.open(file, signal); try { return await zip.validatedLayout(signal); } finally { await zip.close(); }
+  const zip = await OfficialZip.open(file, signal);
+  try {
+    const layout = await zip.validatedLayout(signal);
+    if (layout.platform !== 'muse') return layout;
+    // The manifest is the conversation itself. Leave very large bodies to
+    // the record indexer rather than loading them in an Inbox directory scan.
+    const entry = layout.jsonEntries[0]!;
+    if (zip.entries.get(entry)!.uncompressedSize > OFFICIAL_ZIP_LIMITS.metadataBytes) return layout;
+    const record = await zip.metadata(entry, signal);
+    if (!isJsonObject(record) || !Array.isArray(record['turns']) || !Array.isArray(record['workspace_files']))
+      throw new TypeError('无效的 Muse 导出清单。 / Invalid Muse export manifest.');
+    const at = validCaptureTime(record['exported_at']);
+    return at ? {...layout, captured: {at, from:'source_json:exported_at'}} : layout;
+  } finally { await zip.close(); }
 }
 export async function prepareOfficialZipWorkspace(file: string, expected: { sha256: string; bytes: number }, names: readonly string[], directory: string, signal?: AbortSignal, onProgress?: (bytes: number, total: number) => void): Promise<ZipWorkspace> {
   const zip = await OfficialZip.open(file, signal);

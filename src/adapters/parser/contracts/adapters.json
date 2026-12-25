@@ -1,10 +1,10 @@
 {
   "schema": "cloudig/adapter-bundle/1.0.0",
-  "parser": "1.1.65",
+  "parser": "1.1.91",
   "adapters": [
     {
       "id": "chatgpt-light-items-v2",
-      "version": "3.0.18",
+      "version": "3.0.29",
       "family": "chatgpt",
       "routes": [
         {
@@ -14,7 +14,7 @@
           "profile": "light"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "chatgpt-light-items-v2",
@@ -120,12 +120,67 @@
           "adapter": "chatgpt-light-items-v2",
           "version": "3.0.17",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.18",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.19",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.20",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.21",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.22",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.23",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.24",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.25",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.26",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.27",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-light-items-v2",
+          "version": "3.0.28",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatgpt-full-v1",
-      "version": "3.0.18",
+      "version": "3.0.29",
       "family": "chatgpt",
       "routes": [
         {
@@ -135,7 +190,7 @@
           "profile": "full"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "chatgpt-full-v1",
@@ -241,12 +296,67 @@
           "adapter": "chatgpt-full-v1",
           "version": "3.0.17",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.18",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.19",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.20",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.21",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.22",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.23",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.24",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.25",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.26",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.27",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-full-v1",
+          "version": "3.0.28",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatgpt-all-branches-v1",
-      "version": "3.0.18",
+      "version": "3.0.27",
       "family": "chatgpt",
       "routes": [
         {
@@ -256,7 +366,7 @@
           "profile": "tree"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "chatgpt-all-branches-v1",
@@ -362,12 +472,57 @@
           "adapter": "chatgpt-all-branches-v1",
           "version": "3.0.17",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.18",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.19",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.20",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.21",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.22",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.23",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.24",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.25",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-all-branches-v1",
+          "version": "3.0.26",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "gemini-light-dom-v2",
-      "version": "3.0.12",
+      "version": "3.0.16",
       "family": "gemini",
       "routes": [
         {
@@ -377,7 +532,7 @@
           "profile": "light"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "gemini-light-dom-v2",
@@ -453,12 +608,32 @@
           "adapter": "gemini-light-dom-v2",
           "version": "3.0.11",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-light-dom-v2",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-light-dom-v2",
+          "version": "3.0.13",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-light-dom-v2",
+          "version": "3.0.14",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-light-dom-v2",
+          "version": "3.0.15",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "gemini-full-v1",
-      "version": "3.0.12",
+      "version": "3.0.16",
       "family": "gemini",
       "routes": [
         {
@@ -468,7 +643,7 @@
           "profile": "full"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "gemini-full-v1",
@@ -544,12 +719,32 @@
           "adapter": "gemini-full-v1",
           "version": "3.0.11",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-full-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-full-v1",
+          "version": "3.0.13",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-full-v1",
+          "version": "3.0.14",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "gemini-full-v1",
+          "version": "3.0.15",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "deepseek-light-messages-v2",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "deepseek",
       "routes": [
         {
@@ -620,12 +815,17 @@
           "adapter": "deepseek-light-messages-v2",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "deepseek-light-messages-v2",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "deepseek-full-v1",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "deepseek",
       "routes": [
         {
@@ -696,12 +896,17 @@
           "adapter": "deepseek-full-v1",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "deepseek-full-v1",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "deepseek-all-branches-v1",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "deepseek",
       "routes": [
         {
@@ -772,12 +977,17 @@
           "adapter": "deepseek-all-branches-v1",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "deepseek-all-branches-v1",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "grok-light-dom-v2",
-      "version": "3.0.10",
+      "version": "3.0.15",
       "family": "grok",
       "routes": [
         {
@@ -787,7 +997,7 @@
           "profile": "light"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "grok-light-dom-v2",
@@ -863,12 +1073,37 @@
           "adapter": "grok-light-dom-v2",
           "version": "3.0.9",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-light-dom-v2",
+          "version": "3.0.10",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-light-dom-v2",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-light-dom-v2",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-light-dom-v2",
+          "version": "3.0.13",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-light-dom-v2",
+          "version": "3.0.14",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "grok-full-v1",
-      "version": "3.0.10",
+      "version": "3.0.15",
       "family": "grok",
       "routes": [
         {
@@ -878,7 +1113,7 @@
           "profile": "full"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "grok-full-v1",
@@ -954,12 +1189,37 @@
           "adapter": "grok-full-v1",
           "version": "3.0.9",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-full-v1",
+          "version": "3.0.10",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-full-v1",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-full-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-full-v1",
+          "version": "3.0.13",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-full-v1",
+          "version": "3.0.14",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "grok-all-branches-v1",
-      "version": "3.0.10",
+      "version": "3.0.13",
       "family": "grok",
       "routes": [
         {
@@ -969,7 +1229,7 @@
           "profile": "tree"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "grok-all-branches-v1",
@@ -1045,12 +1305,27 @@
           "adapter": "grok-all-branches-v1",
           "version": "3.0.9",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-all-branches-v1",
+          "version": "3.0.10",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-all-branches-v1",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-all-branches-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "doubao-light-dom-v2",
-      "version": "3.0.11",
+      "version": "3.0.13",
       "family": "doubao",
       "routes": [
         {
@@ -1131,12 +1406,22 @@
           "adapter": "doubao-light-dom-v2",
           "version": "3.0.10",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "doubao-light-dom-v2",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "doubao-light-dom-v2",
+          "version": "3.0.12",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "doubao-full-dom-v1",
-      "version": "3.0.11",
+      "version": "3.0.13",
       "family": "doubao",
       "routes": [
         {
@@ -1217,12 +1502,22 @@
           "adapter": "doubao-full-dom-v1",
           "version": "3.0.10",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "doubao-full-dom-v1",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "doubao-full-dom-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "kimi-light-dom-v2",
-      "version": "3.0.12",
+      "version": "3.0.13",
       "family": "kimi",
       "routes": [
         {
@@ -1318,12 +1613,17 @@
           "adapter": "kimi-light-dom-v2",
           "version": "3.0.11",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-light-dom-v2",
+          "version": "3.0.12",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "kimi-full-dom-v1",
-      "version": "3.0.12",
+      "version": "3.0.13",
       "family": "kimi",
       "routes": [
         {
@@ -1419,12 +1719,17 @@
           "adapter": "kimi-full-dom-v1",
           "version": "3.0.11",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-full-dom-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "kimi-all-branches-v1",
-      "version": "3.0.12",
+      "version": "3.0.14",
       "family": "kimi",
       "routes": [
         {
@@ -1520,12 +1825,22 @@
           "adapter": "kimi-all-branches-v1",
           "version": "3.0.11",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-all-branches-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-all-branches-v1",
+          "version": "3.0.13",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "qwen-light-messages-v2",
-      "version": "3.0.4",
+      "version": "3.0.5",
       "family": "qwen",
       "routes": [
         {
@@ -1535,7 +1850,7 @@
           "profile": "light"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "qwen-light-messages-v2",
@@ -1576,12 +1891,17 @@
           "adapter": "qwen-light-messages-v2",
           "version": "3.0.3",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "qwen-light-messages-v2",
+          "version": "3.0.4",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "qwen-full-v1",
-      "version": "3.0.4",
+      "version": "3.0.5",
       "family": "qwen",
       "routes": [
         {
@@ -1591,7 +1911,7 @@
           "profile": "full"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "qwen-full-v1",
@@ -1632,12 +1952,17 @@
           "adapter": "qwen-full-v1",
           "version": "3.0.3",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "qwen-full-v1",
+          "version": "3.0.4",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "qwen-all-branches-v1",
-      "version": "3.0.4",
+      "version": "3.0.5",
       "family": "qwen",
       "routes": [
         {
@@ -1647,7 +1972,7 @@
           "profile": "tree"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "qwen-all-branches-v1",
@@ -1688,12 +2013,17 @@
           "adapter": "qwen-all-branches-v1",
           "version": "3.0.3",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "qwen-all-branches-v1",
+          "version": "3.0.4",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatglm-light-messages-v2",
-      "version": "3.0.7",
+      "version": "3.0.9",
       "family": "chatglm",
       "routes": [
         {
@@ -1703,7 +2033,7 @@
           "profile": "light"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "chatglm-light-messages-v2",
@@ -1764,12 +2094,22 @@
           "adapter": "chatglm-light-messages-v2",
           "version": "3.0.6",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatglm-light-messages-v2",
+          "version": "3.0.7",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatglm-light-messages-v2",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatglm-full-v1",
-      "version": "3.0.7",
+      "version": "3.0.9",
       "family": "chatglm",
       "routes": [
         {
@@ -1779,7 +2119,7 @@
           "profile": "full"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "chatglm-full-v1",
@@ -1840,12 +2180,22 @@
           "adapter": "chatglm-full-v1",
           "version": "3.0.6",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "chatglm-full-v1",
+          "version": "3.0.7",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatglm-full-v1",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "zai-light-messages-v2",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "zai",
       "routes": [
         {
@@ -1906,12 +2256,17 @@
           "adapter": "zai-light-messages-v2",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "zai-light-messages-v2",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "zai-full-v1",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "zai",
       "routes": [
         {
@@ -1972,12 +2327,17 @@
           "adapter": "zai-full-v1",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "zai-full-v1",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "zai-all-branches-v1",
-      "version": "3.0.6",
+      "version": "3.0.7",
       "family": "zai",
       "routes": [
         {
@@ -2038,12 +2398,17 @@
           "adapter": "zai-all-branches-v1",
           "version": "3.0.5",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "zai-all-branches-v1",
+          "version": "3.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "yuanbao-light-dom-v2",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "yuanbao",
       "routes": [
         {
@@ -2114,12 +2479,17 @@
           "adapter": "yuanbao-light-dom-v2",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "yuanbao-light-dom-v2",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "yuanbao-full-dom-v1",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "family": "yuanbao",
       "routes": [
         {
@@ -2190,12 +2560,17 @@
           "adapter": "yuanbao-full-dom-v1",
           "version": "3.0.7",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "yuanbao-full-dom-v1",
+          "version": "3.0.8",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "mistral-light-dom-rsc-v2",
-      "version": "3.0.10",
+      "version": "3.0.18",
       "family": "mistral",
       "routes": [
         {
@@ -2205,7 +2580,7 @@
           "profile": "light"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "mistral-light-dom-rsc-v2",
@@ -2276,12 +2651,52 @@
           "adapter": "mistral-light-dom-rsc-v2",
           "version": "3.0.9",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.10",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.13",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.14",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.15",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.16",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-light-dom-rsc-v2",
+          "version": "3.0.17",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "mistral-full-v1",
-      "version": "3.0.10",
+      "version": "3.0.18",
       "family": "mistral",
       "routes": [
         {
@@ -2291,7 +2706,7 @@
           "profile": "full"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "mistral-full-v1",
@@ -2362,12 +2777,52 @@
           "adapter": "mistral-full-v1",
           "version": "3.0.9",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.10",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.13",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.14",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.15",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.16",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-full-v1",
+          "version": "3.0.17",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "mistral-all-branches-v1",
-      "version": "3.0.10",
+      "version": "3.0.18",
       "family": "mistral",
       "routes": [
         {
@@ -2377,7 +2832,7 @@
           "profile": "tree"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.5",
       "update_from": [
         {
           "adapter": "mistral-all-branches-v1",
@@ -2448,12 +2903,52 @@
           "adapter": "mistral-all-branches-v1",
           "version": "3.0.9",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.10",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.11",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.12",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.13",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.14",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.15",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.16",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-all-branches-v1",
+          "version": "3.0.17",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "claude-light-dom-v1",
-      "version": "3.0.17",
+      "version": "3.0.20",
       "family": "claude",
       "routes": [
         {
@@ -2579,12 +3074,27 @@
           "adapter": "claude-light-dom-v1",
           "version": "3.0.16",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-light-dom-v1",
+          "version": "3.0.17",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-light-dom-v1",
+          "version": "3.0.18",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-light-dom-v1",
+          "version": "3.0.19",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "claude-full-capture-v1",
-      "version": "3.0.17",
+      "version": "3.0.20",
       "family": "claude",
       "routes": [
         {
@@ -2715,12 +3225,27 @@
           "adapter": "claude-full-capture-v1",
           "version": "3.0.16",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-full-capture-v1",
+          "version": "3.0.17",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-full-capture-v1",
+          "version": "3.0.18",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-full-capture-v1",
+          "version": "3.0.19",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "claude-all-branches-v1",
-      "version": "3.0.17",
+      "version": "3.0.20",
       "family": "claude",
       "routes": [
         {
@@ -2851,12 +3376,182 @@
           "adapter": "claude-all-branches-v1",
           "version": "3.0.16",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-all-branches-v1",
+          "version": "3.0.17",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-all-branches-v1",
+          "version": "3.0.18",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-all-branches-v1",
+          "version": "3.0.19",
+          "action": "reparse_source"
+        }
+      ]
+    },
+    {
+      "id": "claude-work-surfaces-v1",
+      "version": "1.0.5",
+      "family": "claude",
+      "target": "cloudig/conversation/1.0.5",
+      "update_from": [
+        {
+          "adapter": "claude-work-surfaces-v1",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-work-surfaces-v1",
+          "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-work-surfaces-v1",
+          "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-work-surfaces-v1",
+          "version": "1.0.3",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-work-surfaces-v1",
+          "version": "1.0.4",
+          "action": "reparse_source"
+        }
+      ],
+      "routes": [
+        {
+          "format": "exporter-html",
+          "platform": "claude",
+          "payload": "osis.claude.work-surfaces/1",
+          "profile": "light"
+        },
+        {
+          "format": "exporter-html",
+          "platform": "claude",
+          "payload": "osis.claude.work-surfaces/1",
+          "profile": "full"
+        },
+        {
+          "format": "exporter-html",
+          "platform": "claude",
+          "payload": "osis.claude.work-surfaces/1",
+          "profile": "tree"
+        }
+      ]
+    },
+    {
+      "id": "muse-light-v1",
+      "version": "1.0.7",
+      "family": "muse",
+      "routes": [
+        {
+          "format": "exporter-html",
+          "platform": "muse",
+          "payload": "osis.muse.chat-export/light-v1",
+          "profile": "light"
+        }
+      ],
+      "target": "cloudig/conversation/1.0.5",
+      "update_from": [
+        {
+          "adapter": "muse-light-v1",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-light-v1",
+          "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-light-v1",
+          "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-light-v1",
+          "version": "1.0.3",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-light-v1",
+          "version": "1.0.4",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-light-v1",
+          "version": "1.0.5",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-light-v1",
+          "version": "1.0.6",
+          "action": "reparse_source"
+        }
+      ]
+    },
+    {
+      "id": "muse-full-v1",
+      "version": "1.0.7",
+      "family": "muse",
+      "routes": [
+        {
+          "format": "exporter-html",
+          "platform": "muse",
+          "payload": "osis.muse.chat-export/full-v1",
+          "profile": "full"
+        }
+      ],
+      "target": "cloudig/conversation/1.0.5",
+      "update_from": [
+        {
+          "adapter": "muse-full-v1",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-full-v1",
+          "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-full-v1",
+          "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-full-v1",
+          "version": "1.0.3",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-full-v1",
+          "version": "1.0.4",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-full-v1",
+          "version": "1.0.5",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "muse-full-v1",
+          "version": "1.0.6",
+          "action": "reparse_source"
         }
       ]
     },
     {
       "id": "anthropic-claude-export-json",
-      "version": "2.0.9",
+      "version": "2.0.11",
       "family": "claude-account-export",
       "routes": [
         {
@@ -2866,7 +3561,7 @@
           "profile": "container"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.4",
       "update_from": [
         {
           "adapter": "anthropic-claude-export-json",
@@ -2917,12 +3612,58 @@
           "adapter": "anthropic-claude-export-json",
           "version": "2.0.8",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "anthropic-claude-export-json",
+          "version": "2.0.9",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "anthropic-claude-export-json",
+          "version": "2.0.10",
+          "action": "reparse_source"
+        }
+      ]
+    },
+    {
+      "id": "claude-official-zip",
+      "family": "claude",
+      "version": "1.0.1",
+      "target": "cloudig/conversation/1.0.4",
+      "update_from": [
+        {
+          "adapter": "claude-official-zip",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        }
+      ],
+      "routes": [
+        {
+          "format": "zip-container",
+          "platform": "claude",
+          "payload": "claude-official-zip",
+          "profile": "container"
+        }
+      ]
+    },
+    {
+      "id": "gemini-official-zip",
+      "family": "gemini",
+      "version": "1.0.0",
+      "target": "cloudig/conversation/1.0.4",
+      "update_from": [],
+      "routes": [
+        {
+          "format": "zip-container",
+          "platform": "gemini",
+          "payload": "gemini-official-zip",
+          "profile": "container"
         }
       ]
     },
     {
       "id": "deepseek-official-json",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "family": "deepseek",
       "routes": [
         {
@@ -2933,11 +3674,17 @@
         }
       ],
       "target": "cloudig/conversation/1.0.0",
-      "update_from": []
+      "update_from": [
+        {
+          "adapter": "deepseek-official-json",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        }
+      ]
     },
     {
       "id": "deepseek-official-zip",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "family": "deepseek",
       "routes": [
         {
@@ -2948,11 +3695,17 @@
         }
       ],
       "target": "cloudig/conversation/1.0.0",
-      "update_from": []
+      "update_from": [
+        {
+          "adapter": "deepseek-official-zip",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        }
+      ]
     },
     {
       "id": "qwen-official-json",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "family": "qwen",
       "routes": [
         {
@@ -2962,12 +3715,23 @@
           "profile": "container"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
-      "update_from": []
+      "target": "cloudig/conversation/1.0.4",
+      "update_from": [
+        {
+          "adapter": "qwen-official-json",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "qwen-official-json",
+          "version": "1.0.1",
+          "action": "reparse_source"
+        }
+      ]
     },
     {
       "id": "grok-official-json",
-      "version": "1.0.2",
+      "version": "1.0.4",
       "family": "grok",
       "routes": [
         {
@@ -2983,18 +3747,33 @@
           "profile": "container"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.4",
       "update_from": [
         {
           "adapter": "grok-official-json",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-official-json",
           "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-official-json",
+          "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "grok-official-json",
+          "version": "1.0.3",
           "action": "reparse_source"
         }
       ]
     },
     {
       "id": "mistral-official-json",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "family": "mistral",
       "routes": [
         {
@@ -3010,20 +3789,36 @@
           "profile": "container"
         }
       ],
-      "target": "cloudig/conversation/1.0.0",
+      "target": "cloudig/conversation/1.0.4",
       "update_from": [
         {
           "adapter": "mistral-official-json",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-official-json",
           "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "mistral-official-json",
+          "version": "1.0.2",
           "action": "reparse_source"
         }
       ]
     },
     {
       "id": "chatgpt-official-json",
-      "version": "1.0.2",
+      "version": "1.0.6",
       "family": "chatgpt",
       "routes": [
+        {
+          "format": "json-container",
+          "platform": "chatgpt",
+          "payload": "chatgpt-official-json",
+          "profile": "container"
+        },
         {
           "format": "zip-container",
           "platform": "chatgpt",
@@ -3031,18 +3826,58 @@
           "profile": "container"
         }
       ],
-      "target": "cloudig/conversation/1.0.2",
+      "target": "cloudig/conversation/1.0.4",
       "update_from": [
         {
           "adapter": "chatgpt-official-json",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-official-json",
           "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-official-json",
+          "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-official-json",
+          "version": "1.0.3",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-official-json",
+          "version": "1.0.4",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "chatgpt-official-json",
+          "version": "1.0.5",
           "action": "reparse_source"
         }
       ]
     },
     {
+      "id": "muse-official-zip",
+      "version": "1.0.0",
+      "family": "muse",
+      "routes": [
+        {
+          "format": "zip-container",
+          "platform": "muse",
+          "payload": "muse-eyi",
+          "profile": "container"
+        }
+      ],
+      "target": "cloudig/conversation/1.0.0",
+      "update_from": []
+    },
+    {
       "id": "cline-api-json",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "family": "cline",
       "routes": [
         {
@@ -3056,14 +3891,24 @@
       "update_from": [
         {
           "adapter": "cline-api-json",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "cline-api-json",
           "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "cline-api-json",
+          "version": "1.0.2",
           "action": "reparse_source"
         }
       ]
     },
     {
       "id": "cline-ui-messages-json",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "family": "cline",
       "routes": [
         {
@@ -3077,14 +3922,24 @@
       "update_from": [
         {
           "adapter": "cline-ui-messages-json",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "cline-ui-messages-json",
           "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "cline-ui-messages-json",
+          "version": "1.0.2",
           "action": "reparse_source"
         }
       ]
     },
     {
       "id": "sillytavern-message-jsonl",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "family": "sillytavern",
       "routes": [
         {
@@ -3098,14 +3953,24 @@
       "update_from": [
         {
           "adapter": "sillytavern-message-jsonl",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "sillytavern-message-jsonl",
           "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "sillytavern-message-jsonl",
+          "version": "1.0.2",
           "action": "reparse_source"
         }
       ]
     },
     {
       "id": "kimi-code-wire-jsonl",
-      "version": "1.0.3",
+      "version": "1.0.6",
       "family": "kimi-code",
       "routes": [
         {
@@ -3119,14 +3984,39 @@
       "update_from": [
         {
           "adapter": "kimi-code-wire-jsonl",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-code-wire-jsonl",
+          "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-code-wire-jsonl",
           "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-code-wire-jsonl",
+          "version": "1.0.3",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-code-wire-jsonl",
+          "version": "1.0.4",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "kimi-code-wire-jsonl",
+          "version": "1.0.5",
           "action": "reparse_source"
         }
       ]
     },
     {
       "id": "claude-code-session-jsonl",
-      "version": "1.0.3",
+      "version": "1.0.5",
       "family": "claude-code",
       "routes": [
         {
@@ -3140,14 +4030,34 @@
       "update_from": [
         {
           "adapter": "claude-code-session-jsonl",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-code-session-jsonl",
+          "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-code-session-jsonl",
           "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-code-session-jsonl",
+          "version": "1.0.3",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "claude-code-session-jsonl",
+          "version": "1.0.4",
           "action": "reparse_source"
         }
       ]
     },
     {
       "id": "codex-rollout-jsonl",
-      "version": "1.0.9",
+      "version": "1.0.11",
       "family": "codex",
       "routes": [
         {
@@ -3161,8 +4071,106 @@
       "update_from": [
         {
           "adapter": "codex-rollout-jsonl",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.1",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.2",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.3",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.4",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.5",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.6",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.7",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
           "version": "1.0.8",
           "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.9",
+          "action": "reparse_source"
+        },
+        {
+          "adapter": "codex-rollout-jsonl",
+          "version": "1.0.10",
+          "action": "reparse_source"
+        }
+      ]
+    },
+    {
+      "id": "dsh-session",
+      "family": "dsh",
+      "version": "1.0.0",
+      "target": "cloudig/conversation/1.0.3",
+      "update_from": [],
+      "routes": [
+        {
+          "format": "jsonl",
+          "platform": "dsh",
+          "payload": "dsh-session",
+          "profile": "container"
+        },
+        {
+          "format": "zip-container",
+          "platform": "dsh",
+          "payload": "dsh-session",
+          "profile": "container"
+        }
+      ]
+    },
+    {
+      "id": "antigravity-session",
+      "family": "antigravity",
+      "version": "1.0.1",
+      "target": "cloudig/conversation/1.0.3",
+      "update_from": [
+        {
+          "adapter": "antigravity-session",
+          "version": "1.0.0",
+          "action": "reparse_source"
+        }
+      ],
+      "routes": [
+        {
+          "format": "jsonl",
+          "platform": "antigravity",
+          "payload": "antigravity-session",
+          "profile": "container"
+        },
+        {
+          "format": "zip-container",
+          "platform": "antigravity",
+          "payload": "antigravity-session",
+          "profile": "container"
         }
       ]
     }

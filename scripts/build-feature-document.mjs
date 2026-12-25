@@ -8,6 +8,12 @@ import { JSDOM } from 'jsdom';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const markdown = new MarkdownIt({ html: false });
+// These caption exceptions and the extra illustration were approved for this
+// edition only. A replacement manuscript supplies its own captions and figures.
+const illustratedEdition = {
+  'zh-CN': 'c469ebc29f331e36ff0b9f7cad4978f2472973959064ebd31a6b460510d262aa',
+  en: 'b271c539ee67c3ac292482f9663d09d74978044d137eb36ddedbc31ecb35d39d'
+};
 export const featureFigures = {
   '01-welcome': ['01-welcome'], '02-archiver': [],
   '03-batch-settings': ['03-entry','03-batch-settings'], '03b-batch-confirm': ['03b-batch-confirm'],
@@ -20,6 +26,7 @@ export const featureFigures = {
   '14-rename-in-conversation': ['14-entry','14-rename-in-conversation']
 };
 export function compileFeatureDocument(source, language) {
+  const legacy = createHash('sha256').update(source.replaceAll('\r\n', '\n')).digest('hex') === illustratedEdition[language];
   const dom = new JSDOM(markdown.render(source)), doc = dom.window.document, body = doc.body;
   const title = body.querySelector('h1').textContent; body.querySelector('h1').remove();
   // The signed source retains the construction checklist. Only the reading edition removes it.
@@ -36,18 +43,18 @@ export function compileFeatureDocument(source, language) {
     '13-system-log': '图 16：明确标为演示的错误记录。删除日志不影响来源和档案。'
   };
   for (const image of [...body.querySelectorAll('img')]) {
-    const id = path.basename(image.getAttribute('src'), '.png'); assert(id in featureFigures, `Unknown illustration ${id}`);
+    const id = path.parse(image.getAttribute('src')).name; assert(Object.hasOwn(featureFigures, id), `Unknown illustration ${id}`);
     const p = image.parentElement, next = p.nextElementSibling;
     const figure = doc.createElement('figure'); figure.className = 'feature-figure'; figure.dataset.featureFigure = id;
     const caption = doc.createElement('figcaption');
-    caption.textContent = language === 'zh-CN' && captions[id] ? captions[id] : next?.matches('p:has(>em:only-child)') ? next.textContent : image.alt;
+    caption.textContent = legacy && language === 'zh-CN' && captions[id] ? captions[id] : next?.matches('p:has(>em:only-child)') ? next.textContent : image.alt;
     figure.append(caption); p.replaceWith(figure); if (next?.matches('p:has(>em:only-child)')) next.remove();
   }
   // Source 4.2 allowed an optional illustration; add it without altering its prose.
   const namesHeading = [...body.querySelectorAll('h3')].find(n=>n.textContent.startsWith('4.2'));
   const optional = doc.createElement('figure'); optional.className = 'feature-figure'; optional.dataset.featureFigure = '14-rename-in-conversation';
   const optionalCaption = doc.createElement('figcaption'); optionalCaption.textContent = language === 'en' ? 'Click a message identity to edit names for this conversation only.' : '点击消息身份，修改仅用于本篇对话的名称。'; optional.append(optionalCaption);
-  namesHeading?.nextElementSibling?.after(optional);
+  if (legacy) namesHeading?.nextElementSibling?.after(optional);
   for (const a of body.querySelectorAll('a')) {
     const href = decodeURIComponent(a.getAttribute('href'));
     const topic = href.startsWith('cloudig:') ? href.slice(8) : href.includes('01_书签指南') ? 'bookmark' : href.includes('03_采云标准') ? 'json' : null;
@@ -59,7 +66,8 @@ export function compileFeatureDocument(source, language) {
       const heading = /^H[23]$/u.test(node.tagName), rank = node.tagName === 'H3' ? 3 : 2;
       if (rank === 2) { chapter++; sub = 0; } else sub++;
       const label = heading ? node.textContent : language === 'en' ? 'Bring your conversations home' : '把云端对话带回家';
-      const value = /作者|Authors of This/u.test(label) ? 'fold' : chapter < 2 ? 'core' : /^(八、|8\.)/u.test(label) ? 'general' : 'important';
+      const folderGuide = /(?:采云文件夹里有什么|Inside the Cloudig Folder)$/u.test(label);
+      const value = /作者|Authors of This/u.test(label) ? 'fold' : chapter < 2 ? 'core' : folderGuide ? 'general' : 'important';
       current = { id: `features-${chapter}-${sub}`, rank, parent: rank === 3 ? `features-${chapter}-0` : null, label, value, html:'' }; sections.push(current);
       if (heading) continue;
     }

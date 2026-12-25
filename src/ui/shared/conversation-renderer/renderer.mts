@@ -1,18 +1,24 @@
+import { museActivity, museReceipt, type MuseContext } from "./muse-activity.mts";
+import { chatHeading, groupSpeech } from "./muse-chat.mts";
 import { renderTaskList } from "./task-card.mts";
 import { workSnapshot } from "./work-snapshot.mts";
 import { hydrateDocumentCitations } from "./document-citations.mts";
 import { bindCapturedDrawing, hydrateCapturedSvg, updateCapturedSvgTheme } from "./captured-svg.mts";
-import { containerDisplay } from "../../../core/records/content-container.mts";
+import { containerDisplay, inlineWork } from "../../../core/records/content-container.mts";
 import type { JsonObject, JsonValue } from "../../../core/contracts/types.mts";
 import { isJsonObject } from "../../../core/contracts/types.mts";
 import { inertHtmlFragment } from "../../../adapters/parser/inert-html.mts";
 import { HTML_IMAGE_RESOURCE } from "../../../core/records/html-resources.mts";
+import { hydrateFigureGroups } from "./box-controls.mts";
+import { downloadInventory, sandboxCell } from "../../../core/records/delivery-order.mts";
+import { submittedTurns } from "./vibe-box.mts";
 import { renderStructuredBox } from "./structured-box.mts";
 import { renderSavedDil } from "./chatgpt-dil.mts";
 import { isDilView, renderDilView, type DilContexts } from "./dil-view.mts";
 import { isSummaryView, sameSummarySpeaker } from "../../../app/reader/summary-sequence.mts";
 import { openInteractiveWindow } from "./interactive-window.mts";
 import { loadInteractiveDependencies } from "./interactive-dependencies.mts";
+import { usesVisualizeHost } from "./visualize-host.mts";
 import { readStandardWorkIcon } from "./work-icons.mts";
 import { storedMediaBox } from "./media-box.mts";
 import { mapInteractiveAssets, readInteractiveAsset } from "./interactive-assets.mts";
@@ -25,14 +31,41 @@ import {
   type RendererTheme
 } from "./content-runtime.mts";
 
+const KIMI_CONTEXT_TITLES: Readonly<Record<string, string>> = {
+  "Kimi Code skill activation": "Kimi Code 技能说明",
+  "Kimi Code background task": "Kimi Code 后台任务",
+  "Kimi Code context": "Kimi Code 上下文"
+};
 const CLAUDE_CONTEXT_TITLES: Readonly<Record<string, string>> = {
   "Claude memory snapshot": "Claude 平台上下文 · 记忆快照",
   "Claude memory update": "Claude 平台上下文 · 记忆更新",
   "Claude date context": "Claude 平台上下文 · 日期提示",
   "Claude platform context": "Claude 平台上下文",
   "Claude platform flag": "Claude 平台标记",
-  "Claude token budget": "Claude 上下文额度"
+  "Claude token budget": "Claude 上下文额度",
+  "Claude Code context": "Claude Code 上下文",
+  "Claude Code local command": "Claude Code 本地命令",
+  "Claude Code interruption": "Claude Code 执行中断",
+  "Claude Code compaction": "Claude Code 上下文压缩",
+  "Claude Code compaction summary": "Claude Code 压缩摘要",
+  "Claude Code synthetic event": "Claude Code 系统事件",
+  "Claude Code API error": "Claude Code 接口错误"
 };
+function hasReasoningBody(value: JsonObject, nested: JsonObject[]): boolean {
+  const raw = text(value["text"]);
+  return nested.length > 0 || Boolean(raw && (value["format"] !== "html"
+    ? raw.replace(/[\s\u200b\ufeff]/gu, "")
+    : raw.replace(/<[^>]*>|&(?:nbsp|#160|#xa0);|[\s\u200b\ufeff]/giu, "") || /<(?:img|svg|math)\b/iu.test(raw)));
+}
+function loneReasoningLabel(message: JsonObject): boolean {
+  if (!isJsonObject(message["party"]) || message["party"]["role"] !== "assistant") return false;
+  const blocks = message["blocks"];
+  if (!Array.isArray(blocks) || blocks.length !== 1 || !isJsonObject(blocks[0])) return false;
+  const block = blocks[0], v = block["value"];
+  return block["category"] === "reasoning" && isJsonObject(v) && v["type"] === "reasoning" &&
+    !hasReasoningBody(v, Array.isArray(block["blocks"]) ? block["blocks"].filter(isJsonObject) : []);
+}
+
 function isClaudeContext(value: JsonObject): boolean {
   const title = typeof value["title"] === "string" ? value["title"] : "";
   return value["type"] === "status" && (Object.hasOwn(CLAUDE_CONTEXT_TITLES, title) || title.startsWith("Claude platform context · "));
@@ -78,9 +111,11 @@ export type ConversationRendererOptions = Readonly<{
     signal: AbortSignal
   ) => Promise<ResolvedResourceUrl>;
   resolveAvatar?: (reference: string, signal: AbortSignal) => Promise<ResolvedResourceUrl>;
+  workTrust?: import("./interactive-window.mts").WorkTrust | undefined;
   workRuntime?: Readonly<{ frameUrl: string; dependencies: string }>;
   onOpenExternal?: (url: string) => void;
   onOpenResource?: (resource: string) => void;
+  onFollowMessage?: (id: string) => void;
   onEditIdentity?: (role: string) => void;
   formatDuration?: (seconds: number) => string;
   formatTimestamp?: (timestamp: string) => string;
@@ -266,7 +301,7 @@ function sourceList(document: Document, sources: readonly JsonObject[]): HTMLEle
       link.rel = "noopener noreferrer";
       item.append(link);
     } else item.append(element(document, "span", "cloudig-source-title", title));
-    const brand = text(source["name"]);
+    const brand = text(source["name"]) ?? (source["kind"]==="file" ? (document.documentElement.lang.startsWith("en")?"File library":"文件库") : undefined);
     let domain = "";
     try { if (url) domain = new URL(url).hostname.replace(/^www\./iu, ""); } catch { /* source text is still readable */ }
     const equivalent = (a: string, b: string) => a.replace(/^www\./iu, "").toLocaleLowerCase("en-US") === b.toLocaleLowerCase("en-US");
@@ -337,11 +372,30 @@ export class ConversationRenderer {
   #handleClick = (event: Event): void => {
     const view = this.#root.ownerDocument.defaultView;
     const target = view && event.target instanceof view.Element ? event.target : undefined;
-    const link = target?.closest<HTMLAnchorElement>("a[data-cloudig-external='true']");
-    if (!link) return;
+    const note = target?.closest<HTMLAnchorElement>(".cloudig-rich a[href^='#']");
+    if (note) {
+      event.preventDefault();
+      const article = note.closest(".cloudig-rich");
+      const destination = article && Array.from(article.querySelectorAll<HTMLElement>("[id]")).find(n=>n.id===note.hash.slice(1));
+      if (destination && article) {
+        for (const fold of article.querySelectorAll<HTMLDetailsElement>("details:not([open])")) {
+          if (fold.contains(destination)) fold.open = true;
+        }
+        if (destination.tabIndex < 0) destination.tabIndex = -1;
+        destination.focus({preventScroll:true});
+        destination.scrollIntoView?.({block:"center"});
+      }
+      return;
+    }
+    // Imported HTML can wrap a thumbnail in a plain anchor. Bind that click
+    // to this Reader view too, without reissuing a card's own handled action.
+    const link = target?.closest<HTMLAnchorElement>("a[href]");
+    if (!link || event.defaultPrevented) return;
+    const href = link.getAttribute("href")!.trim();
+    if (link.dataset["cloudigExternal"] !== "true" && (!this.#options.onOpenExternal || !/^https?:\/\//iu.test(href))) return;
     event.preventDefault();
     try {
-      const parsed = new URL(link.href);
+      const parsed = new URL(href);
       if (parsed.protocol === "http:" || parsed.protocol === "https:") this.#options.onOpenExternal?.(parsed.href);
     } catch {
       // Invalid links never leave the renderer.
@@ -378,6 +432,46 @@ export class ConversationRenderer {
     return task;
   }
 
+  #appendAvatar(parent: HTMLElement, party: JsonObject, generation: number, compact: boolean): void {
+    const doc = parent.ownerDocument;
+    const host = element(doc,"span",compact ? "cloudig-process-group-avatar" : "cloudig-avatar");
+    const reference = text(party["avatar"]);
+    const fallback = () => {
+      if (generation !== this.#generation || this.#abort.signal.aborted) return;
+      if (party["role"] === "tool") {
+        host.classList.add("cloudig-tool-avatar");
+        const svg = doc.createElementNS("http://www.w3.org/2000/svg","svg");
+        svg.setAttribute("viewBox","0 0 24 24"); svg.setAttribute("aria-hidden","true");
+        const glyph = doc.createElementNS(svg.namespaceURI,"path");
+        glyph.setAttribute("d","m5 6 6 6-6 6m8-1h6");
+        glyph.setAttribute("fill","none"); glyph.setAttribute("stroke","currentColor");
+        glyph.setAttribute("stroke-width","2.3"); glyph.setAttribute("stroke-linecap","round");
+        glyph.setAttribute("stroke-linejoin","round");
+        svg.append(glyph); host.replaceChildren(svg);
+      } else if (party["role"] === "system") {
+        host.classList.add("cloudig-system-avatar");
+        const image = element(doc, "img"); image.alt = ""; image.src = "/assets/identity/System-Avatar.svg";
+        host.replaceChildren(image);
+      } else {
+        host.textContent = Array.from(text(party["name"]) ?? "•")[0]!;
+      }
+    };
+    if (party["avatar_variant"] === "agent-instance") host.classList.add("cloudig-agent-avatar");
+    parent.append(host);
+    const portrait = party["portrait"];
+    if (isJsonObject(portrait) && portrait["availability"] === "embedded" && this.#options.resolveResource) {
+      void this.#resolvedImage(host, portrait, "image", "", generation, async () => fallback());
+      return;
+    }
+    if (!reference || !this.#options.resolveAvatar) { fallback(); return; }
+    void this.#resolveAvatar(reference).then(resolved => {
+      if (generation !== this.#generation || this.#abort.signal.aborted) return;
+      const image = element(doc,"img"); image.alt = "";
+      image.addEventListener("error",fallback,{once:true});
+      image.src = resolved.url; host.replaceChildren(image);
+    }).catch(fallback);
+  }
+
   #appendProcessIdentity(group: HTMLDetailsElement, messages: JsonObject[], generation: number, axisHost: HTMLElement): void {
     const summary = group.querySelector<HTMLElement>(":scope > summary");
     if (!summary) return;
@@ -389,20 +483,11 @@ export class ConversationRenderer {
     axisHost.prepend(axisIdentity);
     const identity = element(this.#root.ownerDocument, "span", "cloudig-process-group-identity");
     identity.dataset["role"] = text(party["role"]) ?? "process";
-    const avatarReference = text(party["avatar"]);
-    if (avatarReference && this.#options.resolveAvatar) {
-      const avatarHost = element(this.#root.ownerDocument, "span", "cloudig-process-group-avatar");
-      axisIdentity.append(avatarHost);
-      void this.#resolveAvatar(avatarReference).then(resolved => {
-        if (generation !== this.#generation || this.#abort.signal.aborted) { resolved.release?.(); return; }
-        const image = element(this.#root.ownerDocument, "img"); image.alt = ""; image.src = resolved.url; avatarHost.replaceChildren(image);
-      }).catch(() => undefined);
-    } else if (party["role"] === "system") {
-      const avatarHost = element(this.#root.ownerDocument, "span", "cloudig-process-group-avatar cloudig-system-avatar");
-      const image = element(this.#root.ownerDocument, "img"); image.src = "/assets/identity/System-Avatar.svg"; image.alt = ""; avatarHost.append(image); axisIdentity.append(avatarHost);
-    }
+    this.#appendAvatar(axisIdentity, party, generation, true);
     const name = text(party["name"]) ?? (party["role"] === "system" ? this.#labels.systemParty : party["role"] === "assistant" ? this.#labels.otherParty : this.#labels.toolParty);
-    identity.append(element(this.#root.ownerDocument, "span", "cloudig-process-group-name", name));
+    const caption = element(this.#root.ownerDocument, "span", "cloudig-process-group-name", name);
+    caption.title = name;
+    identity.append(caption);
     summary.prepend(identity);
     const agentOutput = messages.flatMap(message => Array.isArray(message["blocks"]) ? message["blocks"].filter(isJsonObject) : [])
       .map(block => isJsonObject(block["value"]) ? block["value"] : {})
@@ -524,6 +609,35 @@ export class ConversationRenderer {
     if (type === "html") {
       const node = rich(document, text(value["html"]) ?? "", "cloudig-rich cloudig-inert-html", false, preserveLineBreaks, this.#theme);
       hydrateDocumentCitations(node, this.#abort.signal);
+      if(node.querySelector("figure + figure")){
+        const generation = this.#generation;
+        hydrateFigureGroups(node, {
+          document, language:this.#options.language ?? "zh", signal:this.#abort.signal,
+          onOpenExternal:url=>this.#options.onOpenExternal?.(url),
+          image:(id,alt)=>{
+            const host=element(document,"div","cloudig-box-image"), resource=resources.get(id);
+            if(resource)void this.#resolvedImage(host,resource,"image",alt,generation);
+            else this.#resourceMetadata(host,alt);
+            return host;
+          }
+        },HTML_IMAGE_RESOURCE);
+      }
+      // Captured HTML may already contain a numbered note section. Retain
+      // its label and give every citation an in-fragment return path.
+      for (const part of node.querySelectorAll<HTMLElement>(":is(aside.bot-notes,.footnotes,[role=doc-endnotes]) [id]")) {
+        const links = Array.from(node.querySelectorAll<HTMLAnchorElement>("a[href^='#']")).filter(a=>a.hash==="#" + part.id);
+        if (!links.length) continue;
+        part.classList.add("footnote-item");
+        for (const [i, link] of links.entries()) {
+          if (!link.id) link.id = "cloudig-note-" + part.id + "-" + (i+1);
+          if (!link.closest("sup")) link.classList.add("cloudig-note-ref");
+          if (Array.from(part.querySelectorAll<HTMLAnchorElement>("a")).some(a=>a.hash==="#"+link.id)) continue;
+          const back = element(document,"a","footnote-backref","↩︎");
+          back.setAttribute("href","#"+link.id);
+          back.setAttribute("aria-label",this.#options.language==="en"?"Return to reference":"返回引用");
+          part.append(back);
+        }
+      }
       for (const slot of node.querySelectorAll<HTMLImageElement>(`img[${HTML_IMAGE_RESOURCE}]`)) {
         const resource = resources.get(slot.getAttribute(HTML_IMAGE_RESOURCE) ?? "");
         const host = element(document, "span", "cloudig-inline-resource");
@@ -614,6 +728,18 @@ export class ConversationRenderer {
   #renderProcess(block: JsonObject, value: JsonObject): HTMLElement {
     const document = this.#root.ownerDocument;
     const category = text(block["category"]);
+    const muse=this.#museChat;
+    const context=():MuseContext=>({
+      doc:document, en:this.#options.language==="en",
+      stamp:at=>this.#options.formatTimestamp?.(at)??at,
+      markdown:source=>rich(document,this.#runtime.renderMarkdown(source,true),"cloudig-rich",true),
+      fold:(label,closed)=>details(document,"cloudig-nested-process",label,closed),
+      defer:(fold,build)=>this.#defer(fold,build)
+    });
+    if (muse && category==="tool") {
+      const receipt=museReceipt(context(),value,block["collapsed"]===true);
+      if(receipt)return receipt;
+    }
     if (category === "reasoning") {
       const raw = text(value["text"]), format = text(value["format"]);
       const children = Array.isArray(block["blocks"]) ? block["blocks"].filter(isJsonObject) : [];
@@ -627,13 +753,13 @@ export class ConversationRenderer {
         heading.prepend(host);
         void this.#resolvedImage(host,asset,"image","",this.#generation);
       };
-      const hasBody = nestedBlocks.length > 0 || Boolean(raw && (format !== "html"
-        ? raw.replace(/[\s\u200b\ufeff]/gu, "")
-        : raw.replace(/<[^>]*>|&(?:nbsp|#160|#xa0);|[\s\u200b\ufeff]/giu, "") || /<(?:img|svg|math)\b/iu.test(raw)));
+      const hasBody = hasReasoningBody(value, nestedBlocks);
       const summary = value["type"] === "reasoning_summary";
       const sourceTitle = text(value["title"]);
       const subagent = value["type"] === "status" && sourceTitle?.match(/^Subagent · ([^·]+?)(?: · (.+))?$/u);
-      const translatedTitle = value["type"] === "status" && this.#options.language !== "en" && sourceTitle ? CLAUDE_CONTEXT_TITLES[sourceTitle] : undefined;
+      const translatedTitle = this.#options.language === "en" || !sourceTitle ? undefined
+        : value["type"] === "status" ? CLAUDE_CONTEXT_TITLES[sourceTitle] ?? KIMI_CONTEXT_TITLES[sourceTitle]
+        : value["type"] === "reasoning" && !hasBody && sourceTitle === "Reasoning content unavailable" ? "思考内容未提供" : undefined;
       const taskTitles: Record<string, string> = { "Gemini task plan": "任务计划", "Gemini task snapshots": "任务快照", "Gemini subtask at capture": "子任务内容（保存时）", "Gemini subtask source": "子任务原始记录", "Gemini task source": "任务原始记录", "Gemini task process": "任务过程" };
       const taskTitle = this.#options.language !== "en" && sourceTitle ? taskTitles[sourceTitle] : undefined;
       let title = translatedTitle ?? taskTitle ?? sourceTitle ?? (isJsonObject(value["party"]) && value["party"]["role"] === "system" ? this.#labels.systemParty : undefined)
@@ -687,6 +813,14 @@ export class ConversationRenderer {
           heading.replaceChildren(label);
           if (block["collapsed"] === false) nested.open = true;
         }
+        if(muse && value["type"]==="status" && nestedBlocks.length) {
+          const activity=museActivity(context(),nestedBlocks,block["collapsed"]===false);
+          if(activity) {
+            if(raw)folded.body.append(body);
+            folded.body.append(activity);
+            return;
+          }
+        }
         for (let index = 0; index < nestedBlocks.length; index++) {
           const nested = nestedBlocks[index]!;
           let end = index + 1;
@@ -705,6 +839,9 @@ export class ConversationRenderer {
     }
     const kind = text(value["kind"]);
     const fallback = kind === "call" ? this.#labels.toolCall : kind === "result" ? this.#labels.toolResult : this.#labels.toolActivity;
+    const outputId=text(value["output_resource"]);
+    const outputFile=outputId ? resourceMap(block).get(outputId) : undefined;
+    const hasImage=outputFile?.["kind"]==="image" && outputFile["availability"]==="embedded";
     const label = text(value["title"] ?? value["name"] ?? value["status"]) ?? fallback;
     if (value["name"] === "schedule" && isJsonObject(value["input"])) {
       const card = element(document, "section", "cloudig-schedule");
@@ -713,7 +850,9 @@ export class ConversationRenderer {
       card.append(heading);
       if (this.#renderSchedule(card, value["input"])) return card;
     }
-    const folded = details(document, `cloudig-process cloudig-tool cloudig-tool-${kind ?? "activity"}`, label, block["collapsed"] === true);
+    const generation=this.#generation;
+    const folded = details(document, `cloudig-process cloudig-tool cloudig-tool-${kind ?? "activity"}`, hasImage && text(outputFile?.["name"]) ? label + " · " + String(outputFile?.["name"]) : label, block["collapsed"] === true);
+    if(hasImage)folded.root.classList.add("cloudig-tool-image");
     this.#defer(folded, () => {
       const input = jsonText(value["input"]);
       if (input) folded.body.append(kind === "call" && /^python(?:\.|$)/u.test(text(value["name"]) ?? "") && typeof value["input"] === "string"
@@ -726,7 +865,13 @@ export class ConversationRenderer {
       const parts = onlySourceIds ? [] : Array.isArray(output) && output.length ? output : [output];
       for (const part of parts) { const rendered = jsonText(part); if (rendered) folded.body.append(toolData(document, rendered)); }
       if (sources.length) folded.body.append(sourceList(document, sources));
-      for (const key of ["input_resource", "output_resource"]) if (text(value[key])) folded.body.append(this.#renderAttachment(block, { resource: value[key]! }));
+      for (const key of ["input_resource", "output_resource"]) {
+        const id=text(value[key]); if(!id)continue;
+        const resource=resourceMap(block).get(id);
+        if(resource?.["kind"]==="image" && resource["availability"]==="embedded"){
+          folded.body.append(this.#renderImage(block,{resource:id},generation));
+        } else folded.body.append(this.#renderAttachment(block,{resource:id}));
+      }
     });
     return folded.root;
   }
@@ -843,7 +988,7 @@ export class ConversationRenderer {
 
   #openFilePreview(resource:JsonObject,id:string,name:string):void {
     const document=this.#root.ownerDocument,entry=name.replace(/[\\/]/gu,"_")||"file",english=this.#options.language==="en";
-    const instance=openInteractiveWindow({document,title:name,entry,format:"document",preview:true,theme:this.#theme,themeRoot:this.#root,language:english?"en":"zh",signal:this.#abort.signal,
+    const instance=openInteractiveWindow({workTrust:this.#options.workTrust,document,title:name,entry,format:"document",preview:true,theme:this.#theme,themeRoot:this.#root,language:english?"en":"zh",signal:this.#abort.signal,
       ...(this.#options.workRuntime?{frameUrl:this.#options.workRuntime.frameUrl,opaqueOrigin:true}:{}),stateKey:`preview:${String(resource["sha256"]??id)}`,
       readFiles:async signal=>{const resolved=await this.#options.resolveResource!(resource,"interactive",signal);
         try{const response=await fetch(resolved.url,{signal});if(!response.ok)throw new Error("Saved file could not be read");return[{path:entry,mime:text(resource["mime"])??"application/octet-stream",bytes:await response.arrayBuffer()}];}finally{resolved.release?.();}},
@@ -1021,7 +1166,7 @@ export class ConversationRenderer {
     const category = text(block["category"]);
     const savedCard = renderSavedDil(this.#root.ownerDocument, value, this.#options.language ?? (this.#root.ownerDocument.documentElement.lang.startsWith("en") ? "en" : "zh"));
     if (savedCard) return savedCard;
-    if (category === "reasoning" || category === "tool") return this.#renderProcess(block, value);
+    if (!containerDisplay(value) && (category === "reasoning" || category === "tool")) return this.#renderProcess(block, value);
     if (category === "references") return this.#renderReferences(block, value);
     if (["markdown", "text", "code", "math", "html"].includes(type ?? "")) return this.#renderText(value, preserveLineBreaks, resourceMap(block));
     if (type === "image") return this.#renderImage(block, value, generation, preserveLineBreaks);
@@ -1032,7 +1177,7 @@ export class ConversationRenderer {
       const document = this.#root.ownerDocument, language = this.#options.language ?? (document.documentElement.lang.startsWith("en") ? "en" : "zh");
       const lookup = (path: string) => resources.get(String(files.find(f => f["path"] === path)?.["resource"]));
       const source = lookup("ui.json"), stateKey = JSON.stringify([this.#view?.["conversation_id"] ?? this.#view?.["archive"], source?.["sha256"] ?? source?.["id"], "dil"]);
-      return renderDilView({ document, language, formatTimestamp: this.#options.formatTimestamp, theme: this.#theme, themeRoot:this.#root, signal: this.#abort.signal, stateKey,
+      return renderDilView({ workTrust:this.#options.workTrust, document, language, formatTimestamp: this.#options.formatTimestamp, theme: this.#theme, themeRoot:this.#root, signal: this.#abort.signal, stateKey,
         ...(this.#options.workRuntime ? { frameUrl: this.#options.workRuntime.frameUrl, dependenciesUrl: this.#options.workRuntime.dependencies, mapFrameUrl: new URL("map-frame.html", this.#options.workRuntime.frameUrl).href, mapSameOrigin: true } : {}),
         readFile: async (path, signal) => {
           const resource = lookup(path); if (!resource || resource["availability"] !== "embedded" || !this.#options.resolveResource) return;
@@ -1040,7 +1185,15 @@ export class ConversationRenderer {
           const hash = text(resource["sha256"]), bytes = hash ? await readInteractiveAsset(`resource:${hash.toLowerCase()}`, signal, read) : await read();
           return { path, mime: text(resource["mime"]) ?? "application/octet-stream", bytes };
         }, image: (path, alt, tone) => {
-          const host = element(document, "div", "cloudig-box-image"), resource = lookup(path);
+          const resource = lookup(path);
+          if (tone === "site-icon") {
+            const icon = element(document, "span", "cloudig-dil-site-icon");
+            if (resource && resource["availability"] === "embedded" && text(resource["mime"])?.startsWith("image/")) {
+              void this.#resolvedImage(icon, resource, "image", "", generation, async () => { icon.hidden = true; });
+            } else icon.hidden = true;
+            return icon;
+          }
+          const host = element(document, "div", "cloudig-box-image");
           if (resource) void this.#resolvedImage(host, resource, "image", alt, generation).then(async () => {
               if(generation!==this.#generation)return;
               if(tone==="drawing" && resource["mime"]==="image/svg+xml" && resource["availability"]==="embedded"){
@@ -1055,10 +1208,31 @@ export class ConversationRenderer {
         text: value => this.#renderText(value, true, resources), onOpenExternal: url => this.#options.onOpenExternal?.(url)
       }, value, this.#dilContexts);
     }
+    if (value["source"]==="chatgpt.com_space_page" && value["format"]==="structured" && isJsonObject(value["data"])) {
+      const document=this.#root.ownerDocument,en=this.#options.language==="en";
+      const panel=element(document,"details","cloudig-box cloudig-space-page");
+      const sections=value["data"]["sections"], files=Array.isArray(value["files"])?value["files"].filter(isJsonObject):[];
+      panel.append(element(document,"summary","",en?"Space · Saved page":"Space · 保存时的文稿"));
+      let mounted=false;
+      panel.addEventListener("toggle",()=>{
+        if(!panel.open||mounted||!Array.isArray(sections)||generation!==this.#generation)return;
+        mounted=true;
+        for(const [index,row] of sections.filter(isJsonObject).entries()){
+          if(text(row["markdown"]))panel.append(this.#renderText({type:"markdown",text:row["markdown"]!},true,resourceMap(block)));
+          else if(text(row["prefix"])){
+            const prefix=String(row["prefix"]);
+            const parts=files.filter(f=>String(f["path"]).startsWith(prefix)).map(f=>({...f,path:String(f["path"]).slice(prefix.length)}));
+            panel.append(this.#renderBlock({...block,anchor:String(block["anchor"])+"/page/"+index,
+              value:{source:"chatgpt.com_visualize",format:"html",type:"box",title:row["title"]??"",data:row["data"]??{},entry:"index.html",files:parts}},generation,index));
+          }else if(row["unavailable"])panel.append(element(document,"p","cloudig-box-muted",String(row["unavailable"])+(en?" · Not saved":" · 未保存作品原件")));
+        }
+      },{signal:this.#abort.signal});
+      return panel;
+    }
     if (containerDisplay(value) && value["format"] === "structured") {
       const files = Array.isArray(value["files"]) ? value["files"].filter(isJsonObject) : [];
       const resources = resourceMap(block);
-      return renderStructuredBox({ document: this.#root.ownerDocument, language: this.#options.language ?? (this.#root.ownerDocument.documentElement.lang.startsWith("en") ? "en" : "zh"), signal: this.#abort.signal,
+      return renderStructuredBox({ workTrust:this.#options.workTrust, document: this.#root.ownerDocument, language: this.#options.language ?? (this.#root.ownerDocument.documentElement.lang.startsWith("en") ? "en" : "zh"), signal: this.#abort.signal,
         richText: source => rich(this.#root.ownerDocument, this.#runtime.renderMarkdown(source), "cloudig-rich", true),
         ...(this.#options.workRuntime ? { mapFrameUrl: new URL('map-frame.html', this.#options.workRuntime.frameUrl).href, mapSameOrigin: true } : {}),
         image: (path, alt, tone) => {
@@ -1073,26 +1247,53 @@ export class ConversationRenderer {
           });
           else void this.#resolvedImage(host, { availability:"metadata_only", ...(/^https?:\/\//iu.test(path) ? {url:path} : {}) }, "image", alt, generation);
           return host;
+        }, idleVideo: (resource, name) => {
+          const asset = resources.get(resource), signal = this.#abort.signal;
+          const fallback = () => this.#renderAttachment(block, { resource, name });
+          if (!asset || asset["availability"] !== "embedded" || !String(asset["mime"]).startsWith("video/") || !this.#options.resolveResource) return fallback();
+          const host = element(this.#root.ownerDocument,"div","cloudig-idle-video");
+          const video = host.ownerDocument.createElement("video");
+          video.playsInline = true; video.muted = true; video.loop = true; video.autoplay = true;
+          video.setAttribute("aria-label",name); host.append(video);
+          const failed = () => { if (!signal.aborted && this.#generation === generation) host.replaceChildren(fallback()); };
+          video.addEventListener("error", failed, { once:true, signal });
+          signal.addEventListener("abort", () => { video.pause(); video.removeAttribute("src"); video.load(); }, { once:true });
+          void this.#options.resolveResource(asset,"interactive",signal).then(resolved => {
+            if (signal.aborted || generation !== this.#generation) { resolved.release?.(); return; }
+            if (resolved.release) this.#releases.push(resolved.release);
+            video.src = resolved.url;
+          }, failed);
+          return host;
         }, file: (resource, name) => this.#renderAttachment(block, { resource, name }), onOpenExternal: url => this.#options.onOpenExternal?.(url)
       }, value);
     }
     if (type === "unknown") {
       const node = element(this.#root.ownerDocument, "div", "cloudig-unknown");
+      if (value["kind"] === "muse-widget") {
+        node.classList.add("cloudig-widget-absent");
+        node.textContent = this.#options.language === "en" ? "The export contains only a widget reference." : "导出包只保留了组件编号，无法还原内容。";
+        node.title = text(value["text"]) ?? "";
+        return node;
+      }
       if (text(value["resource"])) node.append(this.#renderAttachment(block, value));
       if (text(value["text"])) node.append(element(this.#root.ownerDocument, "p", "cloudig-text", text(value["text"])!));
       if (text(value["html"])) node.append(this.#renderText({ type: "html", html: value["html"]! }, false, resourceMap(block)));
       return node;
     }
     if (containerDisplay(value)) {
-      const document = this.#root.ownerDocument, entry = text(value["entry"]), title = text(value["title"]) ?? entry ?? String(value["source"]);
+      const document = this.#root.ownerDocument, entry = text(value["entry"]);
       const host = element(document, "section", "cloudig-box cloudig-window-entry");
       const files = Array.isArray(value["files"]) ? value["files"].filter(isJsonObject) : [], resources = resourceMap(block);
       const language = this.#options.language ?? (document.documentElement.lang.startsWith("en") ? "en" : "zh");
+      const visual = usesVisualizeHost(value["source"]) && value["format"] === "html";
+      const title = text(value["title"]) ?? (visual ? (language==="en" ? "Visualization" : "可视化") : value["source"]==="muse.ai_html" ? (language==="en" ? "Muse widget" : "Muse 小组件") : entry) ?? String(value["source"]);
       const workFormat = String(value["format"]) as InteractiveFormat;
       const savedView = isJsonObject(value["data"]) ? value["data"] : {};
       const snapshot = value["source"] === "www.doubao.com_renderer" ? text(savedView["snapshot"]) : undefined;
       const workFiles = snapshot ? files.filter(f => f["path"] !== snapshot) : files;
-      const inline = containerDisplay(value) === "box" && value["format"] === "html" && !(snapshot && savedView["display_mode"] === "source");
+      const inline = inlineWork(value) && !(snapshot && savedView["display_mode"] === "source");
+      if (inline && String(value["source"]).startsWith("chat.mistral.ai_")) host.dataset["workFormat"] = workFormat;
+      if (visual && inline) host.dataset["visualize"] = savedView["mode"] === "wide" ? "wide" : "inline";
       const readFile = async (path: string, signal: AbortSignal): Promise<InteractiveFile | undefined> => {
         const file = files.find(f => f["path"] === path), resource = resources.get(String(file?.["resource"]));
         if (!resource || resource["availability"] !== "embedded" || !this.#options.resolveResource) {
@@ -1109,10 +1310,20 @@ export class ConversationRenderer {
         const original = isJsonObject(resource["original"]) ? resource["original"] : {}, url = text(original["url"] ?? resource["original_url"]);
         return { path, mime: text(resource["mime"]) ?? "application/octet-stream", bytes, ...(url ? { aliases: [url] } : {}) };
       };
-      if (entry && workFormat === "html" && ["gemini.google.com_media", "www.doubao.com_media", "kimi.com_media"].includes(String(value["source"]))) {
-        return storedMediaBox({ document, language, signal: this.#abort.signal, entry, title, readFile,
+      if (entry && workFormat === "html" && ["chatgpt.com_media", "gemini.google.com_media", "www.doubao.com_media", "kimi.com_media", "grok.com_bot_voice"].includes(String(value["source"]))) {
+        const voice=value["source"]==="grok.com_bot_voice";
+        const label=voice&&savedView["synthesized"]?(language==="en"?"Synthesized voice memo":"原站合成语音"):voice?(language==="en"?"Voice memo":"语音备忘"):title;
+        const player=storedMediaBox({ offlineOnly:this.#options.workTrust?.level==="untrusted", document, language, signal: this.#abort.signal, entry, title: label, readFile,
           openPreview:path=>{const file=files.find(f=>f["path"]===path),id=String(file?.["resource"]),resource=resources.get(id);if(resource&&this.#options.resolveResource)this.#openFilePreview(resource,id,text(resource["name"])??title);},
           resolve: path => files.some(f => f["path"] === path) ? path : undefined, openExternal: url => this.#options.onOpenExternal?.(url) });
+        if(voice||value["source"]==="gemini.google.com_media")for(const f of files){
+          const id=String(f["resource"]),asset=resources.get(id);
+          if(asset&&/^(?:audio|video)\//u.test(String(asset["mime"]))&&asset["availability"]==="embedded"&&this.#options.onOpenResource){
+            const actions=element(document,"div","cloudig-media-actions");
+            actions.append(this.#resourceSaveButton(id,text(asset["name"])??label));player.append(actions);
+          }
+        }
+        return player;
       }
       const data = isJsonObject(value["data"]) ? value["data"] : {};
       const icons = Array.isArray(data["icons"]) ? data["icons"].filter(isJsonObject).flatMap(icon => typeof icon["name"] === "string" && typeof icon["path"] === "string" ? [{ name: icon["name"], path: icon["path"] }] : []) : [];
@@ -1120,29 +1331,33 @@ export class ConversationRenderer {
         const summary = element(document, "div", "cloudig-work-summary"), info = element(document, "div", "cloudig-file-info");
         // The runnable/read-view entry is an implementation detail, not the
         // name/type of a user's exported workbook or presentation.
-        const expected = /_slides$/u.test(String(value["source"])) ? /\.pptx$/iu : /_spreadsheet$/u.test(String(value["source"])) ? /\.xlsx$/iu : undefined;
+        const expected = /_(?:slides|presentation)$/u.test(String(value["source"])) ? /\.pptx$/iu : /_spreadsheet$/u.test(String(value["source"])) ? /\.xlsx$/iu : undefined;
         const originals = expected ? files.filter(f => expected.test(String(f["path"]))) : [];
         const primary = originals.length === 1 ? originals[0] : files.find(f => f["path"] === entry);
         const primaryPath = text(primary?.["path"]), originalType = primaryPath?.split(".").at(-1)?.toUpperCase();
         info.append(element(document, "h3", "cloudig-box-heading cloudig-work-title", title));
         if (primaryPath && primaryPath !== title && !primaryPath.startsWith("__cloudig_")) info.append(element(document, "p", "cloudig-work-description", primaryPath));
         info.append(element(document, "span", "cloudig-file-meta", [originals.length === 1 ? originalType : workFormat.toUpperCase(), workFiles.length > 1 ? `${workFiles.length} ${language === "en" ? "files" : "个文件"}` : ""].filter(Boolean).join(" · ")));
+        if (value["source"]==="muse.ai_space_build_completed" && savedView["server_backed"])
+          info.append(element(document, "p", "cloudig-work-description", language==="en" ? "Saved view. Live changes require Muse." : "显示保存时的内容，在线修改请前往 Muse。"));
         summary.append(resourceIcon(document, resourceKind(primaryPath ?? "", "")), info); host.append(summary);
       }
       if (entry && ["html", "react", "svg", "document", "slides", "design", "design-system"].includes(workFormat)) {
         const launch = () => {
           if (generation !== this.#generation || this.#abort.signal.aborted) return;
           let release: (() => void) | undefined;
-          const instance = openInteractiveWindow({ document, title, entry, format: workFormat, theme: this.#theme, themeRoot:this.#root, language, signal: this.#abort.signal,
+          const instance = openInteractiveWindow({workTrust:this.#options.workTrust, document, title, entry, format: workFormat, theme: this.#theme, themeRoot:this.#root, language, signal: this.#abort.signal,
             ...(this.#options.workRuntime ? { frameUrl: this.#options.workRuntime.frameUrl, opaqueOrigin: true } : {}),
             source: String(value["source"]), data, icons, ...(inline ? { inlineParent: host } : {}),
+            ...(workFormat==="document"&&workFiles.length===1&&/\.(?:md|markdown)$/iu.test(entry)
+              ? {renderPaper:(source:string)=>rich(document,this.#runtime.renderMarkdown(source),"cloudig-rich cloudig-paper",true)} : {}),
             onClose: () => { if (release) { const at = this.#releases.indexOf(release); if (at >= 0) this.#releases.splice(at, 1); } },
             stateKey: JSON.stringify([this.#view?.["conversation_id"] ?? this.#view?.["archive"], block["anchor"], value["source"], files.map(f => [f["path"], resources.get(String(f["resource"]))?.["sha256"] ?? f["resource"]])]),
             readFiles: async signal => {
               const output = await mapInteractiveAssets(workFiles, signal, file => readFile(String(file["path"]), signal));
               return output.filter((file): file is InteractiveFile => file !== undefined);
             },
-            dependencies: (files, signal, format) => loadInteractiveDependencies(files, signal, this.#options.workRuntime?.dependencies ?? new URL("/runtime/dependencies/", document.baseURI).href, format)
+            dependencies: (files, signal, format) => loadInteractiveDependencies(files, signal, this.#options.workRuntime?.dependencies ?? new URL("/runtime/dependencies/", document.baseURI).href, format, String(value["source"]))
           }); release = instance.close; this.#releases.push(release);
         };
         if (inline) launch();
@@ -1182,16 +1397,80 @@ export class ConversationRenderer {
     return element(this.#root.ownerDocument, "div", "cloudig-unknown");
   }
 
+  #appendMarks(target: HTMLElement, raw: JsonObject[string] | undefined): void {
+    if (!Array.isArray(raw) || !raw.length) return;
+    const doc=target.ownerDocument, en=this.#options.language==="en";
+    const strip=element(doc,"div","cloudig-source-marks");
+    for (const mark of raw.filter(isJsonObject)) {
+      const symbol=text(mark["value"]) ?? (mark["kind"]==="like" ? "👍" : "👎");
+      const authors=Array.isArray(mark["authors"])?mark["authors"].filter(isJsonObject):[];
+      const lines=authors.map(a=>{
+        const role=a["role"]==="assistant" ? (en?"Assistant":"智能") : a["role"]==="user" ? (en?"User":"用户") : text(a["role"]);
+        const when=text(a["created_at"]);
+        return [text(a["name"])??role,when&&(this.#options.formatTimestamp?.(when)??when)].filter(Boolean).join(" · ");
+      }).filter(Boolean);
+      const count=Number(mark["count"]??authors.length);
+      const pill=element(doc,"span","cloudig-source-mark",symbol+" "+count);
+      if (lines.length<count) lines.push(en?"Not all authors are recorded":"原记录未列出全部标记者");
+      if (lines.length) { pill.title=lines.join("\n"); pill.setAttribute("aria-label",pill.textContent+" · "+lines.join(", ")); pill.tabIndex=0; }
+      strip.append(pill);
+    }
+    target.append(strip);
+  }
+
+  #appendLinks(body: HTMLElement, message: JsonObject, tail = false): void {
+    const en = this.#options.language === "en";
+    const follow = (key: string | undefined, label: string, excerpt?: string, relation?: string) => {
+      const item = element(body.ownerDocument,"button","cloudig-message-link",label);
+      item.type = "button";
+      if (relation) item.dataset["relation"] = relation;
+      if (excerpt?.trim()) {
+        const words = element(body.ownerDocument,"span","cloudig-message-excerpt",key ? excerpt.replace(/\s+/gu," ").trim() : excerpt);
+        item.append(words);
+        if (!key) item.classList.add("cloudig-saved-quote");
+      }
+      if (key && this.#options.onFollowMessage) item.addEventListener("click",()=>this.#options.onFollowMessage!(key));
+      else item.disabled = true;
+      if (tail) item.classList.add("cloudig-child-count");
+      body.append(item);
+    };
+    if (tail) {
+      const count = Number(message["discussion_count"]);
+      if (message["first_child"] && count) follow(text(message["first_child"]),
+        en ? "↳ " + count + (count === 1 ? " related message" : " related messages") : "↳ " + count + " 条关联消息");
+      return;
+    }
+    const inside = text(message["inside"]), original = text(message["included_id"]);
+    const refs = Array.isArray(message["refs"]) ? message["refs"].filter(isJsonObject) : [];
+    if (inside && message["discussion_start"] && !refs.some(r => r["id"] === inside)) {
+      const parent = isJsonObject(message["parent_preview"]) ? message["parent_preview"] : {};
+      follow(parent["missing"] ? undefined : inside, "↳ " + (text(parent["name"]) ?? (en ? "Parent message" : "上文")), text(parent["excerpt"]));
+    }
+    if (original) {
+      const source = isJsonObject(message["original_preview"]) ? message["original_preview"] : {};
+      follow(original, en ? "↗ Original message" : "↗ 原消息", text(source["excerpt"]));
+    }
+    for (const ref of refs) {
+      // A transport ID without a local target or captured quote offers no
+      // readable context and no possible navigation. Keep it in the record.
+      if (ref["missing"] && !text(ref["excerpt"])) continue;
+      const who = text(ref["name"]) ?? (en ? "original message" : "原消息");
+      follow(ref["missing"] ? undefined : text(ref["id"]), (en ? "↩ Reply to " : "↩ 回复 ") + who, text(ref["excerpt"]), text(ref["kind"]));
+    }
+  }
+
   #renderMessage(message: JsonObject, generation: number, summaryOwner?: ReturnType<typeof details>): HTMLElement {
     const document = this.#root.ownerDocument;
     const party = isJsonObject(message["party"]) ? message["party"] : {};
     const role = text(party["role"]) ?? "other";
-    const blocks = Array.isArray(message["blocks"]) ? message["blocks"].filter(isJsonObject) : [];
-    const systemParty = (block: JsonObject): JsonObject | undefined => {
+    const original = Array.isArray(message["blocks"]) ? message["blocks"].filter(isJsonObject) : [];
+    const blocks = role==="assistant" && original.some(b=>b["respondent"]) ? original.flatMap(submittedTurns) : original;
+    const blockParty = (block: JsonObject): JsonObject | undefined => {
       const value = isJsonObject(block["value"]) ? block["value"] : {};
-      return isJsonObject(value["party"]) && value["party"]["role"] === "system" ? value["party"] : undefined;
+      const author = value["party"];
+      return isJsonObject(author) && (author["role"] === "system" || author["role"] === "user") && author["role"] !== role ? author : undefined;
     };
-    if (role !== "system" && blocks.some(systemParty)) {
+    if (role !== "system" && blocks.some(blockParty)) {
       // One canonical message/branch anchor, several independent visual nodes.
       // Never wrap a platform message in the user's speech bubble or change
       // stored message IDs to achieve a reading layout.
@@ -1203,11 +1482,14 @@ export class ConversationRenderer {
       const flush = () => {
         if (!run.length) return;
         const segment: JsonObject = { ...message, anchor: `${anchor}-part-${++part}`, party: runParty, blocks: run };
-        if (runParty["role"] === "system") { delete segment["model"]; delete segment["timestamp"]; }
+        if (part>1) for(const k of ["marks","refs","inside","included_id","first_child","discussion_count"])delete segment[k];
+        if (runParty !== party || part > 1) {
+          for (const k of ["model","timestamp","request_mode","branch_controls","assistant_continuation","process_continuation"]) delete segment[k];
+        }
         envelope.append(this.#renderMessage(segment, generation)); run = [];
       };
       for (const [index, block] of blocks.entries()) {
-        const nextParty = systemParty(block) ?? party;
+        const nextParty = blockParty(block) ?? party;
         if (nextParty["role"] !== runParty["role"] || nextParty["name"] !== runParty["name"]) flush();
         runParty = nextParty;
         run.push({ ...block, anchor: text(block["anchor"]) ?? `${anchor}-process-${index + 1}` });
@@ -1224,27 +1506,12 @@ export class ConversationRenderer {
     const header = element(document, "header", "cloudig-message-header");
     const identity = element(document, "button", "cloudig-message-identity");
     identity.type = "button";
-    if (role === "system") { identity.disabled = true; identity.title = text(party["name"]) ?? this.#labels.systemParty; }
-    else identity.addEventListener("click", () => this.#options.onEditIdentity?.(role));
-    const avatarReference = text(party["avatar"]);
-    if (role === "system" && !avatarReference) {
-      const avatarHost = element(document, "span", "cloudig-avatar cloudig-system-avatar");
-      const image = element(document, "img"); image.src = "/assets/identity/System-Avatar.svg"; image.alt = "";
-      avatarHost.append(image); identity.append(avatarHost);
-    }
-    if (!continuation && avatarReference && this.#options.resolveAvatar) {
-      const avatarHost = element(document, "span", "cloudig-avatar");
-      if (party["avatar_variant"] === "agent-instance") avatarHost.classList.add("cloudig-agent-avatar");
-      identity.append(avatarHost);
-      void this.#resolveAvatar(avatarReference).then((resolved) => {
-        if (generation !== this.#generation || this.#abort.signal.aborted) {
-          return;
-        }
-        const image = element(document, "img");
-        image.alt = "";
-        image.src = resolved.url;
-        avatarHost.replaceChildren(image);
-      }).catch(() => undefined);
+    if (role === "system" || role === "tool") {
+      identity.disabled = true;
+      identity.title = text(party["name"]) ?? (role === "system" ? this.#labels.systemParty : this.#labels.toolParty);
+    } else identity.addEventListener("click", () => this.#options.onEditIdentity?.(role));
+    if (!continuation && !processContinuation && (party["avatar"] || role === "tool" || role === "system")) {
+      this.#appendAvatar(identity, party, generation, false);
     }
     const fallbackName = role === "system"
       ? this.#labels.systemParty
@@ -1279,12 +1546,18 @@ export class ConversationRenderer {
     }
     if (header.childElementCount > 0) article.append(header);
     const body = element(document, "div", "cloudig-message-content");
+    this.#appendLinks(body,message);
+    if (message["inside"]) {
+      article.classList.add("cloudig-child-message");
+      article.style.setProperty("--discussion-level",String(Math.min(3,Number(message["level"])||1)));
+    }
     // Derived navigation over canonical calls in this message only. No stored
     // presentation protocol, platform-name switch, copied code or execution.
     const analysisCalls = new Set(blocks.flatMap(block => {
       const v = isJsonObject(block["value"]) ? block["value"] : {};
       return v["type"] === "tool" && v["kind"] === "call" && text(v["call"]) && /^python(?:\.|$)/u.test(text(v["name"]) ?? "") ? [String(v["call"])] : [];
     }));
+    const deliveries:{name:string;node:HTMLElement}[]=[];
     const analysisNodes = new Map<string, HTMLElement[]>();
     let processRun: Array<{ node: HTMLElement; block: JsonObject }> = [];
     const flushProcess = () => {
@@ -1296,13 +1569,22 @@ export class ConversationRenderer {
         const count = processRun.reduce((total, item) => total + Number(item.node.dataset["summaryCount"] ?? 1), 0);
         const group = details(document, `cloudig-process-group${contextOnly ? " cloudig-platform-context-group" : ""}`, `${groupTitle} · ${count}`, processRun.every(item => item.block["collapsed"] === true));
         group.body.append(...processRun.map(item => item.node)); body.append(group.root);
-        this.#defer(group, () => { for (const sequence of group.body.querySelectorAll<HTMLDetailsElement>(".cloudig-summary-sequence")) sequence.open = true; });
+        this.#defer(group, () => { for (const sequence of group.body.querySelectorAll<HTMLDetailsElement>(".cloudig-summary-sequence,.cloudig-tool-image")) sequence.open = true; });
       } else body.append(...processRun.map(item => item.node));
       processRun = [];
     };
     for (let index = 0; index < blocks.length; index += 1) {
       const block = blocks[index]!;
       const value = isJsonObject(block["value"]) ? block["value"] : {};
+      const prev=blocks[index-1]?.["value"];
+      // Legacy Work archives emitted a second, display-only receipt for a list
+      // already preserved as a tool call. Keep standalone or richer evidence.
+      if(value["source"]==="chat.mistral.ai_schedule"&&isJsonObject(value["data"])&&value["data"]["operation"]==="list"&&
+         Object.keys(value["data"]).every(k=>k==="operation"||k==="outcome")&&isJsonObject(prev)&&prev["type"]==="tool"&&
+         (prev["name"]==="scheduled_tasks_list"||prev["recipient"]==="scheduled_tasks_list"||prev["recipient"]==="tool:scheduled_tasks_list"||prev["title"]==="scheduled_tasks_list"))continue;
+      if(value["type"]==="attachment" && isJsonObject(prev) && prev["source"]==="gemini.google.com_media" &&
+          Array.isArray(prev["files"]) && prev["files"].some(f=>isJsonObject(f)&&f["resource"]===value["resource"]&&String(f["path"]).startsWith("media/")) &&
+          resourceMap(block).get(String(value["resource"]))?.["availability"]==="embedded")continue;
       if (summaryOwner && isSummaryView(block)) {
         const entry = this.#summaryEntry(block, summaryOwner); entry.id = text(block["anchor"]) ?? `${article.id}-process-${index + 1}`;
         entry.dataset["category"] = "reasoning"; body.append(entry); continue;
@@ -1320,6 +1602,26 @@ export class ConversationRenderer {
       const nextValue = next && isJsonObject(next["value"]) ? next["value"] : undefined;
       const imageName = text(value["alt"]) ?? resourceMap(block).get(String(value["resource"]))?.["name"];
       const attachmentName = next && nextValue ? resourceMap(next).get(String(nextValue["resource"]))?.["name"] : undefined;
+      // A cover describes the immediately following attachment. Its glyph and
+      // previews are presentation only. Keep all actions on the original file.
+      if (value["source"] === "muse.ai_file_cover" && isJsonObject(value["data"])
+        && next && nextValue?.["type"] === "attachment" && text(value["data"]["name"])
+        && [nextValue["text"],attachmentName].includes(value["data"]["name"])) {
+        const card = this.#renderAttachment(next,nextValue);
+        const cover = this.#renderBlock(block,generation,index+1,false);
+        const icon = cover.querySelector(".cloudig-muse-icon");
+        const file = card.querySelector(".cloudig-file-icon");
+        if (icon && file) file.replaceWith(icon);
+        if (cover.childElementCount) {
+          const face = card.matches(".cloudig-attachment") ? card : card.querySelector(".cloudig-attachment");
+          (face ?? card).append(cover);
+        }
+        flushProcess();
+        card.dataset["category"]="content";
+        body.append(card);
+        index++;
+        continue;
+      }
       if (value["type"] === "image" && value["purpose"] === "attachment-thumbnail"
         && nextValue?.["type"] === "attachment" && imageName && imageName === attachmentName) {
         const card = this.#renderAttachment(next!, nextValue);
@@ -1331,12 +1633,45 @@ export class ConversationRenderer {
         continue;
       }
       const rendered = this.#renderBlock(block, generation, index + 1, role === "user");
+      if(value["type"]==="attachment"){
+        const file=resourceMap(block).get(String(value["resource"]));
+        if(file)deliveries.push({name:text(file["name"])??"",node:rendered});
+      }
+      // The source can include a missing-image slot in the prose and the
+      // corresponding resource immediately after it. Keep its original position.
+      if (value["type"] === "html" && next && nextValue?.["type"] === "image") {
+        const file = resourceMap(next).get(String(nextValue["resource"]));
+        if (file?.["availability"] === "missing" && text(file["name"])) {
+          const slots = [...rendered.querySelectorAll(".image-fallback")].filter(n =>
+            !n.childElementCount && n.textContent?.trim() === file["name"]);
+          if (slots.length === 1) {
+            slots[0]!.replaceWith(this.#renderImage(next, nextValue, generation, role === "user"));
+            index++;
+          }
+        }
+      }
+      // Some HTML exports carry the same quote twice: a leading local link
+      // and a structured reply. Only remove a proven copy of that exact link.
+      if (value["type"] === "html" && Array.isArray(message["refs"])) {
+        const link = rendered.firstElementChild;
+        if (link?.matches("a.cg-quote[href^='#cg-']")) {
+          const id = link.getAttribute("href")!.slice("#cg-".length);
+          const snippet = link.textContent?.replace(/\s+/gu," ").trim();
+          if (snippet && message["refs"].filter(isJsonObject).some(ref=>ref["id"]===id &&
+              text(ref["excerpt"])?.replace(/\s+/gu," ").trim().startsWith(snippet))) {
+            link.remove();
+            if (!rendered.childElementCount && !rendered.textContent?.trim()) continue;
+          }
+        }
+      }
       const category = text(block["category"]) ?? "content";
       rendered.dataset["category"] = category;
+      const display = containerDisplay(value);
+      if (display) rendered.dataset["contentDisplay"] = display;
       if (category !== "content") rendered.id = text(block["anchor"]) ?? `${article.id}-process-${index + 1}`;
       const call = text(value["call"]);
       if (value["type"] === "tool" && call && analysisCalls.has(call)) analysisNodes.set(call, [...analysisNodes.get(call) ?? [], rendered]);
-      if (["reasoning", "tool", "references"].includes(category) && !rendered.classList.contains("cloudig-schedule")) processRun.push({ node: rendered, block });
+      if (!containerDisplay(value) && ["reasoning", "tool", "references"].includes(category) && !rendered.classList.contains("cloudig-schedule")) processRun.push({ node: rendered, block });
       else { flushProcess(); body.append(rendered); }
     }
     flushProcess();
@@ -1362,13 +1697,62 @@ export class ConversationRenderer {
       }
       body.append(actions);
     }
+    if (message["inside"] || message["has_children"] || message["included_id"]) article.dataset["discussionBreak"]="true";
+    const style=this.#chatStyle;
+    if (style && !processContinuation && !summaryOwner && (role === "user" || role === "assistant")) {
+      const roles=style["bubble_roles"];
+      const bubble=Array.isArray(roles) && roles.includes(role);
+      if (!bubble) article.classList.add("cloudig-unboxed");
+      else {
+        const header=this.#view?.["header"];
+        const declared=isJsonObject(header) && isJsonObject(header["style"]);
+        // Timeline users already have a full-width shell. Legacy Muse
+        // records retain their independent cards until a style is declared.
+        if (style["message_alignment"]==="duet" || role==="assistant" || (!declared && this.#museChat))
+          groupSpeech(body, this.#museChat, declared);
+      }
+    }
+    // A local path in Markdown is never a navigation target. A complete
+    // manifest within this reply can point to the corresponding saved card.
+    if(deliveries.length>1)for(const table of body.querySelectorAll(".cloudig-rich table")){
+      const cells=Array.from(table.querySelectorAll("td")).filter(td=>td.childElementCount===0 && sandboxCell(td.textContent??""));
+      const files=downloadInventory(cells.map(td=>td.textContent??""),deliveries,f=>f.name);
+      if(!files)continue;
+      cells.forEach((td,index)=>{
+        const file=files[index]!;
+        const jump=element(document,"button","cloudig-delivery-jump",file.name);
+        jump.type="button";
+        jump.title=this.#options.language==="en"?"Go to file":"定位到文件";
+        jump.addEventListener("click",()=>{
+          file.node.tabIndex=-1;
+          file.node.focus({preventScroll:true});
+          file.node.scrollIntoView({block:"center"});
+        });
+        td.replaceChildren(jump);
+      });
+    }
+    if (message["first_child"]) this.#appendLinks(body,message,true);
     article.append(body);
+    this.#appendMarks(article,message["marks"]);
     return article;
+  }
+
+  get #chatStyle(): JsonObject | undefined {
+    const header=this.#view?.["header"];
+    if (!isJsonObject(header)) return;
+    if (isJsonObject(header["style"])) return header["style"];
+    return this.#museChat ? {message_alignment:"timeline",bubble_roles:["user","assistant"]} : undefined;
+  }
+
+  get #museChat(): boolean {
+    const header = this.#view?.["header"];
+    return isJsonObject(header) && header["platform"] === "muse";
   }
 
   #appendMessages(list: Element, messages: JsonObject[], generation: number): void {
     const processCategories = new Set(["reasoning", "reasoning_summary", "tool", "references", "status", "search", "citations"]);
     const processOnly = (message: JsonObject): boolean => {
+      if (message["marks"] || message["refs"] || message["discussion_start"] || message["included_id"] || message["has_children"]) return false;
       if (Array.isArray(message["branch_controls"]) && message["branch_controls"].length) return false;
       const party = isJsonObject(message["party"]) ? message["party"] : {};
       const role = text(party["role"]);
@@ -1377,7 +1761,7 @@ export class ConversationRenderer {
       // System and tool records are transport/process material by definition;
       // even a lone record must be folded so it cannot become a full-height
       // article between two authored turns.
-      if (role === "system" || role === "tool") return true;
+      if (role === "system" || role === "tool") return !blocks.some(b=>isJsonObject(b["value"])&&b["value"]["type"]==="box");
       if (role !== "assistant" || text(message["summary_sequence"])) return false;
       const categories = blocks.map(block => {
         const value = isJsonObject(block["value"]) ? block["value"] : {};
@@ -1391,13 +1775,21 @@ export class ConversationRenderer {
       const sourceMessage = messages[index]!;
       if (processOnly(sourceMessage)) {
         let end = index + 1;
-        while (end < messages.length && processOnly(messages[end]!)) end += 1;
-        if (end > index) {
+        while (end < messages.length && messages[end]!["inside"]===sourceMessage["inside"] && processOnly(messages[end]!)) end += 1;
+        if (end > index + 1 || !loneReasoningLabel(sourceMessage)) {
           this.#summaryTail = undefined;
           const processMessages = messages.slice(index, end);
           const expanded = processMessages.some(source => (Array.isArray(source["blocks"]) ? source["blocks"].filter(isJsonObject) : []).some(block => block["collapsed"] === false));
           const group = details(this.#root.ownerDocument, "cloudig-process cloudig-process-group cloudig-tool-message-group", `${this.#labels.processGroup ?? this.#labels.toolActivity} · ${end - index}`, !expanded);
+          if (this.#museChat && processMessages.length === 1 && isJsonObject(sourceMessage["party"]) && sourceMessage["party"]["role"] === "system") {
+            const blocks = sourceMessage["blocks"];
+            const status = Array.isArray(blocks) && blocks.length === 1 && isJsonObject(blocks[0]) ? blocks[0]["value"] : undefined;
+            if (isJsonObject(status) && status["type"] === "status" && text(status["title"])) {
+              group.root.querySelector(".cloudig-fold-label")!.textContent = String(status["title"]);
+            }
+          }
           const axisRow = element(this.#root.ownerDocument, "section", "cloudig-process-axis-row");
+          if(sourceMessage["inside"])axisRow.classList.add("cloudig-child-message");
           this.#appendProcessIdentity(group.root, processMessages, generation, axisRow);
           for (let offset = index; offset < end; offset += 1) {
             const source = messages[offset]!;
@@ -1420,7 +1812,11 @@ export class ConversationRenderer {
         ? { ...sourceMessage, assistant_continuation: false } : sourceMessage;
       const key = text(message["summary_sequence"]), blocks = Array.isArray(message["blocks"]) ? message["blocks"].filter(isJsonObject) : [];
       if (!key || !blocks.length || !blocks.every(isSummaryView) || Array.isArray(message["branch_controls"])) {
-        this.#summaryTail = undefined; list.append(this.#renderMessage(message, generation)); continue;
+        this.#summaryTail = undefined;
+        const article = this.#renderMessage(message, generation);
+        if (this.#museChat || this.#chatStyle?.["message_alignment"] === "duet") chatHeading(list,article,this.#options.language === "en");
+        list.append(article);
+        continue;
       }
       if (this.#summaryTail?.key !== key) {
         const wrapper = element(this.#root.ownerDocument, "section", "cloudig-summary-messages");
@@ -1437,6 +1833,41 @@ export class ConversationRenderer {
     }
   }
 
+  #workspace(files: JsonObject[]): HTMLElement {
+    const doc = this.#root.ownerDocument, en = this.#options.language === "en";
+    const section = element(doc, "section", "cloudig-workspace");
+    section.append(element(doc, "p", "cloudig-workspace-note", en
+      ? "Muse combines main and side chats in this export. Messages appear in export order."
+      : "Muse 官方导出将主聊与旁聊合在一起。以下按原导出顺序显示。"));
+    if (!files.length) return section;
+    const root = details(doc, "cloudig-workspace-root", (en ? "Workspace files" : "工作区文件") + " · " + files.length, true);
+    this.#defer(root, () => {
+      const folders = new Map<string, HTMLElement>();
+      for (const file of files) {
+        const original = file["original"];
+        if (!isJsonObject(original) || typeof original["name"] !== "string") continue;
+        const parts = original["name"].split("/").slice(1,-1);
+        let parent = root.body, path = "";
+        for (const part of parts) {
+          path += "/" + part;
+          let folder = folders.get(path);
+          if (!folder) {
+            const group = details(doc,"cloudig-workspace-folder",part,true);
+            folder = group.body;
+            folders.set(path,folder);
+            parent.append(group.root);
+          }
+          parent = folder;
+        }
+        const card = this.#renderAttachment({resources:[file]}, {resource:file["id"]!});
+        card.title = original["name"];
+        parent.append(card);
+      }
+    });
+    section.append(root.root);
+    return section;
+  }
+
   render(view: JsonObject): void {
     this.#release();
     this.#generation += 1;
@@ -1445,13 +1876,48 @@ export class ConversationRenderer {
     this.#root.dataset["theme"] = this.#theme;
     this.#view = view;
     const list = element(this.#root.ownerDocument, "div", "cloudig-message-list");
+    const style=this.#chatStyle;
+    if (style?.["message_alignment"] === "duet") {
+      list.classList.add("cloudig-muse-chat","cloudig-duet");
+      // The source palette stays in the archive. Reader uses the same
+      // platform and theme as a regular conversation, including on theme changes.
+    } else if (!isJsonObject(isJsonObject(view["header"]) ? view["header"]["style"] : undefined) && this.#museChat) {
+      list.classList.add("cloudig-muse-chat");
+    } else if (Array.isArray(style?.["bubble_roles"]) && style["bubble_roles"].includes("assistant")) {
+      list.classList.add("cloudig-timeline-speech");
+    }
     const messages = Array.isArray(view["messages"]) ? view["messages"].filter((entry): entry is JsonObject => isJsonObject(entry)) : [];
+    if(isJsonObject(view["header"]))this.#appendMarks(list,view["header"]["marks"]);
     this.#appendMessages(list, messages, generation);
     this.#root.replaceChildren(list);
+    if (Array.isArray(view["workspace_files"])) this.#root.prepend(this.#workspace(view["workspace_files"].filter(isJsonObject)));
+    if (Array.isArray(view["conversation_art"])) {
+      const doc = this.#root.ownerDocument, en = this.#options.language === "en";
+      const strip = element(doc, "div", "cloudig-conversation-art");
+      for (const asset of view["conversation_art"].filter(isJsonObject)) {
+        const label = text(asset["caption"]) || (en ? "Channel" : "频道");
+        const frames = asset["frames"];
+        if (!isJsonObject(frames)) {
+          strip.append(this.#renderImage({ resources: [asset] }, { resource: asset["id"]!, alt: label }, generation),
+            element(doc, "span", "", label));
+          continue;
+        }
+        const title = en ? "Animation frames" : "动作图集";
+        const album = details(doc, "cloudig-portrait-album", title, true);
+        const thumbnail = element(doc, "span", "cloudig-portrait-thumb");
+        void this.#resolvedImage(thumbnail, asset, "image", label, generation);
+        album.root.querySelector("summary")!.prepend(thumbnail, element(doc, "span", "cloudig-portrait-title", label));
+        this.#defer(album, () => album.body.append(
+          this.#renderImage({ resources: [frames] }, { resource: frames["id"]!, alt: title }, generation, true)
+        ));
+        strip.append(album.root);
+      }
+      this.#root.prepend(strip);
+    }
     const images = Array.isArray(view['conversation_images']) ? view['conversation_images'].filter(isJsonObject) : [];
     if (images.length) {
       const en = this.#options.language === 'en';
-      const gallery = details(this.#root.ownerDocument, 'cloudig-conversation-images', `${en ? 'Conversation images' : '会话附图'} · ${images.length}`, true);
+      const gallery = details(this.#root.ownerDocument, 'cloudig-conversation-images', `${en ? 'Conversation images' : '对话附图'} · ${images.length}`, true);
       this.#defer(gallery, () => {
         gallery.body.append(element(this.#root.ownerDocument, 'p', 'cloudig-conversation-images-note', en
           ? 'Images saved with this conversation without an available message location.' : '随本篇保存、但无法定位到原消息的图片。'));

@@ -12,8 +12,11 @@ internal static class DownloadChecks
     public static async Task LiveAsync(string root) {
         root=Path.GetFullPath(root);Require(root.StartsWith(Path.GetFullPath("tests/private")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)&&!Directory.Exists(root),"Use a new private root");
         var client=new ExampleDownloadClient();
+        var path=Path.GetFullPath("artifacts/v1-desktop/app/app/web/pages/document/content/examples.json");
+        using var doc=JsonDocument.Parse(await File.ReadAllBytesAsync(path));
+        var sample=doc.RootElement.GetProperty("examples").EnumerateArray().MinBy(x=>x.GetProperty("html").GetProperty("bytes").GetInt32());
         foreach(var format in new[]{"html","json"}) {
-            var result=await client.DownloadAsync(Path.GetFullPath("artifacts/v1-desktop/app/app/web/pages/document/content/examples.json"),root,"example-22b6862f799872aeff0b",format,null,default);
+            var result=await client.DownloadAsync(path,root,sample.GetProperty("id").GetString()!,format,null,default);
             Console.WriteLine(JsonSerializer.Serialize(result));
         }
     }

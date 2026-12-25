@@ -17,7 +17,7 @@ test("captured Marp recipe preserves generated source CSS, then theme overlay; s
  const projected=projectMistralSlides(raw,resources,pool);assert(projected);
  for(const theme of ["dawn","star-night"]){const dom=new JSDOM('<!doctype html>');
  const input={protocol:INTERACTIVE_PROTOCOL,token:"test",source:"chat.mistral.ai_slides",format:"slides",entry:"original.md",data:{...projected.data,rendered_file:projected.entry},theme,language:"en",state:{},files:[{path:"original.md",mime:"text/markdown",bytes:new TextEncoder().encode(source).buffer},...projected.files.map(f=>{const r=pool.values.find(r=>r.id===f.resource),bytes=Buffer.from(r.data_base64.join(""),"base64");return {path:f.path,mime:r.mime,bytes:Uint8Array.from(bytes).buffer}})]};
- const html=prepareInteractiveHtml(input,dom.window.document,()=>"blob:local"),out=new JSDOM(html).window.document;
+ const html=await prepareInteractiveHtml(input,dom.window.document,()=>"blob:local"),out=new JSDOM(html).window.document;
  assert.equal(out.querySelectorAll('.saved-slide').length,2);assert.match(out.querySelector('.saved-slide').textContent,/Original title/u);
  assert.ok(html.includes('#123456'));assert.ok(html.includes('#abcdef'));assert.ok(!html.includes('./default.css'));assert.ok(!html.includes('window.EVIL=1'));
  assert.ok(!out.querySelector('#cloudig-file-preview'));assert.equal(out.querySelector('.saved-slide').getAttribute('data-width'),'1280');

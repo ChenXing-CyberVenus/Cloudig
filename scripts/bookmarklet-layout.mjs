@@ -12,11 +12,20 @@ export const bookmarkletPlatforms = Object.freeze([
   "qwen",
   "zai",
   "yuanbao",
-  "claude"
+  "claude",
+  "muse"
 ]);
 
 const stateSet = new Set(bookmarkletStates);
 const platformSet = new Set(bookmarkletPlatforms);
+
+// New platform under evaluation: keep the pair together, outside the released profiles.
+export const platformTrials = Object.freeze(["light", "full"].map(profile => Object.freeze({
+  id: "muse:" + profile, platform: "muse", profile, label: "Muse " + profile,
+  version: "1.0.12-" + profile, buildFlags: Object.freeze(["--temml"]),
+  source: bookmarkletPath("candidate","muse","muse-" + profile + ".js"),
+  min: bookmarkletPath("candidate","muse","muse-" + profile + ".min.js")
+})));
 
 function leafName(filePath) {
   const normalized = String(filePath).replaceAll("\\", "/");
@@ -35,6 +44,10 @@ export function bookmarkletPath(state, platform, filePath) {
 
 export function versionedBookmarkletName(filePath, version) {
   const filename = leafName(filePath);
+  const muse = /^muse-(light|full)(\.min)?\.js$/.exec(filename);
+  if (muse && /^\d+\.\d+\.\d+-(light|full)$/.test(version) && version.endsWith("-" + muse[1])) {
+    return "muse-" + muse[1] + "-" + version.split("-")[0] + (muse[2] || "") + ".js";
+  }
   if (!version || !filename.includes("-GPT-5.6-Sol")) {
     throw new Error(`Cannot freeze bookmarklet filename: ${filePath}`);
   }
@@ -81,7 +94,7 @@ export const claudeLayoutVariants = Object.freeze([
   claudeVariant(
     "candidate",
     "light",
-    "1.1.111-light",
+    "1.1.164-light",
     "2026-07-28_Claude会话导出HTML轻量书签-1.1.4-light-GPT-5.6-Sol.js",
     "2026-07-28_Claude会话导出HTML轻量书签单行版-1.1.4-light-GPT-5.6-Sol.min.js"
   )

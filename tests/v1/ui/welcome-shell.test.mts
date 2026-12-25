@@ -73,9 +73,9 @@ test("Startup paints the original sun before releasing native Library initializa
   assert.doesNotMatch(native, /DefaultBackgroundColor = System.Drawing.Color.White/u);
   const position = (text: string) => { const value = native.indexOf(text); assert(value >= 0, `Missing startup operation: ${text}`); return value; };
   const navigate = position("WebView.Source ="), loading = position("await _loadingVisible.Task");
-  assert.ok(position("new StartupSunAnimation(StartupSun)") < position("webview-environment-starting"), "The native GIF must exist before browser initialization");
+  assert.ok(position("new StartupSunAnimation(StartupSun)") < position("InitializeBrowserAsync()"), "The native GIF must exist before browser initialization");
   assert.ok(position('TraceVisualAudit("native-loading-visible"') < position("await _prepareStorage()"), "Storage probes must follow the native loading frame, not hide window creation");
-  assert.ok(position("await _prepareStorage()") < position("webview-environment-starting"), "WebView and Engine must still wait for successful storage/move preparation");
+  assert.ok(position("await _prepareStorage()") < position("InitializeBrowserAsync()"), "WebView and Engine must still wait for successful storage/move preparation");
   const app = await readFile(path.join(root, "src/desktop/Cloudig.Desktop/App.xaml.cs"), "utf8");
   const earlyStartup = app.slice(app.indexOf("protected override async void OnStartup"), app.indexOf("private static async Task<bool> PrepareStorageAsync"));
   assert.doesNotMatch(earlyStartup, /PortableStorageBoundary\.Verify|PortableMoveStartup\.ResolveAsync/u, "Pre-window startup must not perform write probes or move recovery");
@@ -85,7 +85,7 @@ test("Startup paints the original sun before releasing native Library initializa
   assert.doesNotMatch(probes, /\.Flush\(true\)|FileOptions\.WriteThrough/u, "Disposable permission probes cannot force physical disk flushes");
   assert.ok(navigate < loading);
   assert.ok(loading < position("await InitializeLibraryAsync()"));
-  assert.ok(position("Task.WhenAll(environmentTask, PrepareEngineAsync())") < navigate);
+  assert.ok(position("Task.WhenAll(InitializeBrowserAsync(), PrepareEngineAsync())") < navigate);
   assert.ok(position("BindLocalContent();") < navigate, "Program and runtime content must be served before navigation");
   assert.doesNotMatch(native.slice(native.indexOf("private async Task PrepareEngineAsync()"), native.indexOf("private async Task InitializeLibraryAsync()")), /library\.startup\.recover|library\.create|PortableStorageBoundary\.Verify/u, "Preparing the transport cannot repeat permission probes or start recovery before the loading frame");
   assert.match(native, /if \(!await _libraryReady.Task\)/u);

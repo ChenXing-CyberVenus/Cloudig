@@ -1,3 +1,4 @@
+import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -56,7 +57,7 @@ test("Claude native themes bind exact occurrences across messages and retain hid
       await writeFile(scope.file,html(manifest(profile,format),payload,""));
       const e=await extractHtmlRecord({filePath:scope.file,temporaryRoot:scope.base});
       const c=assembleConversationRecord({...e,parserVersion:"1.1.57",timestamp:"2026-11-16T00:00:00Z"});
-      const diagrams=((c["messages"] as JsonObject)["items"] as JsonObject[]).flatMap(m=>(m["content"] as JsonObject[]).filter(b=>b["type"]==="diagram"));
+      const diagrams=(messageDefinitions(c)).flatMap(m=>(m["content"] as JsonObject[]).filter(b=>b["type"]==="diagram"));
       assert.equal(diagrams.length,3);
       const resources=new Map((c["resources"] as JsonObject[]).map(r=>[r["id"],r]));
       for(const [i,b] of diagrams.entries())for(const [j,theme] of ["light","dark"].entries())assert.deepEqual(resources.get((b["rendered_themes"] as JsonObject)[theme])?.["data_base64"],[expected[i]![j]]);
@@ -78,7 +79,7 @@ test("Claude HTML flags retain platform identity and raw future fields across al
       await writeFile(scope.file, html(header, payload, ""));
       const parsed = await extractHtmlRecord({ filePath: scope.file, temporaryRoot: scope.base });
       const record = assembleConversationRecord({ ...parsed, parserVersion: "1.1.39", timestamp: "2026-10-21T00:00:00.000Z" });
-      const blocks = ((record["messages"] as JsonObject)["items"] as JsonObject[])[1]!["content"] as JsonObject[];
+      const blocks = (messageDefinitions(record))[1]!["content"] as JsonObject[];
       const notice = blocks.find(b => b["title"] === "Claude platform flag")!;
       assert(notice); assert.deepEqual(JSON.parse(String(notice["text"])), rawFlag);
       const identity = (record["identity"] as JsonObject[]).find(f => f["source_id"] === notice["speaker"]);
@@ -104,7 +105,7 @@ test("Cowork captured activities project tool IDs once in place in Light and Ful
       await writeFile(scope.file,html(manifest(profile,format),payload,`<article class="turn assistant" data-message-id="assistant-1"><div class="markdown">${prose}</div></article>`));
       const extracted=await extractHtmlRecord({filePath:scope.file,temporaryRoot:scope.base});
       const r=assembleConversationRecord({...extracted,parserVersion:'1.1.37',timestamp:'2026-10-17T12:00:00Z'});
-      const content=((r['messages'] as JsonObject)['items'] as JsonObject[])[1]!['content'] as JsonObject[];
+      const content=(messageDefinitions(r))[1]!['content'] as JsonObject[];
       assert.equal(content.filter(b=>b['type']==='tool'&&b['kind']==='call').length,1);
       assert.equal(content.filter(b=>b['type']==='tool'&&b['kind']==='result').length,1);
       const before=content.findIndex(b=>String(b['html']??b['text']??'').includes('BEFORE'));
@@ -183,7 +184,7 @@ test("production records preserve new DOM delivery order and group dependencies 
       await writeFile(scope.file, html(manifest(profile, format), payload, body));
       const extracted = await extractHtmlRecord({ filePath: scope.file, temporaryRoot: scope.base });
       const record = assembleConversationRecord({ ...extracted, parserVersion: "1.1.36", timestamp: "2026-10-15T00:00:00Z" });
-      const content = ((record["messages"] as JsonObject)["items"] as JsonObject[])[1]!["content"] as JsonObject[];
+      const content = (messageDefinitions(record))[1]!["content"] as JsonObject[];
       const views = content.filter(b => b["type"] === "window"); assert.equal(views.length, 1); assert.equal(views[0]!["format"], "slides");
       assert.equal(content.filter(b => b["type"] === "tool").length, 2, "creating tools are preserved");
       const at = content.indexOf(views[0]!); assert.match(String(content[at - 1]!["html"]), /Before/u); assert.match(String(content[at + 1]!["html"]), /After/u);
@@ -492,7 +493,7 @@ test("map photos bind exact same-call URLs and place IDs without inventing unfet
       await writeFile(scope.file, html(manifest(profile, format), payload, ""));
       const extracted = await extractHtmlRecord({ filePath: scope.file, temporaryRoot: scope.base });
       const record = assembleConversationRecord({ ...extracted, parserVersion: adapterBundleSnapshot().parser, timestamp: "2026-09-25T00:00:00Z" });
-      const blocks = ((record["messages"] as JsonObject)["items"] as JsonObject[])[1]!["content"] as JsonObject[];
+      const blocks = (messageDefinitions(record))[1]!["content"] as JsonObject[];
       const view = blocks.find(block => block["type"] === "box")!, data = view["data"] as JsonObject;
       assert.deepEqual((data["images"] as JsonObject[]).map(image => [image["source_id"], image["source_url"]]), [["b", "https://photos.test/b.svg"], ["a", "https://photos.test/a.svg"]]);
       assert.equal((data["result"] as JsonObject[])[0]!["text"], sourceResult, "ratings, attribution and uncaptured photo metadata remain intact");
@@ -525,7 +526,7 @@ test("Light map photos use unique place-page evidence without claiming an unreco
       await writeFile(scope.file, html(manifest("light", String(payload["format"])), payload, `<article data-message-id="assistant-1"><img data-resource-key="photo" src="${svgData}"></article>`));
       const extracted = await extractHtmlRecord({ filePath: scope.file, temporaryRoot: scope.base });
       const record = assembleConversationRecord({ ...extracted, parserVersion: adapterBundleSnapshot().parser, timestamp: "2026-09-25T00:00:00Z" });
-      const blocks = ((record["messages"] as JsonObject)["items"] as JsonObject[])[1]!["content"] as JsonObject[];
+      const blocks = (messageDefinitions(record))[1]!["content"] as JsonObject[];
       const view = blocks.find(block => block["type"] === "box")!, images = (view["data"] as JsonObject)["images"] as JsonObject[] | undefined;
       if (ambiguous) { assert.equal(images, undefined); assert.equal(view["files"], undefined); }
       else {
@@ -560,7 +561,7 @@ test("native gallery bytes bind by the paired call and original image URL, not e
     await writeFile(scope.file, html(manifest("full", format), payload, ""));
     const extracted = await extractHtmlRecord({ filePath: scope.file, temporaryRoot: scope.base });
     const record = assembleConversationRecord({ ...extracted, parserVersion: "1.1.14", timestamp: "2026-09-24T00:00:00Z" });
-    const blocks = (((record["messages"] as JsonObject)["items"] as JsonObject[])[1]!["content"] as JsonObject[]);
+    const blocks = ((messageDefinitions(record))[1]!["content"] as JsonObject[]);
     const view = blocks.find(b => b["type"] === "box")!; assert(view);
     const files = view["files"] as JsonObject[], images = (view["data"] as JsonObject)["images"] as JsonObject[];
     assert.deepEqual(images.map(i => i["source_id"]), ["product_0_0", "product_0_1"]);
@@ -595,7 +596,7 @@ test("Claude current selector never becomes historical Front or model summary; o
       assert.equal(extracted.facts.conversationModel, undefined);
       const conversation = assembleConversationRecord({ ...extracted, parserVersion: "1.1.3", timestamp: "2026-09-15T00:00:00Z" });
       const fronts = new Map((conversation["identity"] as JsonObject[]).map(f => [f["source_id"], f]));
-      const items = (conversation["messages"] as JsonObject)["items"] as JsonObject[];
+      const items = messageDefinitions(conversation);
       assert.deepEqual(items.slice(1).map(m => frontName(fronts.get(m["speaker"]))), ["Claude", "claude-sonnet-evidence", "Claude", "Claude"]);
       assert.deepEqual(conversation["models"], ["claude-sonnet-evidence"]);
       assert.doesNotMatch(JSON.stringify(conversation["identity"]), /claude-test|claude-current-only|claude-unscoped/u);
@@ -696,7 +697,9 @@ test("current sample waterline counts agree and every declared route has a regis
       payload: String(route["payload"])
     }));
   }
-  assert.equal(adapterBundleSnapshot().adapters.filter((entry) => entry.family === "claude").length, 3);
+  const claude = adapterBundleSnapshot().adapters.filter((entry) => entry.family === "claude");
+  assert.equal(claude.filter(entry => entry.routes.some(r=>r.format==="exporter-html") && entry.id !== "claude-work-surfaces-v1").length, 3);
+  assert.equal(claude.filter(entry => entry.id === "claude-work-surfaces-v1").length, 1);
 });
 
 test("Claude uploaded files keep acquired bytes while Light remains honest metadata-only", async () => {
@@ -878,7 +881,7 @@ test("Claude pure thinking keeps the public panel heading and summaries in one f
     const withTool = await read();
     assert.equal(withTool[0]!["kind"], "activity");
     assert.ok(withTool.some(block => block["type"] === "tool" && block["kind"] === "call"));
-    for (const adapter of adapterBundleSnapshot().adapters.filter(entry => entry.family === "claude")) {
+    for (const adapter of adapterBundleSnapshot().adapters.filter(entry => entry.family === "claude" && entry.routes.some(r=>r.format==="exporter-html") && entry.id !== "claude-work-surfaces-v1")) {
       assert.ok(adapter.update_from.some(entry => entry.version === "2.0.1" && entry.action === "reparse_source"));
       assert.ok(adapter.update_from.some(entry => entry.version === "2.0.2" && entry.action === "reparse_source"));
     }
@@ -1009,4 +1012,36 @@ test("Claude Tree preserves parent-first sibling branches and the selected sourc
   } finally {
     await rm(scope.base, { recursive: true, force: true });
   }
+});
+
+test("tool results keep content order, repeated reads and reverse returns separate from deliveries",async()=>{
+  const scope=await disposable();
+  try{
+    const payload=fixturePayload("osis.claude.chat-export/full-capture-v1");
+    payload["version"]="1.1.164-full";
+    const assistant=(payload["messages"] as JsonObject[])[1]!;
+    const calls=["first","second"];
+    const result=(call:string,items:JsonObject[])=>({type:"tool_result",name:"future-view",tool_use_id:call,
+      content:items,tool_images:items.flatMap((item,i)=>item["type"]==="image"?[{content_index:i,file_uuid:item["file_uuid"]!,job_key:call+i,resource_key:call+i}]:[])});
+    const picture=(file_uuid:string)=>({type:"image",file_uuid});
+    const seen=[result("second",[picture("A"),{type:"text",text:"middle"},picture("B")]),result("first",[picture("A")])];
+    assistant["blocks"]=[...calls.map(id=>({type:"tool_use",id,name:"future-view",input:{}})),seen[0]!,{type:"text",markdown:"between"},seen[1]!];
+    const entries=seen.flatMap(b=>b.tool_images.map(img=>({message_id:assistant["id"]!,tool_use_id:b.tool_use_id,kind:"tool-image",resource_key:img.resource_key,job_key:img.job_key})));
+    assistant["media"]=[...entries].reverse();
+    payload["resources"]=entries.map(m=>({...m,key:m.resource_key,data_url:svgData,mime_type:"image/svg+xml",display_eligible:true}));
+    payload["artifacts"]=[];
+    const parse=async()=>{
+      await writeFile(scope.file,html(manifest("full",String(payload["format"])),payload,""));
+      const {draft}=await parseExporterHtmlToDraft({filePath:scope.file});
+      return (draft["messages"] as JsonObject[])[1]!["content"] as JsonObject[];
+    };
+    const out=await parse(),images=out.filter(b=>b["output_resource"]);
+    assert.equal(images.length,3);
+    assert.deepEqual(images.map(b=>b["call"]),["x2","x2","x1"]);
+    assert.equal(images[1]!["output"],"middle");
+    assert.equal(out.filter(b=>b["type"]==="image").length,0);
+    assert(out.slice(out.indexOf(images[1]!)+1,out.indexOf(images[2]!)).some(b=>b["text"]==="between"||b["markdown"]==="between"));
+    entries[0]!.tool_use_id="different";
+    assert.equal((await parse()).filter(b=>b["output_resource"]).length,2);
+  }finally{await rm(scope.base,{recursive:true});}
 });
