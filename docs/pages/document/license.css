@@ -20,9 +20,8 @@
   .license-original h3:first-child { margin-top: 30px; font-size: 18px; color: var(--standard-muted); font-weight: 400; }
   .license-original h4 { margin: 36px 0 16px; font-size: 20px; font-weight: 600; line-height: 1.7; color: var(--standard-accent); }
   .license-original .license-opening { font-size: 22px; line-height: 1.85; color: var(--standard-accent); margin: 20px 0 28px; }
-  .license-original ol { padding-left: 1.6em; margin-block: 24px; }
-  .license-original li { padding-left: .35em; margin: 14px 0; }
-  .license-original li::marker { color: var(--standard-accent); }
+  .license-original ol { list-style: none; padding-left: 1.2em; margin-block: 24px; }
+  .license-original li { text-indent: -1.2em; margin: 14px 0; }
   .license-notices { margin-top: 60px; padding-top: 22px; border-top: 1px solid var(--standard-rule); }
   .license-notices > p { color: var(--standard-muted); margin: 20px 0 28px; }
   .license-notices h3 { font-size: 20px; font-weight: 600; margin: 36px 0 18px; }

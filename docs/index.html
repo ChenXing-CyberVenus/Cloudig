@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="采云 Cloudig：书签指南、使用说明、平台范例、采云标准、历史与未来。">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>采云 Cloudig · 文档</title>
   <link rel="icon" href="./assets/welcome/OsisLogo-Simple.svg" type="image/svg+xml">
   <script src="./preferences.js"></script>
@@ -67,12 +67,12 @@
 
       <div class="reader-conversation-toolbar">
           <form class="reader-current-search" data-reader-current-search>
-            <input type="search" maxlength="256" autocomplete="off" data-reader-current-search-input data-i18n-placeholder="reader.currentSearchPlaceholder" placeholder="在当前会话中搜索">
+            <input type="search" maxlength="256" autocomplete="off" data-reader-current-search-input data-i18n-placeholder="reader.currentSearchPlaceholder" placeholder="在当前对话中搜索">
             <button type="submit" data-i18n-title="reader.search" title="搜索" aria-label="搜索"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"></circle><path d="m15 15 5 5"></path></svg></button>
             <button type="button" data-reader-current-search-clear data-i18n-title="reader.clearSearch" title="清除搜索" aria-label="清除搜索" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"></path></svg></button>
           </form>
-          <button class="reader-search-step" type="button" data-reader-search-next aria-label="下一条搜索结果">→</button>
           <button class="reader-search-step" type="button" data-reader-search-previous aria-label="上一条搜索结果">←</button>
+          <button class="reader-search-step" type="button" data-reader-search-next aria-label="下一条搜索结果">→</button>
           <span class="reader-search-count" data-reader-search-count hidden></span>
 
           <div class="reader-toolbar-options">
@@ -118,8 +118,8 @@
         </div>
         <div class="reader-navigation-directions" aria-label="消息导航方向">
           <button type="button" data-reader-navigation-jump="first" aria-label="最前一条">⇤</button>
-          <button type="button" data-reader-navigation-jump="previous" aria-label="上一条">↓</button>
-          <button type="button" data-reader-navigation-jump="next" aria-label="下一条">↑</button>
+          <button type="button" data-reader-navigation-jump="previous" aria-label="上一条">↑</button>
+          <button type="button" data-reader-navigation-jump="next" aria-label="下一条">↓</button>
           <button type="button" data-reader-navigation-jump="last" aria-label="最后一条">⇥</button>
         </div>
       </div>

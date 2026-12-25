@@ -17,7 +17,7 @@ const copies = Object.freeze({
     exact: "Exact calendar", fuzzy: "Fuzzy calendar", relative: "Years before / after", special: "Other",
     era: "Era", year: "Year", month: "Month", day: "Day", hour: "Hour", minute: "Minute", second: "Second", offset: "Zone",
     precision: "Precision", decade: "Decade", century: "Century", direction: "Direction", before: "Before", after: "After", unit: "Unit", value: "Value",
-    now: "Now", whenever: "Whenever", unknown: "Unknown", infinitePast: "Infinite past", infiniteFuture: "Infinite future",
+    now: "Now", whenever: "Whenever", unknown: "Sometime", infinitePast: "Infinite past", infiniteFuture: "Infinite future",
     confirm: "Confirm range", cancel: "Cancel range", search: "Search time or timeline", editedDesc: "Edited newest", editedAsc: "Edited oldest", title: "Title",
     empty: "No matching Sovereign time.", select: "Select", occurrence: "Occurrences", first: "First", step: "Step", last: "Last", addTime: "Add custom time",
     invalid: "The time has not passed validation.", reversed: "Start is later than end. Cloudig will preserve the reversed range."
@@ -55,7 +55,7 @@ export function formatTimeEndpoint(endpoint, language = "zh-CN", compact = false
     : `${endpoint.value} × 10${unitExponents[endpoint.unit] ?? endpoint.unit} years ${endpoint.direction}`;
   const labels = zh
     ? { now: "现今", whenever: "无论何时", unknown: "不知何时", infinite_past: "无限久前", infinite_future: "无限久后" }
-    : { now: "Now", whenever: "Whenever", unknown: "Unknown", infinite_past: "Infinite past", infinite_future: "Infinite future" };
+    : { now: "Now", whenever: "Whenever", unknown: "Sometime", infinite_past: "Infinite past", infinite_future: "Infinite future" };
   return labels[endpoint.kind] ?? endpoint.kind ?? "—";
 }
 

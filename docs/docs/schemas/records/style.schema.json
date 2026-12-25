@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cloudig.local/records/style/1.0.0",
+  "title": "Cloudig Style · 1.0.0",
+  "description": "嵌入所属记录。Conversation 和 Library 各引用自己的定义，不单独生成样式文件。",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/conversation"
+    },
+    {
+      "$ref": "#/$defs/library"
+    }
+  ],
+  "$defs": {
+    "conversation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_alignment",
+        "bubble_roles"
+      ],
+      "properties": {
+        "message_alignment": {
+          "description": "timeline 沿左侧单条时间轴排列。duet 在一对一对话中将用户置于右侧、智能置于左侧。排布不改变发言人或消息顺序。",
+          "enum": [
+            "timeline",
+            "duet"
+          ]
+        },
+        "bubble_roles": {
+          "description": "使用气泡的发言角色，顺序无关。空数组表示双方都不用气泡。与左右排布无关。",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          }
+        },
+        "channel_icon": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本篇 resources 内的图片编号。"
+        },
+        "bubble_colors": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "user": {
+              "$ref": "#/$defs/colors"
+            },
+            "assistant": {
+              "$ref": "#/$defs/colors"
+            }
+          }
+        }
+      }
+    },
+    "library": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "theme"
+      ],
+      "properties": {
+        "theme": {
+          "description": "沿用资料库的破晓和星夜选择。",
+          "enum": [
+            "Dawn",
+            "StarNight"
+          ],
+          "default": "Dawn"
+        }
+      }
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "light": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "来源给出的颜色证据，显示时需经可读性校正。"
+        },
+        "dark": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "来源给出的颜色证据，显示时需经可读性校正。"
+        },
+        "observed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "来源给出的颜色证据，显示时需经可读性校正。"
+        }
+      }
+    }
+  }
+}

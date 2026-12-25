@@ -1,3 +1,4 @@
+import { exampleBytes, downloadExample, downloadCollection } from './edition.js';
 import { mountStandardDocument } from './pages/document/document.js';
 import { mountHistoryDocument } from './pages/document/history.js';
 import { mountLicenseDocument } from './pages/document/license.js';
@@ -17,7 +18,6 @@ const errorBox = document.querySelector('.site-error');
 function report(error) { console.error(error); errorBox.querySelector('span').textContent = en() ? 'This page could not be loaded. Please retry.' : '这页没有加载完成，请重试。'; errorBox.hidden = false; }
 function external(value) { const target = new URL(value, base); if (['http:', 'https:'].includes(target.protocol))
     window.open(target.href, '_blank', 'noopener,noreferrer'); }
-function download(path, filename) { const a = document.createElement('a'); a.href = url(path); a.download = filename; document.body.append(a); a.click(); a.remove(); }
 async function json(path, signal) { const r = await fetch(url(path), { signal }); if (!r.ok)
     throw new Error(`Unable to load ${path}: ${r.status}`); return r.json(); }
 function labels() {
@@ -82,13 +82,14 @@ async function openTopic(topic) {
         const route = topic === 'platforms' ? publicExampleRoute(location.hash) : null;
         const linkedExample = route ? (await catalogReady).examples.find(e => e.id === route.id) : null;
         const exampleRestore = linkedExample ? { ...restoreExamples, example: linkedExample.id, revealExample: true } : restoreExamples;
-        const instance = await mount({ page, language: state.language, topic, restore: topic === 'platforms' ? exampleRestore : {}, onClose: () => { document.querySelector(`[data-site-topic="${topic}"]`)?.focus(); }, onError: report, onDocument: go, environment: 'browser',
+        const instance = await mount({ page, language: state.language, topic, catalogData: topic==='platforms'?await catalogReady:null, restore: topic === 'platforms' ? exampleRestore : {}, onClose: () => { document.querySelector(`[data-site-topic="${topic}"]`)?.focus(); }, onError: report, onDocument: go, environment: 'browser',
             routes: topic === 'roadmap' ? historyRoutes : undefined,
             onExternal: external, onDemo: openDemo,
             onChrome: async (id) => { const e = catalog.examples.find(item => item.id === id); if (!e)
-                throw Error('Unknown example'); external(url(`examples/${e.html.path}`)); return { opened: true }; },
-            onDownloadHtml: e => download(`examples/${e.html.path}`, e.html.file),
-            onDownloadRecord: e => download(`examples/${e.record.path}`, e.html.file.replace(/\.html$/u, '.json')) });
+                throw Error('Unknown example'); external(url(`preview.html#${e.id}`)); return { opened: true }; },
+            onDownloadCollection: (_e,options) => downloadCollection(catalog,options),
+            onDownloadHtml: (e,options) => downloadExample(catalog,e,'html',options),
+            onDownloadRecord: (e,options) => downloadExample(catalog,e,'record',options) });
         if (ticket !== generation) {
             instance?.close();
             return;
@@ -100,6 +101,11 @@ async function openTopic(topic) {
         page.querySelector('.site-loading')?.remove();
         if (topic === 'roadmap' && historyTarget()) instance.navigate(historyTarget());
         host.dataset.ready = 'true';
+        if (route && !linkedExample) {
+            const box=instance.element.querySelector('.example-status');
+            if(box)box.textContent=en()?'That example has been retired. Choose a current example.':'该范例已下架，请从当前目录选择。';
+            history.replaceState(null,'','#platforms');
+        }
         if (linkedExample && route.action === 'reader') await openDemo(linkedExample, instance.snapshot());
         else if (linkedExample && route.action.startsWith('download-')) {
             // An explicit download link from Cloudig requests this one public
@@ -159,7 +165,7 @@ async function openDemo(example, snapshot) {
             requestPage: async (s, offsets) => prepared.page(readerSession(s), offsets), onSessionChange: s => { session = s; },
             resolveAvatar: async (reference) => ({ url: url(avatar(String(reference))) }), resolveResource: async (resource) => ({ url: resourceUrl(resource.id) }), workRuntime, onOpenExternal: external });
         page.querySelector('[data-route-target="reader-cover"]')?.addEventListener('click', () => go('platforms'));
-        record = await json(`examples/${example.record.path}`, abort.signal);
+        record = JSON.parse(new TextDecoder().decode(await exampleBytes(catalog,example,'record',{signal:abort.signal})));
         if (ticket !== generation)
             return;
         prepared = preparePublicReading(record, state.language, builtins);

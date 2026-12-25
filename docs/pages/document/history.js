@@ -19,7 +19,7 @@ async function loadDialogues() {
   return cached.get('dialogues');
 }
 
-export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, onError, routes }) {
+export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, onError, routes, edition }) {
   const center = page.querySelector('.reader-main, .archiver-center');
   if (!center) throw new Error('History requires an existing central reading surface');
   const element = document.createElement('section'); element.className = 'standard-document history-document';
@@ -266,7 +266,7 @@ export async function mountHistoryDocument({ page, language = 'zh-CN', onClose, 
     widthObserver.observe(owner);
   }
   async function render(nextLanguage) {
-    const ticket = ++request, [nextData, sources] = await Promise.all([load(nextLanguage), loadDialogues()]); if (disposed || ticket !== request) return;
+    const ticket = ++request, [nextData, sources] = await Promise.all([edition?.get('history-'+nextLanguage)??load(nextLanguage), edition?.get('history-dialogues')??loadDialogues()]); if (disposed || ticket !== request) return;
     if (nextData.dialogue_source_sha256 !== sources.source_sha256 || nextData.dialogue_input_sha256 !== sources.input_sha256) throw new Error('History dialogue sources do not match the current publication');
     const point = routes && data ? readingPoint() : null;
     widthObserver?.disconnect();

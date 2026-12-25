@@ -102,7 +102,7 @@
   .cloudig-version-block :is(strong, small) { display: block; font-size: 11px; font-weight: 400; line-height: 11px; white-space: nowrap; }
 
   [data-scroll-region]::-webkit-scrollbar { height: 8px; width: 8px; }
-  .cloudig-update-notice { position:fixed; right:24px; bottom:24px; z-index:25; display:flex; align-items:center; gap:16px; max-width:calc(100vw - 48px); padding:16px 20px; border-radius:12px; background:#ead8c0; color:#2d2d2d; box-shadow:0 6px 24px #20131840; font:400 16px/1.5 var(--cloudig-font-ui); }
+  .cloudig-update-notice { position:fixed; right:24px; bottom:24px; z-index:25; display:flex; align-items:center; gap:16px; max-width:calc(100vw - 48px); padding:16px 20px; border-radius:12px; background:#ead8c0; color:#2d2d2d; filter:drop-shadow(0 6px 12px #20131840); font:400 16px/1.5 var(--cloudig-font-ui); }
   [data-theme="star-night"] .cloudig-update-notice { background:#343039; color:#e2e1e1; }
   .cloudig-update-notice .cloudig-button { min-width:100px; padding-inline:16px; }
   .cloudig-update-dismiss { border:0; background:transparent; color:inherit; font:24px/1 sans-serif; width:30px; height:30px; cursor:pointer; }
@@ -110,9 +110,12 @@
   [data-theme="star-night"] .cloudig-update-dialog progress { accent-color:#ffa92e; }
   [data-scroll-region]::-webkit-scrollbar-track,
   [data-scroll-region]::-webkit-scrollbar-corner { background: transparent; }
-  [data-scroll-region]::-webkit-scrollbar-thumb { background: transparent; background-clip: border-box; border: 0; border-radius: 999px; }
-  [data-scroll-region]:is(:hover, :focus, :focus-within)::-webkit-scrollbar-thumb { background: var(--cloudig-scroll-idle); }
-  [data-scroll-region].cloudig-scroll-operating::-webkit-scrollbar-thumb { background: var(--cloudig-scroll-active); }
+  /* Put state on the scroll owner. Native form controls paint their scrollbar
+     in a UA shadow tree; pseudo-only hover rules can retain the idle cache. */
+  [data-scroll-region] { --cloudig-scroll-thumb: transparent; }
+  [data-scroll-region]:is(:hover, :focus, :focus-within) { --cloudig-scroll-thumb: var(--cloudig-scroll-idle); }
+  [data-scroll-region].cloudig-scroll-operating { --cloudig-scroll-thumb: var(--cloudig-scroll-active); }
+  [data-scroll-region]::-webkit-scrollbar-thumb { background: var(--cloudig-scroll-thumb); background-clip: border-box; border: 0; border-radius: 999px; }
   @supports not selector(::-webkit-scrollbar) {
     [data-scroll-region] { scrollbar-color: transparent transparent; scrollbar-width: thin; }
     [data-scroll-region]:is(:hover, :focus, :focus-within) { scrollbar-color: var(--cloudig-scroll-idle) transparent; }
@@ -124,8 +127,8 @@
   [data-scroll-picker]::picker(select) { scrollbar-color: var(--cloudig-scroll-idle) transparent; scrollbar-width: thin; }
   [data-scroll-picker]::picker(select):hover { scrollbar-color: var(--cloudig-scroll-active) transparent; }
 
-  .cloudig-choice { color: var(--cloudig-choice-copy); cursor: pointer; }
-  .cloudig-choice > input:is([type="checkbox"], [type="radio"]) { height: 1px; opacity: 0; position: absolute; width: 1px; }
+  .cloudig-choice { color: var(--cloudig-choice-copy); cursor: pointer; position: relative; }
+  .cloudig-choice > input:is([type="checkbox"], [type="radio"]) { height: 1px; opacity: 0; position: absolute; inset-inline-start: 0; top: 0; width: 1px; }
   .cloudig-choice > span { align-items: flex-start; display: inline-flex; gap: 8px; min-width: 0; }
   .cloudig-choice > span::before {
     background: var(--cloudig-choice-off);
@@ -143,8 +146,16 @@
   }
   .cloudig-choice > input:focus-visible + span::before { outline: 3px solid color-mix(in srgb, var(--cloudig-action) 70%, #ffffff); outline-offset: 3px; }
   .cloudig-choice > input:disabled + span { cursor: not-allowed; opacity: .48; }
+  /* Opt-in multi-select: keep the accepted round parse-setting controls intact. */
+  .cloudig-choice.cloudig-checkbox > span::before { border-radius: 3px; }
+  .cloudig-choice.cloudig-checkbox > input:checked + span::before {
+    background: var(--cloudig-choice-on) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m4.5 10 3.5 3.5 7.5-7.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px 20px no-repeat;
+  }
 
   .overlay-root { inset: 0; pointer-events: none; position: fixed; z-index: 100; }
+  /* showModal() moves painting to the top layer, but the dialog still
+     inherits pointer-events from this otherwise click-through host. */
+  .overlay-root > dialog:modal { pointer-events: auto; }
   .route-transition { align-items: center; background: #000000; display: flex; inset: 0; justify-content: center; opacity: 1; pointer-events: auto; position: absolute; transition: opacity 180ms ease; }
   .route-transition[data-leaving="true"] { opacity: 0; }
   .route-transition img { display: block; height: 96px; object-fit: contain; width: 96px; }
@@ -200,6 +211,23 @@
     filter: drop-shadow(0 12px 14px rgb(0 0 0 / 68%));
   }
   .cloudig-dialog h2 { color: var(--cloudig-seal-red); font-size: 25px; line-height: 1.25; margin: 0 0 15px; }
+  .bookmark-retry-dialog { margin: auto; }
+  .bookmark-retry-dialog::backdrop { background: rgb(24 16 22 / 52%); }
+  :is(.bookmark-retry-dialog,.cloudig-version-guide) footer .cloudig-button { width: auto; min-width: 115px; padding-inline: 16px; white-space: nowrap; }
+  .cloudig-version-guide { inset: 0; margin: auto; height: fit-content; max-width: min(460px,90vw); }
+  .cloudig-version-guide::backdrop { background: rgb(23 15 35 / 42%); }
+  .bookmark-retry-dialog > h2 + p { color: var(--cloudig-choice-copy-on); font-weight: 700; margin-bottom: 8px; }
+  .bookmark-retry-dialog .bookmark-live-choice { display: block; width: fit-content; max-width: 100%; margin-block: 12px 8px; font-size: 16px; }
+  .bookmark-retry-dialog .bookmark-live-choice > span { align-items: center; }
+  .bookmark-upgrade { width: min(600px,calc(100vw - 48px)); }
+  .bookmark-upgrade ul { display:flex; flex-wrap:wrap; gap:7px; padding:0; margin:14px 0 16px; list-style:none; }
+  .bookmark-upgrade li { display:flex; align-items:center; gap:6px; border:1px solid rgb(142 33 31 / 20%); border-radius:8px; padding:6px 8px; font-size:14px; font-weight:600; background:rgb(255 255 255 / 36%); }
+  .bookmark-upgrade li img { width:20px; height:20px; object-fit:contain; background:white; border-radius:5px; }
+  .bookmark-upgrade li span { color:var(--cloudig-seal-red); font-variant-numeric:tabular-nums; }
+  .bookmark-upgrade .bookmark-upgrade-note { font-size:15px; margin-bottom:14px; }
+  .bookmark-upgrade .bookmark-live-choice { margin:0 0 22px; font-size:15px; }
+  :root[data-theme="star-night"] .bookmark-upgrade li { background:rgb(26 23 31 / 46%); border-color:rgb(255 169 46 / 24%); }
+  :root[data-theme="star-night"] .bookmark-upgrade li span { color:var(--cloudig-orange); }
   :root[data-theme="star-night"] .cloudig-dialog h2 { color: var(--cloudig-orange); }
   .cloudig-dialog > p { font-size: 16px; line-height: 1.65; margin: 0 0 20px; }
   .cloudig-dialog dl {
@@ -223,6 +251,23 @@
   .cloudig-dialog-list li strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cloudig-dialog-list li span { color: var(--cloudig-purple); flex: none; font-weight: 700; }
   :root[data-theme="star-night"] .cloudig-dialog-list li span { color: var(--cloudig-orange); }
+  .cloudig-dialog.cloudig-parse-confirmation {width:min(735px,calc(100vw - 64px));--choice:var(--cloudig-seal-red);}
+  :root[data-theme="star-night"] .cloudig-parse-confirmation {--choice:var(--cloudig-orange);}
+  .cloudig-parse-selection {display:flex;align-items:center;gap:18px;padding:6px 10px;color:var(--choice);font-size:15px;font-weight:700;background:color-mix(in srgb,currentColor 7%,transparent);border-radius:9px;}
+  .cloudig-parse-selection output {margin-inline-start:auto;font-variant-numeric:tabular-nums;}
+  .cloudig-parse-selection button {font:inherit;color:inherit;cursor:pointer;padding:4px 8px;background:transparent;border:none;}
+  .cloudig-parse-selection button:hover {text-decoration:underline;}
+  .cloudig-parse-confirmation .cloudig-dialog-list li {padding:0;}
+  .cloudig-parse-confirmation label {display:flex;align-items:center;gap:10px;cursor:pointer;min-width:0;}
+  .cloudig-parse-confirmation .cloudig-dialog-list label {width:100%;padding:11px 10px;}
+  .cloudig-parse-confirmation .cloudig-dialog-list label:hover {background:color-mix(in srgb,var(--choice) 8%,transparent);}
+  .cloudig-parse-confirmation .cloudig-dialog-list label:not(:has(:checked)) {opacity:.69;}
+  .cloudig-parse-confirmation .cloudig-dialog-list strong {flex:1;font-weight:500;}
+  .cloudig-parse-confirmation input[type=checkbox] {appearance:none;cursor:pointer;flex:none;width:18px;height:18px;margin:0;border:1.5px solid var(--choice);border-radius:4px;display:grid;place-items:center;}
+  .cloudig-parse-confirmation input[type=checkbox]:is(:checked,:indeterminate){background:var(--choice);color:white;}
+  :root[data-theme="star-night"] .cloudig-parse-confirmation input[type=checkbox] {color:#221935;}
+  .cloudig-parse-confirmation input:checked::after {content:"";width:9px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg);}
+  .cloudig-parse-confirmation input:indeterminate::after {content:"";width:10px;border-top:2px solid currentColor;}
   .cloudig-dialog-list li[data-action="excluded"] { opacity: .55; }
   .cloudig-dialog-field { display: grid; font-size: 14px; font-weight: 700; gap: 7px; margin: 0 0 22px; }
   .cloudig-dialog-field input, .cloudig-dialog-field select {
@@ -292,7 +337,7 @@
   .reader-directory-list { align-content: start; display: grid; gap: 8px; grid-auto-rows: 52px; min-height: 0; overflow-y: auto; padding: 12px 14px; }
   .reader-directory-row { align-items: center; background: color-mix(in srgb, var(--rd-panel-strong) 86%, transparent); border: 2px solid transparent; border-radius: 9px; color: var(--rd-copy); display: grid; gap: 10px; grid-template-columns: 28px minmax(0, 1fr); min-width: 0; padding: 0 13px; text-align: left; }
   .reader-directory-row:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--rd-outline) 64%, transparent); }
-  .reader-directory-row[aria-selected="true"] { background: var(--rd-accent); border-color: color-mix(in srgb, var(--rd-accent-copy) 72%, transparent); color: var(--rd-accent-copy); }
+  .reader-directory-row[aria-pressed="true"] { background: var(--rd-accent); border-color: color-mix(in srgb, var(--rd-accent-copy) 72%, transparent); color: var(--rd-accent-copy); }
   .reader-directory-row > svg { fill: color-mix(in srgb, var(--rd-accent) 18%, transparent); height: 25px; stroke: currentColor; stroke-width: 1.6; width: 25px; }
   .reader-directory-row > span { display: grid; gap: 2px; min-width: 0; }
   .reader-directory-row :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -327,6 +372,8 @@
   .cloudig-dialog-check { align-items: flex-start; color: var(--cloudig-seal-red); cursor: pointer; display: flex; font-size: 15px; font-weight: 700; gap: 10px; line-height: 1.45; margin: 2px 0 22px; }
   :root[data-theme="star-night"] .cloudig-dialog-check { color: var(--cloudig-orange); }
   .cloudig-dialog footer { display: flex; gap: 20px; justify-content: flex-end; }
+  .cloudig-dialog[data-source-recycle] footer .cloudig-button { width:auto; min-width:88px; padding-inline:18px; white-space:nowrap; }
+  .cloudig-dialog[data-source-recycle] .cloudig-dialog-list li { flex-wrap:wrap; }
   .cloudig-update-dialog [hidden] { display: none; }
   .cloudig-update-dialog footer { flex-wrap: wrap; gap: 12px; }
   .cloudig-update-dialog footer .cloudig-button { flex: none; min-width: 90px; padding: 0 14px; white-space: nowrap; width: auto; }

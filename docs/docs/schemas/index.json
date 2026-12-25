@@ -1,6 +1,64 @@
 {
   "cloudig_standard": "1.0",
+  "standard_fronts": {
+    "osis": {
+      "name": "奥思 Osis",
+      "front_id": "01a2a852-26eb-722c-93b1-e42490faf928"
+    },
+    "chenxing": {
+      "name": "晨星 ChenXing",
+      "front_id": "01a2a852-26eb-7287-82f3-0aabf7dcdf39"
+    }
+  },
   "schemas": [
+    {
+      "file": "records/compat/conversation-1.0.4.schema.json",
+      "source": "src/core/records/schemas/compat/conversation-1.0.4.schema.json",
+      "id": "https://cloudig.local/records/conversation/1.0.4",
+      "sha256": "07c3825415ed66c8b59f5935ece235f1292f44df699f030d548cb2d7a2bfd3e2"
+    },
+    {
+      "file": "records/compat/library-1.0.7.schema.json",
+      "source": "src/core/records/schemas/compat/library-1.0.7.schema.json",
+      "id": "https://cloudig.local/records/library/1.0.7",
+      "sha256": "453122ae7e91ba34710d2eb7607a28e17092114a894693305a326daa4f243df4"
+    },
+    {
+      "file": "records/compat/library-1.0.6.schema.json",
+      "source": "src/core/records/schemas/compat/library-1.0.6.schema.json",
+      "id": "https://cloudig.local/records/library/1.0.6",
+      "sha256": "834658d5f7dfd713895ca70b461f1873bde343ab06712df0b4f2e860f02f6592"
+    },
+    {
+      "file": "records/compat/library-1.0.5.schema.json",
+      "source": "src/core/records/schemas/compat/library-1.0.5.schema.json",
+      "id": "https://cloudig.local/records/library/1.0.5",
+      "sha256": "91455900f3e77c67b4e6880e8b63521a4cc2fb547d8842d438d14c26aae2b052"
+    },
+    {
+      "file": "records/compat/conversation-1.0.3.schema.json",
+      "source": "src/core/records/schemas/compat/conversation-1.0.3.schema.json",
+      "id": "https://cloudig.local/records/conversation/1.0.3",
+      "sha256": "8d1907ac6e1417337c7ee4bfdcb01f0527f86e979f6806b5cda8d9837ef8f29d"
+    },
+    {
+      "file": "records/compat/library-1.0.4.schema.json",
+      "source": "src/core/records/schemas/compat/library-1.0.4.schema.json",
+      "id": "https://cloudig.local/records/library/1.0.4",
+      "sha256": "d0ad8ad8dea154d1f6554dc317b765ec6563fea5564076a4c450ea6b85cb481f"
+    },
+    {
+      "file": "records/compat/library-1.0.3.schema.json",
+      "source": "src/core/records/schemas/compat/library-1.0.3.schema.json",
+      "id": "https://cloudig.local/records/library/1.0.3",
+      "sha256": "8530cc1ae27b6e3eacef97f65992774e814eaf3b0befda495657f3f06c673cca"
+    },
+    {
+      "file": "records/compat/identity-settings-1.0.0.schema.json",
+      "source": "src/core/records/schemas/compat/identity-settings-1.0.0.schema.json",
+      "id": "https://cloudig.local/records/identity-settings/1.0.0",
+      "sha256": "9ba84c53f0d73451b9715675a619c0ec5c3d823edbfa8680bedab707cd555e8b"
+    },
     {
       "file": "records/common.schema.json",
       "source": "src/core/records/schemas/common.schema.json",
@@ -8,10 +66,16 @@
       "sha256": "12e90ead02f75dfc343de00bee11a3da67e813437398f9baea440e06164fe2be"
     },
     {
+      "file": "records/style.schema.json",
+      "source": "src/core/records/schemas/style.schema.json",
+      "id": "https://cloudig.local/records/style/1.0.0",
+      "sha256": "a5f39748389ea355058642caddca6b124cf1ae1f96623295d90ec49c945788f6"
+    },
+    {
       "file": "records/library.schema.json",
       "source": "src/core/records/schemas/library.schema.json",
-      "id": "https://cloudig.local/records/library/1.0.3",
-      "sha256": "8530cc1ae27b6e3eacef97f65992774e814eaf3b0befda495657f3f06c673cca"
+      "id": "https://cloudig.local/records/library/1.0.8",
+      "sha256": "f7457514bf3de19b74bd51d0abb91ffcbae4778a759511ccde462db3ef70f3c1"
     },
     {
       "file": "records/identity.schema.json",
@@ -22,14 +86,14 @@
     {
       "file": "records/identity-settings.schema.json",
       "source": "src/core/records/schemas/identity-settings.schema.json",
-      "id": "https://cloudig.local/records/identity-settings/1.0.0",
-      "sha256": "9ba84c53f0d73451b9715675a619c0ec5c3d823edbfa8680bedab707cd555e8b"
+      "id": "https://cloudig.local/records/identity-settings/1.0.1",
+      "sha256": "6b91a98834075640c3877f41d896eecac22be74b0bfc29cf7ff4cfc232191331"
     },
     {
       "file": "records/conversation.schema.json",
       "source": "src/core/records/schemas/conversation.schema.json",
-      "id": "https://cloudig.local/records/conversation/1.0.3",
-      "sha256": "8d1907ac6e1417337c7ee4bfdcb01f0527f86e979f6806b5cda8d9837ef8f29d"
+      "id": "https://cloudig.local/records/conversation/1.0.5",
+      "sha256": "021fe0fa0655013ad75fa68cdd0f82b61d4dc5e0760694f75a636bae56fea07d"
     },
     {
       "file": "records/mark.schema.json",
@@ -108,6 +172,12 @@
       "source": "src/adapters/storage/record-transaction.schema.json",
       "id": "https://cloudig.local/internal/record-transaction/1.0.0",
       "sha256": "4ee5ab389bad7b2f0b25aa7ff49d356831ddd41551a001bc7b2c39830622868d"
+    },
+    {
+      "file": "program/inbox-arrivals.schema.json",
+      "source": "src/adapters/library-data/inbox-arrivals.schema.json",
+      "id": "https://cloudig.local/program/inbox-arrivals/1.0.0",
+      "sha256": "2aa35c7bf1116840187c6459671f86bc4a397839d4c4511bbc4b323a5bb46d7e"
     },
     {
       "file": "program/record-recycle.schema.json",

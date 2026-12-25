@@ -21,6 +21,8 @@ react/cjs/react.production.min.js:
    */
 
 scheduler/cjs/scheduler.production.min.js:
+scheduler/cjs/scheduler.production.min.js:
+scheduler/cjs/scheduler.production.min.js:
   /**
    * @license React
    * scheduler.production.min.js
@@ -93,6 +95,28 @@ react-is/cjs/react-is.production.min.js:
   /**
    * @license React
    * react-is.production.min.js
+   *
+   * Copyright (c) Facebook, Inc. and its affiliates.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE file in the root directory of this source tree.
+   */
+
+react-reconciler/cjs/react-reconciler-constants.production.min.js:
+  /**
+   * @license React
+   * react-reconciler-constants.production.min.js
+   *
+   * Copyright (c) Facebook, Inc. and its affiliates.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE file in the root directory of this source tree.
+   */
+
+react-reconciler/cjs/react-reconciler.production.min.js:
+  /**
+   * @license React
+   * react-reconciler.production.min.js
    *
    * Copyright (c) Facebook, Inc. and its affiliates.
    *
@@ -1656,3 +1680,57 @@ lucide-react/dist/esm/lucide-react.js:
    * This source code is licensed under the ISC license.
    * See the LICENSE file in the root directory of this source tree.
    */
+
+three/build/three.module.js:
+  /**
+   * @license
+   * Copyright 2010-2023 Three.js Authors
+   * SPDX-License-Identifier: MIT
+   */
+
+react-router/dist/development/chunk-OB3PAWPO.mjs:
+react-router/dist/development/chunk-H4DAEOV7.mjs:
+react-router/dist/development/index.mjs:
+  /**
+   * react-router v7.18.4
+   *
+   * Copyright (c) Remix Software Inc.
+   *
+   * This source code is licensed under the MIT license found in the
+   * LICENSE.md file in the root directory of this source tree.
+   *
+   * @license MIT
+   */
+
+@trpc/server/dist/tracked-D4V22yc5.mjs:
+@trpc/client/dist/httpLink-DCFpUmZF.mjs:
+@trpc/client/dist/httpBatchLink-BOe5aCcR.mjs:
+@trpc/client/dist/index.mjs:
+  /* istanbul ignore if -- @preserve */
+
+@trpc/server/dist/resolveResponse-C7AcnFLN.mjs:
+  /*!
+  * is-plain-object <https://github.com/jonschlinkert/is-plain-object>
+  *
+  * Copyright (c) 2014-2017, Jon Schlinkert.
+  * Released under the MIT License.
+  */
+
+@trpc/react-query/dist/shared-JtnEvJvB.mjs:
+  /* istanbul ignore next -- @preserve */
+
+tslib/tslib.es6.js:
+  /*! *****************************************************************************
+  Copyright (c) Microsoft Corporation.
+  
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted.
+  
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+  REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+  AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+  INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+  LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+  PERFORMANCE OF THIS SOFTWARE.
+  ***************************************************************************** */

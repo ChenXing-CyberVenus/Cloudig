@@ -108,13 +108,13 @@ export async function mountLicenseDocument({ page, language = 'zh-CN', onClose, 
       <section id="license-navigation" class="standard-nav-panel" hidden><header><div><strong class="standard-nav-heading"></strong><span class="standard-nav-count"></span></div><p>${en() ? 'The license is one complete Core text. Chapter links reveal it in full.' : '许可全文是一个完整的核心单元；跳转条款会展开全文。'}</p></header><nav data-scroll-region tabindex="-1"></nav></section>
     </header>
     <div class="standard-scroll" data-scroll-region tabindex="0">
-      <header class="standard-frontispiece license-frontispiece"><p class="standard-kicker">JUSTICE FOR OPEN GOOD</p><h1>${escape(title)}</h1><p class="standard-byline license-byline">${en() ? 'Version' : '版本'} ${publication.version} · ${publication.date}<br>${en() ? 'Copyright ' : '版权所有 '}${escape(publication.copyright)}</p>${frontispiece(en())}</header>
+      <header class="standard-frontispiece license-frontispiece"><p class="standard-kicker">JUSTICE FOR OPEN GOOD</p><h1>${escape(title)}</h1><p class="standard-byline license-byline">${escape(data.versionLine)}<br>${escape(data.attribution)}</p>${frontispiece(en())}</header>
       <div class="license-reading">
         <section id="license-core" class="license-core-section"><h2 class="license-section-heading"><button type="button" class="license-value-toggle" data-license-core aria-expanded="${coreOpen}" aria-controls="license-original" aria-label="${en() ? 'Collapse or expand the entire license' : '折叠或展开完整许可'}"><img src="${icon('core', coreOpen)}" alt=""></button>${en() ? 'License text' : '许可全文'}<span>${en() ? 'Core' : '核心'}</span></h2>
           <article id="license-original" class="license-original" lang="${currentLanguage}">${data.html}</article>
         </section>
         <section id="license-notices" class="license-notices"><h2 class="license-section-heading"><img src="${icon('important')}" alt="${en() ? 'Important' : '重要'}">${en() ? 'Independent notices' : '独立权利声明'}</h2>
-          <p>${en() ? 'Third-party components and service marks keep their own rights and licenses. The following notices are separate from JOG-1.1 and retain their original wording.' : '第三方组件与平台标志保有各自的权利及许可。以下声明独立于JOG-1.1，并保留原文。'}</p>
+          <p>${en() ? `Third-party components and service marks keep their own rights and licenses. The following notices are separate from ${publication.id} and retain their original wording.` : `第三方组件与平台标志保有各自的权利及许可。以下声明独立于${publication.id}，并保留原文。`}</p>
           <details class="license-notice-original"><summary>${en() ? 'Cloudig notices · original text' : '采云权利声明 · 英文原文'} <span aria-hidden="true">⌄</span></summary><div lang="en">${publication.notice.html}</div></details>
           <h3 id="license-components-title">${en() ? 'Bundled software licenses' : '随包软件组件许可'}</h3>
           <button type="button" class="license-text-button license-load" data-license-components>${en() ? 'Read component licenses →' : '查看组件许可 →'}</button><div class="license-components"></div>

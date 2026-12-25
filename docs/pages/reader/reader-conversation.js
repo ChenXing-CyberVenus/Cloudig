@@ -1,21 +1,11 @@
+import { highlightSearchPreview } from "../../search-highlight.js";
+import { sourcesById as platformDefinitions } from "../../platforms.js";
 import { formatTimeRange } from "/Cloudig/shared/time/endpoint-editor.js";
 import { observeTitleLayout } from "./title-layout.js";
 import { localizePlatformLabel } from "../../platform-labels.js";
+import { followNavigationItem, visibleNavigationIndex } from "./navigation-position.js";
 
-const platformDefinitions = Object.freeze({
-  chatgpt: ["ChatGPT", "/Cloudig/assets/platforms/platform-chatgpt.svg"],
-  claude: ["Claude", "/Cloudig/assets/platforms/platform-claude.svg"],
-  gemini: ["Gemini", "/Cloudig/assets/platforms/platform-gemini.svg"],
-  grok: ["Grok", "/Cloudig/assets/platforms/platform-grok.svg"],
-  deepseek: ["DeepSeek", "/Cloudig/assets/platforms/platform-deepseek.svg"],
-  doubao: ["豆包", "/Cloudig/assets/platforms/platform-doubao.png"],
-  qwen: ["Qwen", "/Cloudig/assets/platforms/platform-qwen.svg"],
-  chatglm: ["ChatGLM", "/Cloudig/assets/platforms/platform-chatglm.svg"],
-  yuanbao: ["元宝", "/Cloudig/assets/platforms/platform-yuanbao.svg"],
-  zai: ["Z.ai", "/Cloudig/assets/platforms/platform-zai.svg"],
-  kimi: ["Kimi", "/Cloudig/assets/platforms/platform-kimi.svg"],
-  mistral: ["Mistral", "/Cloudig/assets/platforms/platform-mistral.svg"]
-});
+
 
 export const readerConversationPreload = Object.freeze([
   "/Cloudig/assets/reader/Conversation-Title-Back-Dawn.svg",
@@ -68,11 +58,11 @@ function dateTimeLabel(value, language) {
 }
 
 function capturedTime(value) {
-  const timestamp = value && typeof value === "object" ? value.value : undefined;
+  const timestamp = typeof value === "string" ? value : value?.value;
   return typeof timestamp === "string" ? timestamp.replace("T", " ").replace(/\.\d+(?=Z$|[+-]\d\d:\d\d$)/u, "").replace(/Z$/u, " (UTC+00:00)").replace(/(?<!UTC)([+-]\d\d:\d\d)$/u, " (UTC$1)") : undefined;
 }
 
-function labels(translate) {
+export function labels(translate) {
   const value = (key, fallback) => translate(`reader.renderer.${key}`) ?? fallback;
   return {
     reasoning: value("reasoning", "思考"),
@@ -97,7 +87,7 @@ function labels(translate) {
     schedule: {
       enabled: value("scheduleEnabled", "采集时已启用"), disabled: value("scheduleDisabled", "采集时已停用"),
       timezone: value("scheduleTimezone", "时区"), lastRun: value("scheduleLastRun", "上次执行"), nextRun: value("scheduleNextRun", "下次执行"),
-      settings: value("scheduleSettings", "原始设置"), allTasks: value("scheduleAllTasks", "查看所有任务"), conversation: value("scheduleConversation", "原会话"),
+      settings: value("scheduleSettings", "原始设置"), allTasks: value("scheduleAllTasks", "查看所有任务"), conversation: value("scheduleConversation", "原对话"),
       prompt: value("schedulePrompt", "任务指令"), notifications: value("scheduleNotifications", "通知"), on: value("scheduleOn", "开启"), off: value("scheduleOff", "关闭")
     }
   };
@@ -109,7 +99,7 @@ function platform(value, language) {
   return [localizePlatformLabel(value, name, language), asset];
 }
 
-function renderHeader(root, view, row, state, translate) {
+function renderHeader(root, view, row, state, translate, policy) {
   const header = view.header ?? {};
   const platformId = String(header.platform ?? row.platform ?? "");
   const [platformName, platformAsset] = platform(platformId, state.language);
@@ -120,7 +110,11 @@ function renderHeader(root, view, row, state, translate) {
   logo.src = platformAsset;
   logo.alt = platformName;
   logo.title = `${platformName} · ${platformId}`;
-  root.querySelector("[data-reader-conversation-platform]").textContent = platformName;
+  const platformTag = root.querySelector("[data-reader-conversation-platform]");
+  platformTag.textContent = platformName;
+  platformTag.parentElement.querySelector(".work-trust-badge")?.remove();
+  if(row.trust&&!row.example&&policy)platformTag.after(policy.badge());
+  platformTag.title = `${state.language === "en" ? "Source platform: " : "来源平台："}${platformName}`;
   root.querySelector("[data-reader-conversation-title]").textContent = String(header.title ?? row.title ?? row.filename ?? "");
   const models = root.querySelector("[data-reader-conversation-models]");
   models.replaceChildren();
@@ -128,7 +122,7 @@ function renderHeader(root, view, row, state, translate) {
     const tag = document.createElement("span");
     tag.className = "reader-conversation-model-tag";
     tag.textContent = String(model);
-    tag.title = tag.textContent;
+    tag.title = `${state.language === "en" ? "Model name: " : "模型型号："}${tag.textContent}`;
     models.append(tag);
   }
   const language = state.language;
@@ -189,14 +183,23 @@ export function mountReaderConversation(options) {
   options.page.dataset.readerView = "conversation";
   const titleLayout = observeTitleLayout(main);
   let view = options.view ?? {};
+  let loadedStart = view.pagination?.offset ?? 0;
   let state = options.state;
   let session = cloneSession(options.session);
   let renderer;
   let observer;
   let refreshOrdinal = 0;
   let navigationItems = [];
-  let currentNavigation = 0;
-  let searchMatches = [];
+  let navigationAnchors = [], navigationFrame = 0;
+  let currentNavigation = 0, manualNavigation = false, followedTop = 0, primaryKind;
+  const navigationLookup = new Map();
+  let currentMessageId;
+  let positionFrame = 0;
+  let restoreToken = 0;
+  let restoreCleanup;
+  let suppressPosition = false;
+  let searchMatches = [], clearHits = () => {};
+  controller.signal.addEventListener("abort",()=>clearHits(),{once:true});
   let currentSearch = 0;
   let disposed = false;
   const pendingPages = new Map();
@@ -212,12 +215,29 @@ export function mountReaderConversation(options) {
   loadingBar.setAttribute("aria-label", options.translate("reader.loadingReading"));
   loading.append(loadingText, loadingBar);
   rendererRoot.before(loading);
+  const earlier = document.createElement("button"); earlier.type = "button"; earlier.className = "cloudig-button cloudig-button-outline reader-load-earlier"; earlier.dataset.readerLoadEarlier = ""; earlier.hidden = true; rendererRoot.before(earlier);
+  const sourceNotice = document.createElement("section"); sourceNotice.className = "reader-source-notice"; sourceNotice.hidden = true;
+  sourceNotice.setAttribute("role", "status"); sourceNotice.dataset.readerSourceNotice = "";
+  const noticeHeading = document.createElement("strong"), noticeDetail = document.createElement("p");
+  sourceNotice.append(noticeHeading, noticeDetail); rendererRoot.before(sourceNotice);
+  const renderSourceNotice = () => {
+    const p = view.pagination ?? {}, english = state.language === "en", count = Number(p.total_canonical ?? 0);
+    // Empty nodes still carry branch connections; only an entirely empty source
+    // needs an explanation. Hidden processes or an empty branch are not loss.
+    const kind = p.total_contentful === 0 ? "source" : "";
+    sourceNotice.dataset.kind = kind; sourceNotice.hidden = Boolean(loadingPhase) || !kind;
+    if (!kind) return;
+    const branches = Number(view.branch?.leaves?.total ?? 0);
+    noticeHeading.textContent = english ? "No message content in the source export" : "原导出未包含消息内容";
+    noticeDetail.textContent = english ? `${count} message records${branches > 1 ? ` and ${branches} branches` : ""} are preserved, but the exported content is empty.` : `已保留${count}条消息记录${branches > 1 ? `和${branches}个分支` : ""}，但原导出中的消息内容为空。`;
+  };
   const showLoading = (phase) => {
     loadingPhase = phase;
     loading.hidden = !phase;
     loading.dataset.failed = String(phase === "failed");
     loadingText.textContent = options.translate(phase === "failed" ? "reader.loadingFailed" : phase === "preparing" ? "reader.loadingPreparing" : "reader.loadingReading");
     rendererRoot.hidden = Boolean(phase);
+    sourceNotice.hidden = Boolean(phase) || !sourceNotice.dataset.kind;
     main.setAttribute("aria-busy", String(Boolean(phase && phase !== "failed")));
     for (const host of main.querySelectorAll(".reader-conversation-toolbar, .reader-conversation-title-actions")) host.inert = Boolean(phase);
     navigation.querySelector(".reader-navigation-controls").inert = Boolean(phase);
@@ -229,6 +249,9 @@ export function mountReaderConversation(options) {
     disposed = true;
     refreshOrdinal++;
     controller.abort();
+    if (positionFrame) cancelAnimationFrame(positionFrame);
+    restoreCleanup?.();
+    restoreCleanup = undefined;
     observer?.disconnect();
     titleLayout.cleanup();
     try { renderer?.destroy(); }
@@ -255,18 +278,32 @@ export function mountReaderConversation(options) {
     resolveAvatar,
     resolveResource,
     workRuntime: options.workRuntime,
+    workTrust: options.workTrust?.(),
     onOpenExternal: options.onOpenExternal,
     onOpenResource: options.onOpenResource,
     onEditIdentity: options.onEditIdentity,
+    onFollowMessage: options.onFollowMessage,
     formatDuration: (seconds) => state.language === "en" ? `${seconds}s` : `${seconds}秒`,
     formatTimestamp: (timestamp) => timestamp.replace("T", " ").replace(/:\d{2}\.\d{3}Z$/u, "")
   });
 
-  const setCurrentNavigation = (index) => {
+  const setCurrentNavigation = (index, explicit = false) => {
+    if (explicit) manualNavigation = false;
     if (navigationItems.length === 0) return;
-    currentNavigation = Math.max(0, Math.min(index, navigationItems.length - 1));
-    for (const [ordinal, node] of [...navigationList.children].entries()) node.dataset.current = String(ordinal === currentNavigation);
-    navigationList.querySelector(".reader-navigation-butterfly-host")?.remove();
+    const next = Math.max(0, Math.min(index, navigationItems.length - 1));
+    const active = navigationList.children[next];
+    if (!manualNavigation) {
+      followNavigationItem(navigationList, active);
+      followedTop = navigationList.scrollTop;
+    }
+    if (currentNavigation === next && active?.querySelector(".reader-navigation-butterfly-host")) return;
+    const prior = navigationList.children[currentNavigation];
+    if (prior) {
+      prior.dataset.current = "false";
+      prior.querySelector(".reader-navigation-butterfly-host")?.remove();
+    }
+    currentNavigation = next;
+    if (active) active.dataset.current = "true";
     const butterfly = document.createElement("span");
     butterfly.className = "reader-navigation-butterfly-host";
     butterfly.innerHTML = '<img class="reader-navigation-butterfly reader-theme-dawn" src="/Cloudig/assets/reader/SmallButterfly-Dawn.svg" alt=""><img class="reader-navigation-butterfly reader-theme-star-night" src="/Cloudig/assets/reader/SmallButterfly-StarNight.svg" alt="">';
@@ -275,11 +312,18 @@ export function mountReaderConversation(options) {
 
   const scrollToNavigation = async (index) => {
     if (navigationItems.length === 0) return;
-    setCurrentNavigation(index);
+    restoreCleanup?.();
+    setCurrentNavigation(index, true);
     const anchor = String(navigationItems[currentNavigation].anchor);
     const find = () => rendererRoot.querySelector(`#${CSS.escape(anchor)}`)
       ?? rendererRoot.querySelector(`#${CSS.escape(anchor.replace(/-process-[0-9]+$/u, ""))}`);
     const ordinal = refreshOrdinal;
+    const targetOffset = navigationItems[currentNavigation].message_offset;
+    if (!find() && Number.isSafeInteger(targetOffset)) {
+      const next = await options.requestPage(cloneSession(session), { messages: targetOffset });
+      if (disposed || ordinal !== refreshOrdinal) return;
+      view = { ...next, navigation: view.navigation }; loadedStart = next.pagination.offset; rebuildRenderer();
+    }
     while (!find() && view.pagination?.has_next && !disposed && ordinal === refreshOrdinal) await loadMore("messages");
     if (disposed || ordinal !== refreshOrdinal) return;
     const target = find();
@@ -292,32 +336,222 @@ export function mountReaderConversation(options) {
     // short of the chosen message. Jump directly over offscreen content;
     // retain the gentle movement for nearby navigation.
     const distance = Math.abs(target.getBoundingClientRect().top - scroll.getBoundingClientRect().top);
-    target.scrollIntoView({ block: "start", behavior: distance > scroll.clientHeight || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (distance > scroll.clientHeight || rendererRoot.querySelector(".cloudig-dil-loading")) {
+      // Newly resolved content above this message can add several screens
+      // after a jump. Track the chosen node until the next reader gesture.
+      restoreScrollAnchor({ element: target, elementOffset: 0, navigation: true }, true);
+    } else {
+      target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
   };
 
   const watchVisible = () => {
     observer?.disconnect();
-    const anchors = navigationItems.flatMap((item) => {
-      const node = rendererRoot.querySelector(`#${CSS.escape(String(item.anchor))}`);
-      return node ? [node] : [];
+    // The rendered message window is usually much smaller than the navigation list.
+    navigationAnchors = [];
+    for (const node of rendererRoot.querySelectorAll("[id]")) {
+      const index = navigationLookup.get(node.id);
+      if (index !== undefined) navigationAnchors.push({ node, index });
+    }
+    navigationAnchors.sort((a,b) => a.index - b.index);
+    if (!navigationAnchors.length) { if (view.navigation?.has_next) scheduleNavigation(); return; }
+    observer = new IntersectionObserver(scheduleNavigation, { root: scroll, rootMargin: "0px 0px -72% 0px", threshold: 0 });
+    navigationAnchors.forEach(({ node }) => observer.observe(node));
+    scheduleNavigation();
+  };
+  const scheduleNavigation = () => {
+    if (navigationFrame || disposed) return;
+    navigationFrame = requestAnimationFrame(() => {
+      navigationFrame = 0; if (disposed) return;
+      const index = visibleNavigationIndex(scroll, navigationAnchors);
+      if (index < 0) {
+        if (view.navigation?.has_next && !pendingPages.has("navigation")) void loadMore("navigation").then(scheduleNavigation).catch(reportError);
+        return;
+      }
+      setCurrentNavigation(index);
+      const anchor = String(navigationItems[index].anchor).replace(/-process-[0-9]+$/u, "");
+      const message = view.messages.find(item => item.anchor === anchor);
+      if (message?.id) currentMessageId = message.id;
     });
-    if (anchors.length === 0) return;
-    observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting).sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top);
-      if (visible.length === 0) return;
-      const index = navigationItems.findIndex((item) => item.anchor === visible[0].target.id);
-      if (index >= 0) setCurrentNavigation(index);
-    }, { root: scroll, rootMargin: "0px 0px -72% 0px", threshold: 0 });
-    anchors.forEach((node) => observer.observe(node));
+  };
+  controller.signal.addEventListener("abort", () => document.defaultView?.cancelAnimationFrame(navigationFrame), { once: true });
+
+  const visibleMessageId = () => {
+    const top = scroll.getBoundingClientRect().top;
+    let best;
+    for (const message of view.messages ?? []) {
+      if (!message.id) continue;
+      const node = rendererRoot.querySelector(`#${CSS.escape(String(message.anchor))}`);
+      if (!node) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom <= top + 2) continue;
+      const distance = Math.abs(rect.top - top);
+      if (!best || distance < best.distance) best = { id: message.id, distance };
+    }
+    return best?.id;
+  };
+  const emitPosition = () => {
+    if (suppressPosition) return;
+    const id = visibleMessageId() ?? currentMessageId ?? view.messages.find((message) => message.id)?.id;
+    if (!id) return;
+    currentMessageId = id;
+    options.onPositionChange?.(id, cloneSession(session));
+  };
+  const schedulePosition = () => {
+    if (positionFrame) return;
+    positionFrame = requestAnimationFrame(() => { positionFrame = 0; emitPosition(); });
+  };
+  const emitSession = () => {
+    const next = cloneSession(session);
+    options.onSessionChange?.(next);
+    emitPosition();
   };
 
-  const renderNavigation = () => {
-    navigationItems = Array.isArray(view.navigation?.items) ? view.navigation.items : [];
-    navigationList.replaceChildren();
-    let primaryKind;
-    for (const [index, item] of navigationItems.entries()) {
+  const captureScrollAnchor = () => {
+    const viewportTop = scroll.getBoundingClientRect().top;
+    const id = visibleMessageId() ?? currentMessageId;
+    const message = view.messages?.find(item => item.id === id);
+    const node = message?.anchor ? rendererRoot.querySelector(`#${CSS.escape(String(message.anchor))}`) : null;
+    // On a theme change the DOM survives. Anchor a visible content boundary,
+    // not only a message heading that may be several screens above a Box.
+    const candidates = [...rendererRoot.querySelectorAll("p,h1,h2,h3,h4,li,blockquote,.cloudig-box,.cloudig-interactive-box")]
+      .map(element => ({element, rect:element.getBoundingClientRect()}))
+      .filter(({rect}) => rect.height > 0 && rect.bottom > viewportTop + 2 && rect.top < viewportTop + scroll.clientHeight);
+    const reading = candidates.sort((a,b) => Math.abs(a.rect.top-viewportTop)-Math.abs(b.rect.top-viewportTop))[0];
+    return {
+      scrollTop: scroll.scrollTop,
+      element: reading?.element,
+      elementOffset: reading ? reading.rect.top-viewportTop : undefined,
+      id,
+      offset: node ? node.getBoundingClientRect().top - viewportTop : undefined
+    };
+  };
+  const restoreScrollAnchor = (snapshot, followReflow = false) => {
+    if (!snapshot) return;
+    restoreCleanup?.();
+    const token = ++restoreToken;
+    const previousOverflowAnchor = scroll.style.overflowAnchor;
+    let frame = 0;
+    let timer = 0;
+    let lastHeight = -1;
+    let stableFrames = 0;
+    let observer;
+    const unlisten = () => {
+      for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.removeEventListener(type, finish, true);
+    };
+    // A deliberate jump updates the reading position. A theme refresh must not.
+    if (!snapshot.navigation) suppressPosition = true;
+    scroll.style.overflowAnchor = "none";
+    const restore = () => {
+      if (disposed || token !== restoreToken) return;
+      if (snapshot.navigation && !snapshot.element.isConnected) { restoreCleanup?.(); return; }
+      const viewportTop = scroll.getBoundingClientRect().top;
+      const message = snapshot.id && view.messages?.find(item => item.id === snapshot.id);
+      const node = message?.anchor ? rendererRoot.querySelector(`#${CSS.escape(String(message.anchor))}`) : null;
+      if (snapshot.element?.isConnected && Number.isFinite(snapshot.elementOffset)) {
+        scroll.scrollTop += snapshot.element.getBoundingClientRect().top - viewportTop - snapshot.elementOffset;
+      } else if (node && Number.isFinite(snapshot.offset)) {
+        scroll.scrollTop += node.getBoundingClientRect().top - viewportTop - snapshot.offset;
+      } else {
+        scroll.scrollTop = snapshot.scrollTop;
+      }
+    };
+    // Correct the position synchronously before WebView2 can paint the first
+    // frame of the rebuilt message list; later frames only compensate for
+    // images, fonts, or title geometry that settle asynchronously.
+    restore();
+    const finish = () => {
+      if (token !== restoreToken) return;
+      if (!snapshot.navigation) restore();
+      if (frame) cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
+      observer?.disconnect();
+      unlisten();
+      scroll.style.overflowAnchor = previousOverflowAnchor;
+      suppressPosition = false;
+      restoreCleanup = undefined;
+      schedulePosition();
+    };
+    const settle = () => {
+      if (disposed || token !== restoreToken) return;
+      restore();
+      const height = scroll.scrollHeight;
+      stableFrames = height === lastHeight ? stableFrames + 1 : 0;
+      lastHeight = height;
+      if (stableFrames >= 2) { if (!followReflow) finish(); }
+      else frame = requestAnimationFrame(settle);
+    };
+    observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+      stableFrames = 0;
+      restore();
+    }) : undefined;
+    observer?.observe(scroll);
+    observer?.observe(rendererRoot);
+    observer?.observe(main);
+    frame = requestAnimationFrame(() => { frame = requestAnimationFrame(settle); });
+    if (followReflow) {
+      // A later frame/font/image may resize after any fixed timeout. Keep the
+      // same live anchor until the reader takes control, without rerendering.
+      for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.addEventListener(type, finish, { passive:true, capture:true });
+    } else timer = setTimeout(finish, 600);
+    restoreCleanup = () => {
+      if (frame) cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
+      observer?.disconnect();
+      unlisten();
+      if (token === restoreToken) {
+        scroll.style.overflowAnchor = previousOverflowAnchor;
+        suppressPosition = false;
+        restoreCleanup = undefined;
+      }
+    };
+  };
+
+  navigationList.addEventListener("click", event => {
+    const row = event.target.closest(".reader-navigation-item");
+    if (row) void scrollToNavigation(Number(row.dataset.index)).catch(reportError);
+  }, { signal: controller.signal });
+  navigationList.addEventListener("pointerover", event => {
+    const entry = event.target.closest(".reader-navigation-item");
+    if (!entry || entry.contains(event.relatedTarget)) return;
+    const rect = entry.getBoundingClientRect();
+    preview.textContent = entry.querySelector(".reader-navigation-copy").textContent;
+    preview.dataset.visible = "true";
+    requestAnimationFrame(() => {
+      if (disposed || !entry.isConnected) return;
+      const width = preview.getBoundingClientRect().width;
+      preview.style.left = Math.max(8, rect.left - width - 12) + "px";
+      preview.style.top = Math.max(52, Math.min(innerHeight - preview.offsetHeight - 8, rect.top - 8)) + "px";
+    });
+  }, { signal: controller.signal });
+  navigationList.addEventListener("pointerout", event => {
+    const row = event.target.closest(".reader-navigation-item");
+    if (row && !row.contains(event.relatedTarget)) preview.dataset.visible = "false";
+  }, { signal: controller.signal });
+  const renderNavigation = (append = false) => {
+    const items = Array.isArray(view.navigation?.items) ? view.navigation.items : [];
+    if (items === navigationItems) { watchVisible(); return; }
+    const start = append ? navigationItems.length : 0;
+    if (!append) {
+      navigationList.replaceChildren();
+      navigationLookup.clear();
+      primaryKind = undefined;
+      preview.dataset.visible = "false";
+      manualNavigation = false;
+    }
+    navigationItems = items;
+    navigationList.style.setProperty("--navigation-digits", String(Math.max(3,String(view.navigation?.total ?? items.length).length)));
+    navigationList.dataset.more = String(Boolean(view.navigation?.has_next));
+    const batch = document.createDocumentFragment();
+    for (let index = start; index < items.length; index++) {
+      const item = items[index];
+      navigationLookup.set(String(item.anchor), index);
       const entry = document.createElement("li");
       entry.className = "reader-navigation-item";
+      entry.dataset.index = String(index);
+      entry.setAttribute("aria-posinset", String(index+1));
+      entry.setAttribute("aria-setsize",String(view.navigation?.total ?? items.length));
+      entry.dataset.anchor = String(item.anchor);
       const kind = String(item.kind ?? "process");
       const boundary = kind !== "process" && kind !== primaryKind;
       if (kind !== "process") primaryKind = kind;
@@ -333,23 +567,11 @@ export function mountReaderConversation(options) {
       copy.textContent = String(item.text ?? "");
       copy.title = copy.textContent;
       button.append(number, copy);
-      button.addEventListener("click", () => { void scrollToNavigation(index).catch(reportError); }, { signal: controller.signal });
-      entry.addEventListener("pointerenter", () => {
-        const rect = entry.getBoundingClientRect();
-        preview.textContent = copy.textContent;
-        preview.dataset.visible = "true";
-        requestAnimationFrame(() => {
-          if (disposed) return;
-          const width = preview.getBoundingClientRect().width;
-          preview.style.left = `${Math.max(8, rect.left - width - 12)}px`;
-          preview.style.top = `${Math.max(52, Math.min(innerHeight - preview.offsetHeight - 8, rect.top - 8))}px`;
-        });
-      }, { signal: controller.signal });
-      entry.addEventListener("pointerleave", () => { preview.dataset.visible = "false"; }, { signal: controller.signal });
       entry.append(button);
-      navigationList.append(entry);
+      batch.append(entry);
     }
-    if (navigationItems.length > 0) setCurrentNavigation(Math.min(currentNavigation, navigationItems.length - 1));
+    navigationList.append(batch);
+    if (!append && navigationItems.length > 0) setCurrentNavigation(Math.min(currentNavigation, navigationItems.length - 1));
     watchVisible();
   };
 
@@ -372,21 +594,42 @@ export function mountReaderConversation(options) {
     count.hidden = query.length === 0;
     count.textContent = query.length === 0 ? "" : `${searchMatches.length === 0 ? 0 : currentSearch + 1}/${searchMatches.length}`;
     main.querySelector("[data-reader-current-search-clear]").hidden = query.length === 0;
-    if (move && searchMatches.length > 0) searchMatches[currentSearch].scrollIntoView({ block: "center" });
+    clearHits();
+    const target=searchMatches[currentSearch];
+    if (target && query) {
+      clearHits = highlightSearchPreview(target, input.value.trim());
+      if (move) {
+        for (let fold=target.closest("details");fold;fold=fold.parentElement?.closest("details")) fold.open=true;
+        for (const fold of target.querySelectorAll("details")) if (normalize(fold.textContent).includes(query)) fold.open=true;
+        target.scrollIntoView({block:"center"});
+      }
+    }
   };
 
   const rebuildRenderer = () => {
     renderer?.destroy();
     renderer = createRenderer();
     renderer.render(view);
+    renderSourceNotice();
     renderNavigation();
     applySearch();
     renderBranches();
+    earlier.hidden = loadedStart <= 0;
+    earlier.textContent = state.language === "en" ? "Load earlier messages" : "加载前面的发言";
+    fillShortPage();
   };
 
   const renderBranches = () => {
     for (const message of view.messages ?? []) {
       const article = document.getElementById(message.anchor);
+      if (article && message.id && options.onCopy && !article.querySelector(".reader-message-copy")) {
+        const copy = document.createElement("button"); copy.type = "button"; copy.className = "cloudig-button cloudig-button-filled reader-message-copy";
+        const mode = ["user", "assistant"].includes(message.party?.role) && message.blocks.some(block => block.category === "content") ? "body" : "with_process";
+        copy.title = state.language === "en" ? (mode === "body" ? "Copy body as Markdown" : "Copy process as Markdown") : (mode === "body" ? "复制正文 Markdown" : "复制过程 Markdown"); copy.setAttribute("aria-label", copy.title);
+        copy.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h1"/></svg>';
+        copy.addEventListener("click", () => { copy.disabled = true; void Promise.resolve(options.onCopy(message.id, mode, session.selected_leaf, session.branch_choices)).catch(reportError).finally(() => { copy.disabled = false; }); }, { signal: controller.signal });
+        article.append(copy);
+      }
       if (!article || article.querySelector(".reader-message-branches")) continue;
       if (!message.branch_controls?.length) continue;
       const host = document.createElement("nav"); host.className = "reader-message-branches";
@@ -419,7 +662,7 @@ export function mountReaderConversation(options) {
     if (disposed || !previous?.has_next) return;
     const ordinal = refreshOrdinal;
     const task = (async () => {
-      const offset = kind === "messages" ? view.messages.length : kind === "navigation" ? view.navigation.items.length : view.branch.leaves.items.length;
+      const offset = kind === "messages" ? previous.offset + previous.returned : kind === "navigation" ? view.navigation.offset + view.navigation.returned : view.branch.leaves.offset + view.branch.leaves.returned;
       const next = await options.requestPage(cloneSession(session), { [kind]: offset });
       if (disposed || ordinal !== refreshOrdinal) return;
       const page = kind === "messages" ? next.pagination : kind === "navigation" ? next.navigation : next.branch?.leaves;
@@ -429,7 +672,7 @@ export function mountReaderConversation(options) {
         renderer.append(next); renderBranches(); watchVisible(); applySearch();
       } else if (kind === "navigation") {
         view = { ...view, navigation: { ...page, items: [...view.navigation.items, ...page.items] } };
-        renderNavigation();
+        renderNavigation(true);
       } else {
         view = { ...view, branch: { ...view.branch, leaves: { ...page, items: [...view.branch.leaves.items, ...page.items] } } };
         renderBranches();
@@ -439,9 +682,39 @@ export function mountReaderConversation(options) {
     try { await task; } finally { if (pendingPages.get(kind) === task) pendingPages.delete(kind); }
   };
 
+  // A collapsed summary sequence may represent a whole page of messages. If
+  // it fits without a scrollbar, no scroll event can request the final answer.
+  let fillScheduled = false;
+  const fillShortPage = () => {
+    if (disposed || fillScheduled || !view.pagination?.has_next) return;
+    fillScheduled = true;
+    requestAnimationFrame(() => {
+      fillScheduled = false;
+      if (disposed || scroll.clientHeight <= 0 || scroll.scrollHeight > scroll.clientHeight + 1 || !view.pagination?.has_next) return;
+      void loadMore("messages").then(fillShortPage).catch(reportError);
+    });
+  };
+  rendererRoot.addEventListener("toggle", fillShortPage, { capture: true, signal: controller.signal });
+
+  earlier.addEventListener("click", () => {
+    if (earlier.disabled || loadedStart <= 0 || disposed) return;
+    const ordinal = refreshOrdinal, anchor = view.messages[0]?.anchor, current = rendererRoot.querySelector(`#${CSS.escape(anchor ?? "")}`), top = current?.getBoundingClientRect().top;
+    earlier.disabled = true;
+    void (async () => {
+      const next = await options.requestPage(cloneSession(session), { messages: Math.max(0, loadedStart - (view.pagination.limit || 40)) });
+      if (disposed || ordinal !== refreshOrdinal) return;
+      const existing = new Set(view.messages.map(message => message.anchor));
+      view = { ...view, messages: [...next.messages.filter(message => !existing.has(message.anchor)), ...view.messages] };
+      loadedStart = next.pagination.offset; rebuildRenderer();
+      if (anchor && top !== undefined) scroll.scrollTop += (rendererRoot.querySelector(`#${CSS.escape(anchor)}`)?.getBoundingClientRect().top ?? top) - top;
+    })().catch(reportError).finally(() => { earlier.disabled = false; });
+  }, { signal: controller.signal });
+
   for (const [owner, kind] of [[scroll, "messages"], [navigationList, "navigation"]]) {
     owner.addEventListener("scroll", () => {
       if (owner.scrollHeight - owner.scrollTop - owner.clientHeight < 250) void loadMore(kind).catch(reportError);
+      if (kind === "messages") { manualNavigation = false; schedulePosition(); scheduleNavigation(); }
+      else if (Math.abs(owner.scrollTop - followedTop) > 0.5) manualNavigation = true;
     }, { passive: true, signal: controller.signal });
   }
   let branchBusy = false;
@@ -453,7 +726,7 @@ export function mountReaderConversation(options) {
     const top = group.getBoundingClientRect().top;
     session.branch_choices = { ...session.branch_choices, [parent]: button.dataset.branchChild };
     delete session.selected_leaf;
-    options.onSessionChange?.(cloneSession(session));
+    emitSession();
     branchBusy = true;
     void (async () => {
       await refreshView();
@@ -470,6 +743,7 @@ export function mountReaderConversation(options) {
     const next = await options.requestPage(session);
     if (disposed || ordinal !== refreshOrdinal) return;
     view = next;
+    loadedStart = next.pagination?.offset ?? 0;
     rebuildRenderer();
   };
 
@@ -479,8 +753,29 @@ export function mountReaderConversation(options) {
     if (key === "expand-references") session.expanded.references = checked;
     if (key === "hide-reasoning") session.hidden.reasoning = checked;
     if (key === "hide-tools") session.hidden.tools = checked;
-    options.onSessionChange?.(cloneSession(session));
+    emitSession();
     void refreshView().catch(reportError);
+  };
+
+  const syncSessionControls = () => {
+    const sessionChecks = {
+      "expand-reasoning": session.expanded.reasoning,
+      "expand-tools": session.expanded.tools,
+      "expand-references": session.expanded.references,
+      "hide-reasoning": session.hidden.reasoning,
+      "hide-tools": session.hidden.tools
+    };
+    for (const input of main.querySelectorAll("[data-reader-session]")) input.checked = sessionChecks[input.dataset.readerSession] === true;
+  };
+
+  const applyProcessMenuAction = (action) => {
+    if (action === "expand") {
+      session.expanded.reasoning = true; session.expanded.tools = true; session.expanded.references = true;
+      session.hidden.reasoning = false; session.hidden.tools = false;
+    } else {
+      session.hidden.reasoning = true; session.hidden.tools = true;
+    }
+    syncSessionControls(); emitSession(); void refreshView().catch(reportError);
   };
 
   const sessionChecks = {
@@ -494,6 +789,8 @@ export function mountReaderConversation(options) {
     input.checked = sessionChecks[input.dataset.readerSession] === true;
     input.addEventListener("change", () => setSession(input.dataset.readerSession, input.checked), { signal: controller.signal });
   }
+  main.querySelector('[data-i18n="reader.expandThoughtsTools"]')?.addEventListener("click", () => applyProcessMenuAction("expand"), { signal: controller.signal });
+  main.querySelector('[data-i18n="reader.hideThoughtsTools"]')?.addEventListener("click", () => applyProcessMenuAction("hide"), { signal: controller.signal });
   for (const input of navigation.querySelectorAll("[data-reader-navigation]")) {
     input.checked = session.navigation[input.dataset.readerNavigation] === true;
     input.addEventListener("change", () => {
@@ -507,7 +804,7 @@ export function mountReaderConversation(options) {
         process.checked = false;
       }
       process.disabled = !assistant.checked;
-      options.onSessionChange?.(cloneSession(session));
+      emitSession();
       void refreshView().catch(reportError);
     }, { signal: controller.signal });
   }
@@ -532,7 +829,12 @@ export function mountReaderConversation(options) {
     const ordinal = refreshOrdinal;
     const query = main.querySelector("[data-reader-current-search-input]").value;
     void (async () => {
-      while (view.pagination?.has_next && !disposed && ordinal === refreshOrdinal && query === main.querySelector("[data-reader-current-search-input]").value) await loadMore("messages");
+      if (query.trim() && loadedStart > 0) {
+        const start=await options.requestPage(cloneSession(session),{messages:0});
+        if(disposed || ordinal!==refreshOrdinal || query!==main.querySelector("[data-reader-current-search-input]").value)return;
+        view={...start,navigation:view.navigation}; loadedStart=start.pagination.offset; rebuildRenderer();
+      }
+      while (query.trim() && view.pagination?.has_next && !disposed && ordinal === refreshOrdinal && query === main.querySelector("[data-reader-current-search-input]").value) await loadMore("messages");
       if (!disposed && ordinal === refreshOrdinal) applySearch(true);
     })().catch(reportError);
   }, { signal: controller.signal });
@@ -558,7 +860,7 @@ export function mountReaderConversation(options) {
     void options.onEditConversation?.(options.row);
   }, { signal: controller.signal });
   try {
-    renderHeader(options.page, view, options.row, state, options.translate);
+    renderHeader(options.page, view, options.row, state, options.translate, options.workTrust?.());
     titleLayout.schedule();
     rebuildRenderer();
     showLoading(loadingPhase);
@@ -569,23 +871,50 @@ export function mountReaderConversation(options) {
 
   return {
     setLoading: showLoading,
-    replaceView(nextView) {
+    replaceView(nextView, nextSession) {
       if (disposed) return;
       view = nextView;
-      renderHeader(options.page, view, options.row, state, options.translate);
+      loadedStart = nextView.pagination?.offset ?? 0;
+      if (nextSession) {
+        session = cloneSession(nextSession);
+        for (const input of main.querySelectorAll("[data-reader-session]")) {
+          const [action, key] = input.dataset.readerSession.split("-"); input.checked = Boolean((action === "expand" ? session.expanded : session.hidden)[key]);
+        }
+      }
+      renderHeader(options.page, view, options.row, state, options.translate, options.workTrust?.());
       rebuildRenderer();
       showLoading(null);
       titleLayout.schedule();
     },
+    focusMessage(anchor) {
+      const target = rendererRoot.querySelector(`#${CSS.escape(anchor)}`); if (!target) return;
+      let opened = false;
+      for (let fold = target.closest("details"); fold; fold = fold.parentElement?.closest("details")) { opened ||= !fold.open; fold.open = true; }
+      const show = () => { if (!disposed && rendererRoot.contains(target)) target.scrollIntoView({ block: "start", behavior: "auto" }); };
+      if (opened) requestAnimationFrame(show); else show();
+      target.dataset.searchFocus = "true";
+    },
+    async focusMessageId(messageId) {
+      if (typeof messageId !== "string" || !messageId) return false;
+      const find = () => view.messages.find((message) => message.id === messageId);
+      while (!find() && view.pagination?.has_next && !disposed) await loadMore("messages");
+      const message = find();
+      if (!message) return false;
+      this.focusMessage(message.anchor);
+      currentMessageId = message.id;
+      return true;
+    },
     updateState(nextState) {
       if (disposed) return;
+      const scrollAnchor = captureScrollAnchor();
       const languageChanged = nextState.language !== state.language;
       const themeChanged = nextState.theme !== state.theme;
       state = nextState;
-      renderHeader(options.page, view, options.row, state, options.translate);
+      renderHeader(options.page, view, options.row, state, options.translate, options.workTrust?.());
       titleLayout.schedule();
       if (languageChanged) rebuildRenderer();
-      else if (themeChanged) { renderer.setTheme(state.theme); renderBranches(); watchVisible(); applySearch(); }
+      else if (themeChanged) { renderer.setTheme(state.theme); renderBranches(); watchVisible(); applySearch(); fillShortPage(); }
+      if (languageChanged || themeChanged) restoreScrollAnchor(scrollAnchor, themeChanged && !languageChanged);
       if (loadingPhase) showLoading(loadingPhase);
     },
     cleanup
@@ -604,8 +933,8 @@ export function visualConversationFixture(state, requestedSession = defaultReade
     ["元宝", "#B5BA80", "yuanbao"], ["Z.ai", "#99B5A4", "zai"], ["Kimi", "#E5B477", "kimi"], ["Mistral", "#ED9569", "mistral"]
   ];
   const introHtml = state.language === "en"
-    ? "<div class=\"cloudig-visual-fixture-intro\">Cloudig currently supports ChatGPT, DeepSeek, Claude, Gemini, Grok, Doubao, Kimi, Qwen, ChatGLM, Z.ai, Yuanbao and Mistral.<br>These twelve platforms will be maintained over time. Cloudig can also import Claude.ai conversations.json exports for local reading and search.<br>Future versions may support JSON from Codex, Cline, Silly Tavern and Claude Code.<br>Tell us if there is another platform you want Cloudig to support.</div>"
-    : "<div class=\"cloudig-visual-fixture-intro\">采云当前支持：ChatGPT、DeepSeek、Claude、Gemini、Grok、豆包、Kimi、Qwen、智谱清言、Z.ai、腾讯元宝、Mistral。<br>这12个平台采云会长期维护。采云也支持一次导入Claude.ai平台导出的conversations.json数据，以便阅读和查询。<br>未来采云还会支持Codex、Cline、Silly Tavern、Claude Code等一系列harness的json文件。<br>如果你有其他平台希望采云支持，联系我们吧！</div>";
+    ? "<div class=\"cloudig-visual-fixture-intro\">Save a web conversation with a Cloudig bookmarklet.<br>Import saved HTML or a supported platform export in Archiver.<br>Open a conversation in Reader.</div>"
+    : "<div class=\"cloudig-visual-fixture-intro\">使用采云书签保存网页对话。<br>在档案馆导入书签 HTML 或支持的平台导出文件。<br>在阅览室打开对话。</div>";
   const platformRow = (offset) => ({
     category: "content",
     value: {

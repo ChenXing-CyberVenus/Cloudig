@@ -142,6 +142,34 @@
       "output_sha256": "5763eb2b995c9aa8986fd7964b99467562a9d4452178cda9c7cfe7afd72483c7"
     },
     {
+      "output": "reader/Cloudig-Title-English-Grey-Dark.svg",
+      "source": "阅读器美术素材/Cloudig-Image/Cloudig-Title-English-Grey-Dark.svg",
+      "source_sha256": "44a381d49268408e655288fd1ac62cc628b979e3ab64d0d211c69d078eaeeaed",
+      "transform": "copy",
+      "output_sha256": "44a381d49268408e655288fd1ac62cc628b979e3ab64d0d211c69d078eaeeaed"
+    },
+    {
+      "output": "reader/Cloudig-Title-English-Grey-Light.svg",
+      "source": "阅读器美术素材/Cloudig-Image/Cloudig-Title-English-Grey-Light.svg",
+      "source_sha256": "29145f03b995d18b45ea9bf4424aa932d63e962405223c1317ab7a8b459dc3e7",
+      "transform": "copy",
+      "output_sha256": "29145f03b995d18b45ea9bf4424aa932d63e962405223c1317ab7a8b459dc3e7"
+    },
+    {
+      "output": "reader/Cloudig-Slogan-English-Grey-Dark.svg",
+      "source": "阅读器美术素材/Cloudig-Image/Cloudig-Slogan-English-Grey-Dark.svg",
+      "source_sha256": "d2e265f7eee02fbb9d8bbf0298e05f6ce787c7448d0d7590f71bc4287245cc0e",
+      "transform": "copy",
+      "output_sha256": "d2e265f7eee02fbb9d8bbf0298e05f6ce787c7448d0d7590f71bc4287245cc0e"
+    },
+    {
+      "output": "reader/Cloudig-Slogan-English-Grey-Light.svg",
+      "source": "阅读器美术素材/Cloudig-Image/Cloudig-Slogan-English-Grey-Light.svg",
+      "source_sha256": "ae0c6c25bbd38eea61613a1041679d328951bae1b5a251f9378ecbf12d49286d",
+      "transform": "copy",
+      "output_sha256": "ae0c6c25bbd38eea61613a1041679d328951bae1b5a251f9378ecbf12d49286d"
+    },
+    {
       "output": "reader/Waiting-Sun.gif",
       "source": "阅读器美术素材/Cloudig-Image/Waiting-Sun.gif",
       "source_sha256": "2904f9f8174bb6f4a730b1ec6858ce3989432fb3021ccb89e6367f1e522138b3",
@@ -481,8 +509,8 @@
       "output": "reader/Reader-Cover-Computer-Dawn.svg",
       "source": "阅读器美术素材/Cloudig-Image/Reader-Cover-Computer-Dawn.svg",
       "source_sha256": "2a7003e84115b26137fba62d541f21ef27470494547898a2bb9b1112ad3df1a1",
-      "transform": "clean-svg",
-      "output_sha256": "d5222369aeff5bcef5da6b03d20a51dfbdff0c8060753b25f57d649c52d938e3"
+      "transform": "expand-computer-filter-viewport",
+      "output_sha256": "8158cbef3ec454584d73ceb34cf684425f279b06a687e875da1e9451dd228e3b"
     },
     {
       "output": "reader/RCSS-星夜窗户.svg",
@@ -693,6 +721,20 @@
       "source_sha256": "5016f805741d716a7924df2409493ed48470bb390bff15e646b156ac766e5d90",
       "transform": "clean-svg",
       "output_sha256": "6ac11009311739e3d96299026e01a7cce90e54d864f0b3ed140d4993887429f3"
+    },
+    {
+      "output": "archiver/TitleDec-Conquer.svg",
+      "source": "阅读器美术素材/Cloudig-Image/TitleDec-Conquer.svg",
+      "source_sha256": "0fdd41e9ed30787311e4164a9c213458aa6ad608af71a6b323fb74df255485de",
+      "transform": "clean-svg",
+      "output_sha256": "193101bf4759b08bae3c012184cb70e149847bd8bd8b5a6807c104371efe4347"
+    },
+    {
+      "output": "archiver/TitleDec-Planet.svg",
+      "source": "阅读器美术素材/Cloudig-Image/TitleDec-Planet.svg",
+      "source_sha256": "106b90d37378089fd0257a7e15b419a0882a7a357be9c8d449569934a09c6a95",
+      "transform": "clean-svg",
+      "output_sha256": "39cbcf5964d7c02ebe0f2cbd845b7870c7b84c9be3217f264fb927f8d82fad1d"
     },
     {
       "output": "archiver/Cock.svg",
@@ -1061,6 +1103,55 @@
       "source_sha256": "722f74b289d95486b43662fe24fa883b333701296f618406cd0ed502299170b6",
       "transform": "clean-svg",
       "output_sha256": "722f74b289d95486b43662fe24fa883b333701296f618406cd0ed502299170b6"
+    },
+    {
+      "output": "platforms/platform-codex.svg",
+      "source": "AIChatArchive/src/ui/vendor/lobe-icons/codex.svg",
+      "source_sha256": "656f91313a645926015cf6b3944a2e6b13339da5b89c5474e68b2791afe1fb70",
+      "transform": "copy",
+      "output_sha256": "656f91313a645926015cf6b3944a2e6b13339da5b89c5474e68b2791afe1fb70"
+    },
+    {
+      "output": "platforms/Codex-LICENSE.txt",
+      "source": "AIChatArchive/src/ui/vendor/lobe-icons/LICENSE.txt",
+      "source_sha256": "f1aca14fe2f0405f7b5d071bfbe4e92e7da212ae18e93599297e8133969fe4f6",
+      "transform": "copy",
+      "output_sha256": "f1aca14fe2f0405f7b5d071bfbe4e92e7da212ae18e93599297e8133969fe4f6"
+    },
+    {
+      "output": "platforms/platform-cline.svg",
+      "source": "AIChatArchive/src/ui/assets/platforms/platform-cline.svg",
+      "source_sha256": "6aab009bf089a8dc1b5452c05c471244a08595b78fd639835eacc0821b887c06",
+      "transform": "copy",
+      "output_sha256": "6aab009bf089a8dc1b5452c05c471244a08595b78fd639835eacc0821b887c06"
+    },
+    {
+      "output": "platforms/platform-sillytavern.svg",
+      "source": "AIChatArchive/src/ui/assets/platforms/platform-sillytavern.svg",
+      "source_sha256": "f781779749f4903d20380a1d957b0bad679e57c76c392ee83282bda844d5dba0",
+      "transform": "copy",
+      "output_sha256": "f781779749f4903d20380a1d957b0bad679e57c76c392ee83282bda844d5dba0"
+    },
+    {
+      "output": "platforms/platform-kimi-code.svg",
+      "source": "AIChatArchive/src/ui/assets/platforms/platform-kimi-code.svg",
+      "source_sha256": "74a7292aeb0220445d14c5d397d75760e2e8c6ed6a9e5fe4f3023471bf62a9ff",
+      "transform": "copy",
+      "output_sha256": "74a7292aeb0220445d14c5d397d75760e2e8c6ed6a9e5fe4f3023471bf62a9ff"
+    },
+    {
+      "output": "platforms/platform-claude-code.svg",
+      "source": "AIChatArchive/src/ui/assets/platforms/platform-claude-code.svg",
+      "source_sha256": "41f97213faf9c00f763e8fc5e968f109fb389934e262221388390249b8d8f74f",
+      "transform": "copy",
+      "output_sha256": "41f97213faf9c00f763e8fc5e968f109fb389934e262221388390249b8d8f74f"
+    },
+    {
+      "output": "platforms/platform-agent-instance.svg",
+      "source": "AIChatArchive/src/ui/assets/platforms/platform-agent-instance.svg",
+      "source_sha256": "bebc1102fdf5be462af286fbdf83087bad1c0c9855ed40d499102ff6f533c0e8",
+      "transform": "copy",
+      "output_sha256": "bebc1102fdf5be462af286fbdf83087bad1c0c9855ed40d499102ff6f533c0e8"
     }
   ]
 }

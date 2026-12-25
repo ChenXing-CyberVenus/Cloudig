@@ -4,9 +4,9 @@
 
 ## Download
 
-Cloudig: Free tool to export, organize & read AI conversations from 12 web platforms
+Cloudig: Free tool to export, organize & read AI conversations from 13 web platforms
 
-**Windows x64:** [Download Cloudig V1.0.13 DawnGlow](https://github.com/ChenXing-CyberVenus/Cloudig/releases/download/v1.0.13/Cloudig-1.0.13-Setup.exe) · [All releases](https://github.com/ChenXing-CyberVenus/Cloudig/releases)
+**Windows x64:** [Download Cloudig V1.0.14 DawnGlow](https://github.com/ChenXing-CyberVenus/Cloudig/releases/download/v1.0.14/Cloudig-1.0.14-Setup.exe) · [All releases](https://github.com/ChenXing-CyberVenus/Cloudig/releases)
 
 Do not install it in `Program Files`; choose a directory with write access. Cloudig remains portable after installation: copy it to back up, move it to migrate, and delete it to uninstall.
 
@@ -24,15 +24,17 @@ Cloudig turns captured HTML, official platform exports, and Agent Tool files int
 <p><strong>Archiver · StarNight</strong></p>
 <img src="docs/assets/readme/Archiver-StarNight.webp" alt="Cloudig Archiver StarNight" width="100%">
 
-**[Source code · Cloudig V1.0.13](https://github.com/ChenXing-CyberVenus/Cloudig/tree/source-v1.0.13)**
+**[Source code · Cloudig V1.0.14](https://github.com/ChenXing-CyberVenus/Cloudig/tree/source-v1.0.14)**
 
-## V1.0.13 highlights
+## V1.0.14 highlights
 
 ### Web bookmark export
 
 Install a Cloudig bookmarklet and save self-contained HTML from supported AI platforms. The three profiles are Light, Full, and Tree.
 
-Supported HTML bookmark platforms include ChatGPT, Claude, Gemini, DeepSeek, Grok, Doubao, Kimi, Qwen, ChatGLM, Z.ai, Yuanbao, and Mistral.
+Supported HTML bookmark platforms include ChatGPT, Claude, Gemini, DeepSeek, Grok, Doubao, Kimi, Qwen, ChatGLM, Z.ai, Yuanbao, Mistral, and Muse.
+
+Cloudig checks installed bookmarklets for updates at startup. You can enable automatic updates in Bookmark Installation Settings.
 
 ![Cloudig bookmark installation and platform list](docs/assets/readme/Cloudig-Booklets.webp)
 
@@ -42,11 +44,11 @@ Archiver's **Import Platform Files** entry routes each source to its correct inp
 
 | Input | Supported sources |
 |---|---|
-| Official JSON | Claude, DeepSeek (legacy exports), Qwen |
-| Official conversation ZIP | ChatGPT, DeepSeek, Mistral, Grok |
-| Agent Tool JSON / JSONL | Cline, SillyTavern, Kimi Code, Claude Code, Codex |
+| Official JSON | ChatGPT (`conversations*.json`), Claude, DeepSeek (legacy exports), Qwen |
+| Official ZIP | ChatGPT (including privacy bundles), Claude (including Claude Code Cloud), Gemini (Takeout with Gemini Apps activity in JSON), DeepSeek, Mistral, Grok, Muse (EYI Package) |
+| Agent Tool | Cline, SillyTavern, Kimi Code, Claude Code, Codex, DeepSeek Harness, Google Antigravity |
 
-ZIP files do not need to be extracted. The in-app guide explains the exact input expected by each source.
+Leave ZIP files intact. Click **?** on any of the 15 cards for instructions. For Agent Tools, you can select local sessions directly.
 
 <p><strong>Platform file import</strong></p>
 <img src="docs/assets/readme/Parser-Platform.webp" alt="Platform file import" width="100%">
@@ -58,6 +60,8 @@ ZIP files do not need to be extracted. The in-app guide explains the exact input
 
 Reader displays parsed records offline while preserving branches, reasoning, tool calls, system context, formulas, diagrams, resources, and supported Card / Artifact content.
 
+Search across conversations, jump to a matching message, or copy and export selected messages as Markdown.
+
 <p><strong>Reader · Dawn</strong></p>
 <img src="docs/assets/readme/Reader-Cover-Dawn.webp" alt="Cloudig Reader Dawn" width="100%">
 
@@ -66,7 +70,7 @@ Reader displays parsed records offline while preserving branches, reasoning, too
 
 ### Structured content rendering
 
-Cloudig reuses captured static rendering whenever the source provides it. When a source provides only code, the offline runtime is used as a fallback.
+Cloudig uses saved previews and bundled libraries for supported works. Trusted files can run code automatically. Standard files require a manual start. Both require confirmation to go online. Untrusted files allow only static content and source code.
 
 <p><strong>Claude Artifact · Dawn</strong></p>
 <img src="docs/assets/readme/Claude-Artifact-01.webp" alt="Claude Artifact Dawn example" width="100%">
@@ -117,7 +121,7 @@ Cloudig V1.0 DawnGlow includes Dawn and StarNight themes, with Chinese and Engli
 - [Online documentation and platform examples](https://chenxing-cybervenus.github.io/Cloudig/)
 - [GitHub Issues](https://github.com/ChenXing-CyberVenus/Cloudig/issues)
 - [Zhihu](https://zhuanlan.zhihu.com/p/2085630488027330496)
-- [JOG-1.1 License](LICENSE)
+- [JOG-1.2 License](LICENSE)
 - [Third-party notices](NOTICE.md)
 
 ChenXing.CyberVenus is responsible for interface design and architectural standards. Osis is responsible for implementation and selected documentation.
