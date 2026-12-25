@@ -9,6 +9,7 @@ namespace Cloudig.Desktop;
 
 public partial class App : Application
 {
+    internal bool RestartRequested {get;set;}
     private LibraryInstance? _instance;
     private bool _activationRequested;
     [DllImport("user32.dll")]
@@ -30,6 +31,14 @@ public partial class App : Application
     {
         _instance?.Dispose();
         base.OnExit(e);
+        if (RestartRequested && Environment.ProcessPath is {} exe)
+        {
+            var launch = new ProcessStartInfo(exe) { UseShellExecute=false };
+            foreach(var arg in Environment.GetCommandLineArgs().Skip(1)) launch.ArgumentList.Add(arg);
+            try { Process.Start(launch)?.Dispose(); }
+            catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception)
+            { MessageBox.Show("请重新打开采云。 / Please reopen Cloudig.", "采云 Cloudig"); }
+        }
     }
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -49,6 +58,17 @@ public partial class App : Application
                 arguments = arguments.Concat(extra);
             }
             layout = AppLayout.Discover(arguments.ToArray());
+#if COMPATIBILITY_LAB
+            if (layout.VisualAudit==null)
+            {
+                var name=Path.GetFileName(layout.LibraryRoot);
+                var isolated=name=="Rehearsal" || name is { Length:46 } && name.StartsWith("Rehearsal-",StringComparison.Ordinal)
+                    && Guid.TryParseExact(name[10..],"D",out _);
+                if(!layout.LibraryArgumentExplicit || !isolated ||
+                    !StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(layout.LibraryRoot),Path.TrimEndingDirectorySeparator(layout.BaseDirectory)))
+                    throw new InvalidDataException("Use the isolated rehearsal launcher.");
+            }
+#endif
             _instance = await LibraryInstance.AcquireOrActivateAsync(layout.LibraryRoot!, ActivateExistingWindow,
                 processId => AllowSetForegroundWindow(processId));
             if (_instance is null) { Shutdown(0); return; }

@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Cloudig</AssemblyName>
     <RootNamespace>Cloudig.Desktop</RootNamespace>
-    <Version>1.0.14</Version>
+    <Version>1.0.15</Version>
     <ApplicationIcon>Assets\Cloudig-Taskbar.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -41,5 +41,12 @@
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+  <!-- Only a separately compiled offline test host can use a fixture feed. -->
+  <PropertyGroup Condition="'$(CloudigCompatibilityLab)' != ''">
+    <DefineConstants>$(DefineConstants);COMPATIBILITY_LAB</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CloudigCompatibilityLab)' != ''">
+    <EmbeddedResource Include="$(CloudigCompatibilityLab)" LogicalName="Cloudig.LabPublic.pem" />
+  </ItemGroup>
   <Import Project="..\PortableAppHost.targets" />
 </Project>

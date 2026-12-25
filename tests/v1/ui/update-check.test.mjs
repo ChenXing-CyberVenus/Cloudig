@@ -4,6 +4,28 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { openUpdateCheck, checkStartupUpdate, releasePage } from '../../../src/ui/shell/update-check.js';
 
+test('manual check takes over a pending startup check without a second request or late offer',async()=>{
+  const dom=new JSDOM('<main></main><aside></aside>');
+  const before=globalThis.document;globalThis.document=dom.window.document;
+  try {
+    for(const earlyClose of [true,false]){
+      const {promise,resolve}=Promise.withResolvers();
+      let count=0;
+      const props={host:document.querySelector('aside'),background:document.querySelector('main'),language:'zh-CN',
+        check:()=>{count++;return promise;}, components:{}};
+      const background=checkStartupUpdate(props);
+      const dialog=openUpdateCheck(props);
+      if(earlyClose) dialog.close();
+      resolve({status:'current',components:{status:'available',bytes:100,sequence:1,zh:'更新',groups:['reader']}});
+      await background; await new Promise(r=>setImmediate(r));
+      assert.equal(count,1);
+      assert.equal(document.querySelector('[data-auto-update]'),null);
+      if(!earlyClose)assert.ok(dialog.element.querySelector('[data-component-status=available]'));
+      dialog.close();
+    }
+  }finally{globalThis.document=before;dom.window.close();}
+});
+
 test('Update dialog distinguishes outcomes, uses safe external links, and restores focus/inert state',async()=>{
   for(const language of ['zh-CN','en']){
     const dom=new JSDOM('<main id="page"><button id="opener">Updates</button></main><div id="overlay"></div>');
@@ -53,7 +75,7 @@ test('All three manual buttons share one dialog; startup uses its once-per-proce
   html.window.close();
 });
 
-test('startup discovery is silent for failures/no update and never downloads until the user chooses',async()=>{
+test('startup discovery stays silent for failures and full Windows downloads require a user action',async()=>{
   const dom=new JSDOM('<aside></aside>'),before=globalThis.document;globalThis.document=dom.window.document;
   try {
     const host=document.querySelector('aside'); let opened=0;

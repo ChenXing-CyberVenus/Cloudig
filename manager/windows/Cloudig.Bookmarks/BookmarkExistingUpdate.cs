@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace Cloudig.Bookmarks;
 
-public sealed record BookmarkUpgradeSlot(string Guid, string Variant, string Platform, string ScriptHash);
+public sealed record BookmarkUpgradeSlot(string Guid, string Variant, string Platform, string ScriptHash,string? OriginalHash=null);
 public sealed record BookmarkUpdateSummary(string Set, int Updated, int Skipped, bool Deferred = false,
     IReadOnlyList<BookmarkUpgradeSlot>? Candidates = null);
 public sealed class BookmarkUpgradeChangedException() : InvalidOperationException("The installed bookmarks changed during review.");
@@ -15,8 +15,9 @@ public sealed partial class BookmarkFileEditor
     internal int SkippedUpdates { get; private set; }
     internal IReadOnlyList<BookmarkUpgradeSlot>? ApprovedUpdates { get; init; }
 
-    internal static BookmarkUpgradeSlot[] Slots(Dictionary<string, BookmarkDefinition> plan) =>
-        plan.Select(pair => new BookmarkUpgradeSlot(pair.Key, pair.Value.VariantId, pair.Value.Id, pair.Value.Sha256))
+    internal static BookmarkUpgradeSlot[] Slots(Dictionary<string, BookmarkDefinition> plan,LiveBookmarkSnapshot original) =>
+        plan.Select(pair => new BookmarkUpgradeSlot(pair.Key, pair.Value.VariantId, pair.Value.Id, pair.Value.Sha256,
+            LiveUpdate.Hash(original.Items.Single(n=>n.Guid==pair.Key).Url)))
             .OrderBy(slot => slot.Guid, StringComparer.Ordinal).ToArray();
 
     // Chrome may percent-encode a stored URL. Old installs have a hash of the
@@ -62,7 +63,7 @@ public sealed partial class BookmarkFileEditor
             result.Add(item.Guid,next);
         }
         // Also runs on the actual document read by the closed-Chrome transaction.
-        if (ApprovedUpdates is not null && !Slots(result).SequenceEqual(ApprovedUpdates))
+        if (ApprovedUpdates is not null && !Slots(result,snapshot).SequenceEqual(ApprovedUpdates))
             throw new BookmarkUpgradeChangedException();
         return result;
     }
@@ -99,6 +100,39 @@ public sealed partial class BookmarkFileEditor
 
 public sealed partial class BookmarkManager
 {
+    private async Task<LiveBookmarkSnapshot> InstalledSnapshotAsync(BookmarkInstallTarget target,CancellationToken token)
+    {
+        var store=ChromeProfileDiscovery.Discover(_userDataDirectory).SelectMany(p=>p.Stores)
+            .Single(s=>ChromeProfileDiscovery.SameLogicalStore(s.Path,target.StorePath));
+        var package=await BookmarkPackageLoader.LoadAsync(_manifestPath,_artifactRoot,token);
+        var editor=new BookmarkFileEditor(package,target:target,backupRoot:_backupRoot);
+        LiveBookmarkSnapshot snapshot;
+        if(store.Kind=="local") snapshot=LiveBookmarkSnapshot.Read(store,editor.SelectLiveFolder);
+        else
+        {
+            var document=BookmarkJson.ParseObject(ChromeProfileDiscovery.ReadBookmarkJson(store));
+            ChromeBookmarkChecksums.AssertValid(document);
+            snapshot=editor.SelectLiveFolder(BookmarkJson.RequiredObject(document,"roots"));
+        }
+        return snapshot;
+    }
+
+    public async Task<IReadOnlyDictionary<string,string>> InstalledVersionsAsync(BookmarkInstallTarget target,CancellationToken token)
+    {
+        var snapshot=await InstalledSnapshotAsync(target,token);
+        return snapshot.Items.ToDictionary(i=>i.Slot,i=>i.Verified && i.Version is {Length:>0 and <=64} ? i.Version : "");
+    }
+    public async Task<string?> InstalledFingerprintAsync(BookmarkInstallTarget target,CancellationToken token)
+    {
+        var snapshot=await InstalledSnapshotAsync(target,token);
+        if(snapshot.Items.Count==0) return null;
+        var rows=snapshot.Items.OrderBy(i=>i.Guid,StringComparer.Ordinal).Select(i=>new {
+            i.Guid,i.Slot,i.Verified,i.Version,hash=LiveUpdate.Hash(i.Url)
+        });
+        return Convert.ToHexStringLower(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new {target.StorePath,target.InstallationId,snapshot.FolderGuid,rows})));
+    }
+
     // Upgrade is intentionally unable to create a folder, add a missing slot,
     // change profile, relocate anything, or switch to another Chrome account.
     public async Task<BookmarkUpdateSummary> ReviewInstalledAsync(BookmarkInstallTarget target,
@@ -130,7 +164,15 @@ public sealed partial class BookmarkManager
         var initial = Read();
         var plan = editor.InstalledUpdates(initial);
         if (approved is null)
-            return new(set,0,editor.SkippedUpdates,requiresExit,BookmarkFileEditor.Slots(plan));
+            return new(set,0,editor.SkippedUpdates,requiresExit,BookmarkFileEditor.Slots(plan,initial));
+        void CheckReadback()
+        {
+            var actual=Read();
+            foreach(var (id,item) in plan)
+                if(!actual.Items.Any(row=>row.Guid==id && row.Slot==item.VariantId &&
+                    LiveUpdate.Hash(row.Url)==LiveUpdate.Hash(item.Url)))
+                    throw new IOException("Chrome did not retain the approved bookmark update.");
+        }
         if (browserOpen)
         {
             var targets = plan.Values.ToDictionary(v=>v.VariantId,v=>(BookmarkDisplayName.Format(v.Label,v.Profile,v.Version),v.Url,v.Version));
@@ -141,12 +183,14 @@ public sealed partial class BookmarkManager
                         throw new IOException("Chrome bookmarks changed during the automatic update.");
                     token.ThrowIfCancellationRequested();
                 });
+            CheckReadback();
             return new(set,result.Count,editor.SkippedUpdates);
         }
         requireClosed();
         if (beforeWrite != null) await beforeWrite(set);
         var resultClosed = new BookmarkTransaction(editor,_backupRoot).Execute([store],BookmarkOperation.UpdateInstalled,DateTime.UtcNow,
             () => {token.ThrowIfCancellationRequested();requireClosed();});
+        CheckReadback();
         return new(set,resultClosed.UpdatedCount,editor.SkippedUpdates);
     }
 }

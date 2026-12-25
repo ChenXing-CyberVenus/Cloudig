@@ -6,9 +6,9 @@ namespace Cloudig.Bookmarks;
 
 public sealed class BookmarkChangelog
 {
-    private const string ProfileNamePattern = @"轻装（Light）|轻量（Light）|全量（Full）|整树（Tree）|Light|Full|Tree|整树版";
+    private const string ProfileNamePattern = @"轻装（Light）|轻量（Light）|全量（Full）|整树（Tree）|Light|Full|Tree|整树版|轻装|轻量|全量|整树";
     private static readonly Regex ProfileVersionPattern = new(
-        $@"(?<profile>{ProfileNamePattern})(?:\s*[/／、]\s*(?<profile>{ProfileNamePattern}))*\s*`?(?<version>\d+\.\d+\.\d+)`?",
+        $@"(?<profile>{ProfileNamePattern})(?:\s*[/／、和]\s*(?<profile>{ProfileNamePattern}))*\s*`?(?<version>\d+\.\d+\.\d+)`?",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex CoreVersionPattern = new(
@@ -50,6 +50,13 @@ public sealed class BookmarkChangelog
         var rows = ParseTable(markdown);
         var entries = new List<Entry>();
         var unique = new HashSet<string>(StringComparer.Ordinal);
+        // Collection headings, localized names and historical profile shorthand
+        // are editorial conventions. Only the signed package supplies install data.
+        var names=platforms.SelectMany(p=>new[]{p.Label,p.Id,p.Id switch {
+            "chatgpt"=>"GPT","chatglm"=>"智谱","yuanbao"=>"元宝","qwen"=>"千问",_=>p.Label
+        } }.Select(name=>(Platform:p,Name:name))).OrderByDescending(n=>n.Name.Length).ToArray();
+        var separator=new Regex(@"(?:^|[，,、；;：:·]\s*)(?<name>"+string.Join("|",names.Select(n=>Regex.Escape(n.Name)))+
+            @")(?=\s|轻|全|整|三档|双档)", RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         foreach (var cells in rows)
         {
             if (!DateOnly.TryParseExact(
@@ -67,34 +74,26 @@ public sealed class BookmarkChangelog
             // that note as a platform or discard every other upgrade row.
             var descriptors = Regex.Replace(cells[1], @"^集合\s*`?\d{4}\.\d{2}\.\d{2}\.\d+`?\s*全部\d+轨验收[；;]\s*本次升级[：:]\s*", "");
             descriptors = Regex.Replace(descriptors, @"[（(]Light=(?:轻装|轻量)[，,]\s*Full=全量[，,]\s*Tree=整树[）)]。?$", "");
-            foreach (var descriptor in descriptors.Split(['；', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            var starts=separator.Matches(descriptors);
+            for(int i=0;i<starts.Count;i++)
             {
-                var named = platforms.SelectMany(item => new[] { item.Label, item.Id, item.Id == "yuanbao" ? "元宝" : item.Label }
-                        .Distinct(StringComparer.OrdinalIgnoreCase).Select(name => new { Platform = item, Name = name }))
-                    .OrderByDescending(item => item.Name.Length)
-                    .FirstOrDefault(item => descriptor.StartsWith($"{item.Name} ", StringComparison.OrdinalIgnoreCase));
-                if (named is null)
+                var name=starts[i].Groups["name"];
+                var platform=names.First(n=>n.Name.Equals(name.Value,StringComparison.OrdinalIgnoreCase)).Platform;
+                var end=i+1<starts.Count?starts[i+1].Index:descriptors.Length;
+                var versionText=descriptors[(name.Index+name.Length)..end].Replace("`","").Trim();
+                var versions=Regex.Matches(versionText,@"\b\d+\.\d+\.\d+\b|(?<=[^\d.])\d+\.\d+\.\d+(?!\.\d)");
+                var matches=ProfileVersionPattern.Matches(versionText);
+                if(matches.Count!=versions.Count || matches.Count==0)
                 {
-                    throw new InvalidDataException($"Bookmark changelog names an unknown platform: {cells[1]}");
-                }
-
-                var platform = named.Platform;
-                var versionText = descriptor[named.Name.Length..].Trim();
-                var matches = ProfileVersionPattern.Matches(versionText);
-                if (matches.Count == 0)
-                {
-                    throw new InvalidDataException($"Bookmark changelog has no recognized profile version: {cells[1]}");
-                }
-
-                var remainder = ProfileVersionPattern.Replace(versionText, string.Empty)
-                    .Replace("、", string.Empty, StringComparison.Ordinal)
-                    .Replace(",", string.Empty, StringComparison.Ordinal)
-                    .Replace("/", string.Empty, StringComparison.Ordinal)
-                    .Replace("／", string.Empty, StringComparison.Ordinal)
-                    .Trim();
-                if (remainder.Length != 0)
-                {
-                    throw new InvalidDataException($"Bookmark changelog has unrecognized profile text: {cells[1]}");
+                    // An explicit profile list wins. Positional triples are
+                    // Light/Full/Tree. Do not map a summary with no version.
+                    if(versions.Count is <1 or >3) continue;
+                    var ordered=BookmarkProfiles.All.Where(id=>platform.Variants.Any(v=>v.Profile==id)).ToArray();
+                    if(versions.Count>ordered.Length) continue;
+                    var captions=new[]{"Light","Full","Tree"};
+                    var n=versions.Count==2 && ordered.Length==3 && !Regex.IsMatch(versionText,@"三档|九档|整树") ? 2 : ordered.Length;
+                    versionText=string.Join(" ",captions.Take(n).Select((label,j)=>label+versions[Math.Min(j,versions.Count-1)].Value));
+                    matches=ProfileVersionPattern.Matches(versionText);
                 }
 
                 var summary = PlainMarkdownText(cells[2]);
@@ -112,10 +111,7 @@ public sealed class BookmarkChangelog
                         var version = match.Groups["version"].Value;
                         var semanticVersion = ParseCoreVersion(version);
                         var key = $"{platform.Id}\n{profile}\n{version}";
-                        if (!unique.Add(key))
-                        {
-                            throw new InvalidDataException($"Bookmark changelog repeats {platform.Id} {profile} {version}.");
-                        }
+                        if (!unique.Add(key)) continue;
 
                         entries.Add(new Entry(
                             date,
@@ -259,12 +255,12 @@ public sealed class BookmarkChangelog
 
     private static string NormalizeProfile(string label) => label switch
     {
-        "Light" => BookmarkProfiles.Light,
+        "轻装" or "轻量" or "Light" => BookmarkProfiles.Light,
         "轻装（Light）" => BookmarkProfiles.Light,
         "轻量（Light）" => BookmarkProfiles.Light,
-        "Full" => BookmarkProfiles.Full,
+        "全量" or "Full" => BookmarkProfiles.Full,
         "全量（Full）" => BookmarkProfiles.Full,
-        "Tree" => BookmarkProfiles.AllBranches,
+        "整树" or "Tree" => BookmarkProfiles.AllBranches,
         "整树（Tree）" => BookmarkProfiles.AllBranches,
         "整树版" => BookmarkProfiles.AllBranches,
         _ => throw new InvalidDataException($"Bookmark changelog has an unknown profile label: {label}")

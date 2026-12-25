@@ -96,6 +96,7 @@ internal static class PublicationChecks
         }
         var current=await Get("platforms/local");
         Require(File.ReadAllText(store.CatalogFile()).Contains("new sample a"),"Wrong active catalog");
+        var retired=store.CatalogFile();
         var next=Change("platforms","examples","b");
         mirror.Corrupt=true;await Get("platforms/stage",false);
         await Get("platforms/use/"+next,false);
@@ -105,6 +106,9 @@ internal static class PublicationChecks
         feedTopics["platforms"]!["minimum"]="9.0.0";Supply();await Get("platforms/stage",false);
         feedTopics["platforms"]!["minimum"]=previous;Supply();
         Require(await Get("platforms/stage")==next,"Retry");await Get("platforms/use/"+next);
+        Require(!File.Exists(retired),"Superseded catalog block retained");
+        await Get("platforms/reject/"+current,false);
+        Require(await Get("platforms/local")==next,"Stale renderer failure revoked the latest edition");
         using var book=JsonDocument.Parse(File.ReadAllBytes(store.CatalogFile()));
         var rows=book.RootElement.GetProperty("examples");
         var example=rows.EnumerateArray().Single(r=>r.GetProperty("html").GetProperty("file").GetString()=="Kimi-整树-Agent.html");
@@ -160,6 +164,8 @@ internal static class PublicationChecks
         Require(store.CatalogFile().StartsWith(web,StringComparison.OrdinalIgnoreCase),"Failed to return to shipped edition");
         Require(await Get("platforms/stage")==next,"Cache repair");
         await Get("platforms/use/"+next);
+        await Get("platforms/reject/"+next);
+        Require(store.CatalogFile().StartsWith(web,StringComparison.OrdinalIgnoreCase),"Rejected edition still active");
         Require(!Directory.EnumerateFiles(root,"*.part",SearchOption.AllDirectories).Any(),"Partial files");
         Console.WriteLine("Publication update, integrity, language pairs, restart, rollback, cache repair and offline HTML/JSON checks passed.");
     }

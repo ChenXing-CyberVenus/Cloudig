@@ -31,10 +31,11 @@ import { mountParseTarget } from "./parse-target.js";
 import { mountStandardDocument } from "./pages/document/document.js";
 import { mountHistoryDocument } from "./pages/document/history.js";
 import { mountLicenseDocument } from "./pages/document/license.js";
-import { localEdition, watchEdition, checkDocumentMount, isolateDocument } from './pages/document/editions.js';
+import { localEdition, rejectEdition, watchEdition, checkDocumentMount, isolateDocument } from './pages/document/editions.js';
 import { mountBookmarkDocument } from './pages/document/bookmarks.js';
 import { mountFeatureDocument } from './pages/document/features.js';
 import { openUpdateCheck, checkStartupUpdate } from './update-check.js';
+import { chromeSyncChanged } from "./component-update.js";
 import { runBookmarkUpgrade } from "./bookmark-upgrade.js";
 
 const protocol = "cloudig/web-bridge/1.0.0";
@@ -138,6 +139,8 @@ async function openStandard(topic = 'json', restore = {}, override) {
       if(!edition || override!==undefined)throw error;
       // A previously saved edition can outlive the renderer that accepted it.
       if(ticket!==documentRequest||currentPage?.element!==page)return;
+      await rejectEdition(topic,edition.id);
+      if(ticket!==documentRequest||currentPage?.element!==page)return;
       edition=null;
       document=await open(null);
     }
@@ -151,7 +154,7 @@ async function openStandard(topic = 'json', restore = {}, override) {
       const top=document.element.querySelector('.standard-scroll')?.scrollTop;
       closeDocument();
       try{await openStandard(topic,before,content)}
-      catch{await openStandard(topic,before,null)}
+      catch{await rejectEdition(topic,content?.id);if(currentPage?.element===page&&!activeDocument)await openStandard(topic,before,null)}
       const next=activeDocument?.element.querySelector('.standard-scroll');
       if(next&&Number.isFinite(top))next.scrollTop=top;
     },override!==undefined,content=>checkDocumentMount(mount,topic,content));
@@ -1764,26 +1767,31 @@ async function reviewBookmarkUpgrade() {
   try {
     const result = await runBookmarkUpgrade({
       host: overlayRoot, language: () => state.language, request, notice: showForegroundNotice,
-      defer: () => window.setTimeout(reviewBookmarkUpgrade, 30000),
+      defer: () => { chromeSyncChanged("waiting"); window.setTimeout(reviewBookmarkUpgrade, 30000); },
       // Give WebView time to paint before a live Chrome window takes focus.
       beforeWrite: automatic => new Promise(resolve => window.setTimeout(resolve, automatic ? 900 : 100))
     });
     if (!result) return;
+    if(result.sync) chromeSyncChanged(result.sync);
     if (result.interrupted) {
+      chromeSyncChanged("manual");
       showForegroundNotice(en ? "Bookmark update interrupted" : "上次书签更新中断",
         en ? "Go to Archiver → Bookmarks to check and update your bookmarks again." : "请前往档案馆的书签栏检查并重新更新书签。", 12000);
       return;
     }
     if (result.updated || result.skipped) {
+      chromeSyncChanged(result.skipped?"manual":"current");
       const text = en ? `Updated ${result.updated} bookmarks.` : `已更新 ${result.updated} 枚书签。`;
       const skipped = result.skipped ? (en ? ` Skipped ${result.skipped} modified or unverified bookmarks.` : `另有 ${result.skipped} 枚经修改或无法核实，已保留原样。`) : "";
-      showForegroundNotice(en ? "Chrome bookmarks" : "Chrome 书签", text + skipped, 6500);
+      const dismiss=!document.querySelector("[data-component-synced],.cloudig-auto-update") && showForegroundNotice(en ? "Chrome bookmarks" : "Chrome 书签", text + skipped, 6500);
       if (result.updated && currentRoute.startsWith("archiver")) {
         try { await currentPage?.refreshInstalledBookmarks?.(); }
         catch (error) { showForegroundNotice(en ? "Refresh bookmark status" : "刷新书签状态失败",bookmarkError(error).message,10000); }
       }
+      return dismiss;
     }
   } catch (error) {
+    chromeSyncChanged("manual");
     const reason = error?.code === "CLOUDIG_CANCELLED" ? "" : bookmarkError(error).message + " ";
     showForegroundNotice(en ? "Bookmark update interrupted" : "书签更新中断", reason +
       (en ? "Go to Archiver → Bookmarks to check and update your bookmarks again." : "请前往档案馆的书签栏检查并重新更新书签。"), 12000);
@@ -3413,13 +3421,33 @@ async function revealRoute(route, withTransition = true) {
   }
 }
 
+function componentActions() {
+  return {
+    details: () => request("shell.update.details"),
+    install: (ticket, sync, signal, progress) => requestWithSignal("shell.update.components", {ticket,sync},signal,progress),
+    restart: () => {
+      if(activeConversationInfo || [...document.querySelectorAll('dialog[open]:not(.cloudig-auto-update), [aria-modal="true"]:not(.cloudig-update-dialog)')].some(node=>node.getClientRects().length)) return Promise.resolve({busy:true});
+      return request("shell.update.restart");
+    },
+    done: async (result, text, background) => {
+      if (background) showForegroundNotice(state.language==="en"?"Compatibility update":"兼容更新",text,6500);
+      if (result.status!=="installed" || !result.groups?.includes("bookmarks")) return;
+      if (currentRoute.startsWith("archiver")) {
+        try { await currentPage?.refreshInstalledBookmarks?.(); } catch(error){ showActionError(error); }
+      }
+      if (result.chrome==="pending") await reviewBookmarkUpgrade();
+    }
+  };
+}
+
 function showUpdateCheck(initial) {
   // A late background discovery must not let an update discard an open edit.
   if ([...document.querySelectorAll('[aria-modal="true"]:not(.cloudig-update-dialog), dialog[open]')].some(node=>node.getClientRects().length>0)) return false;
   return openUpdateCheck({ host: overlayRoot, background: routeHost, language: state.language, initial,
     check: signal => requestWithSignal("shell.checkUpdates", {}, signal),
     prepare: (signal, onProgress) => requestWithSignal("shell.update.prepare", {}, signal, onProgress),
-    install: capability => request("shell.update.install", { capability }) });
+    install: capability => request("shell.update.install", { capability }),
+    components: componentActions() });
 }
 
 app.addEventListener("click", (event) => {
@@ -3553,8 +3581,21 @@ async function boot() {
   root.dataset.bootState = "ready";
   root.dataset.ready = "true";
   hideTransition(routeOrdinal);
-  if (!screenshot && globalThis.chrome?.webview) void checkStartupUpdate({ host: overlayRoot, language: state.language, check: () => request("shell.checkStartupUpdate", {}), open: showUpdateCheck });
-  if ((!screenshot || screenshotQuery.get("interaction") === "bookmark-upgrade") && globalThis.chrome?.webview) void reviewBookmarkUpgrade();
+  const autoAudit = screenshot && (screenshotQuery.get("interaction")==="components-live" ||
+    (screenshotQuery.get("interaction")==="components-auto" && screenshotQuery.get("rehearsal")==="1"));
+  if ((!screenshot || autoAudit) && globalThis.chrome?.webview) {
+    // A previous signed set may still be awaiting Chrome readback. Finish that
+    // review before fingerprinting any newly advertised installation targets.
+    const previous=reviewBookmarkUpgrade();
+    void checkStartupUpdate({host:overlayRoot,language:state.language,open:showUpdateCheck,
+      check: async()=>{
+        const dismiss=await previous;
+        const result=await request("shell.checkStartupUpdate", {});
+        if(result.status==="activated" && dismiss) dismiss();
+        return result;
+      },
+      checkAgain: ()=>request("shell.checkUpdates",{}),components:componentActions()});
+  } else if(screenshotQuery.get("interaction")==="bookmark-upgrade" && globalThis.chrome?.webview) void reviewBookmarkUpgrade();
 }
 
 boot().catch((error) => {

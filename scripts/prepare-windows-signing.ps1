@@ -14,6 +14,11 @@ $components = @('Cloudig.exe','app','bookmarks','docs','LICENSE','NOTICE.md')
 $ownedPe = @('Cloudig.exe','app/Cloudig.dll','app/Cloudig.Desktop.Core.dll','app/Cloudig.Bookmarks.dll')
 $provenance = Get-Content -LiteralPath (Join-Path $source 'app/build-provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $version = [string]$provenance.product
+$componentPin = Join-Path $project 'release/compatibility-public.pem'
+if (!(Test-Path -LiteralPath $componentPin -PathType Leaf) -or
+    (Get-FileHash -LiteralPath $componentPin -Algorithm SHA256).Hash -ne $provenance.compatibility_pin_sha256) {
+    throw 'The release requires the confirmed compatibility public key embedded at build time.'
+}
 if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Invalid product version' }
 if (-not $provenance.source.working_tree_clean) { throw 'Source build was not clean' }
 $releaseRoot = Join-Path $project 'releases'
@@ -56,12 +61,15 @@ foreach ($component in $components) {
         $files += [ordered]@{path=$relative;bytes=$item.Length;sha256=(Get-Sha $item.FullName)}
     }
 }
+. (Join-Path $PSScriptRoot 'evsign/BuildIdentity.ps1')
+if ($evidence.status -ne 'passed' -or $evidence.product -cne $version -or !$evidence.source_inputs_match_accepted) { throw 'Missing accepted build evidence' }
+$expectedPe = Get-CloudigExpectedPeVersion $source $version $evidence.source.commit $evidence.source_input_sha256
 $signingTargets = @()
 foreach ($relative in $ownedPe) {
     $file = Get-Item -LiteralPath (Join-Path $source $relative)
     $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
     if ($signature.Status -ne 'NotSigned') { throw "Unexpected existing signature on $relative : $($signature.Status)" }
-    if ($file.VersionInfo.ProductVersion -ne ($version + '+' + $provenance.source.commit)) { throw "Owned PE build/version mismatch: $relative" }
+    Assert-CloudigPeVersion $file.FullName $version $expectedPe $file.VersionInfo.ProductVersion
     $signingTargets += [ordered]@{path=$relative;status_before=[string]$signature.Status;product=$file.VersionInfo.ProductName;product_version=$file.VersionInfo.ProductVersion;sha256_before=(Get-Sha $file.FullName)}
 }
 $unexpectedOwned = @($files | Where-Object { $_.path -match '(^|/)Cloudig[^/]*\.(exe|dll)$' -and $_.path -notin $ownedPe })

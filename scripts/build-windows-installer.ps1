@@ -27,6 +27,8 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 function Sha([string]$Name) { (Get-FileHash -LiteralPath $Name -Algorithm SHA256).Hash.ToLowerInvariant() }
 $backup = Join-Path $versionRoot $before.unsigned_backup.path
 if ((Sha $backup) -ne $before.unsigned_backup.sha256) { throw 'Unsigned backup changed' }
+. (Join-Path $PSScriptRoot 'evsign/BuildIdentity.ps1')
+$expectedPe = Get-CloudigExpectedPeVersion $payload $Version $before.source_build.commit $before.source_inputs.aggregate_sha256
 $owned = @($before.signing_targets.path)
 $allFiles = @(Get-ChildItem -LiteralPath $payload -Recurse -Force)
 if (@($allFiles | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Linked payload' }
@@ -44,7 +46,8 @@ try {
     } else {
       $sig = Get-AuthenticodeSignature -LiteralPath $name
       if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate -or -not $sig.TimeStamperCertificate) { throw "Invalid or untimestamped signature: $($old.path)" }
-      if ((Get-Item -LiteralPath $name).VersionInfo.ProductVersion -ne ($Version + '+' + $before.source_build.commit)) { throw 'Signed version changed' }
+      $target = $before.signing_targets | Where-Object path -CEQ $old.path
+      Assert-CloudigPeVersion $name $Version $expectedPe $target.product_version
       # Authenticode may change only the checksum, security directory and appended certificate.
       $entry = @($zip.Entries | Where-Object { $_.FullName.Replace('\','/') -eq ('Cloudig/' + $old.path) }) | Select-Object -First 1
       if (-not $entry) { throw "Unsigned backup entry missing: $($old.path)" }

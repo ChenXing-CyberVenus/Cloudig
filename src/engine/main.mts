@@ -65,12 +65,23 @@ function builtins() {
 }
 
 async function main(): Promise<void> {
+  if (process.env["CLOUDIG_VERIFY_WORKER"] === "1") {
+    const { Worker } = await import('node:worker_threads');
+    const probe = new Worker(new URL('./record-parser-worker.mjs', import.meta.url), { workerData: { check: 'parser-ready' } });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        probe.once('error', reject);
+        probe.once('exit', () => reject(new Error('Parser worker did not load')));
+        probe.once('message', value => value === 'parser-ready' ? resolve() : reject(new Error('Worker mismatch')));
+      });
+    } finally { await probe.terminate(); }
+  }
   const { libraryRoot, cacheRoot } = storageArguments(process.argv.slice(2));
   const cache = await createRuntimeCacheSession(cacheRoot, libraryRoot);
   const time = new RecordTimeEngineCommands({ libraryRoot });
   const builtinIdentity = builtins();
   const commands = new RecordReaderEngineCommands({
-    examplesRoot: fileURLToPath(new URL('../../docs/examples/', import.meta.url)),
+    examplesRoot: process.env['CLOUDIG_EXAMPLES_ROOT'] ?? fileURLToPath(new URL('../../docs/examples/', import.meta.url)),
     libraryRoot,
     runtimeRoot: cache.root,
     builtins: builtinIdentity,

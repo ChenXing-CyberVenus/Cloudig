@@ -102,7 +102,41 @@
   .cloudig-version-block :is(strong, small) { display: block; font-size: 11px; font-weight: 400; line-height: 11px; white-space: nowrap; }
 
   [data-scroll-region]::-webkit-scrollbar { height: 8px; width: 8px; }
-  .cloudig-update-notice { position:fixed; right:24px; bottom:24px; z-index:25; display:flex; align-items:center; gap:16px; max-width:calc(100vw - 48px); padding:16px 20px; border-radius:12px; background:#ead8c0; color:#2d2d2d; filter:drop-shadow(0 6px 12px #20131840); font:400 16px/1.5 var(--cloudig-font-ui); }
+  .cloudig-update-notice, .cloudig-auto-update { pointer-events:auto; }
+  .cloudig-auto-update {
+    --auto-accent:var(--cloudig-seal-red);
+    position:fixed; inset:0; margin:auto; height:fit-content; max-height:calc(100dvh - 48px); overflow:auto; z-index:25;
+    width:min(440px,calc(100vw - 40px)); padding:24px 28px;
+    background:#f6ebde; color:#352a2c; border:1px solid #b78862; border-radius:15px;
+    box-shadow:0 8px 25px #29171038; font:400 15px/1.5 var(--cloudig-font-ui);
+    overflow-wrap:anywhere; text-align:left;
+  }
+  [data-theme="star-night"] .cloudig-auto-update {
+    --auto-accent:var(--cloudig-orange); background:#353039; color:#eee8eb; border-color:#966d53;
+    box-shadow:0 9px 28px #0008;
+  }
+  .cloudig-auto-update::backdrop { background:rgb(36 23 19 / 33%); }
+  [data-theme="star-night"] .cloudig-auto-update::backdrop { background:rgb(6 4 12 / 55%); }
+  .auto-update-step { color:var(--auto-accent); font-weight:700; font-size:14px; padding-right:25px; }
+  .auto-update-title { display:block; font-size:23px; line-height:1.35; margin:8px 0 10px; }
+  .auto-update-subtitle { color:inherit; line-height:1.45; text-wrap:balance; }
+  .auto-update-progress { width:100%; height:9px; accent-color:var(--auto-accent); margin-top:13px; display:block; }
+  .auto-update-bar { display:flex; align-items:center; justify-content:flex-end; gap:14px; margin-top:22px; }
+  .auto-update-bar:has(> [hidden] + [hidden]) { display:none; }
+  .auto-update-detail { display:block; margin-top:6px; font-size:14px; font-variant-numeric:tabular-nums; user-select:text; }
+  .auto-update-detail:empty { display:none; }
+  .auto-update-choice { display:block; width:fit-content; margin-top:14px; font-size:14px; }
+  .auto-update-choice.cloudig-choice > span { align-items:center; }
+  .auto-update-later.cloudig-button { color:var(--auto-accent); font-size:16px; width:auto; min-width:88px; padding-inline:16px; }
+  .auto-update-bar button:focus-visible { outline:2px solid var(--auto-accent); outline-offset:3px; }
+  .auto-update-close, .auto-update-action:not(.cloudig-button) { font:inherit; border:0; cursor:pointer; background:none; color:var(--auto-accent); padding:0; }
+  .auto-update-close { position:absolute; top:8px;right:9px;font-size:23px;width:36px;height:36px; }
+  .auto-update-action:not(.cloudig-button) { font-weight:700; font-size:14px; }
+  .auto-update-action { flex-shrink:0; }
+  .auto-update-action.cloudig-button { --cloudig-button-fill:var(--cloudig-seal-red); color:white; font-size:16px; padding-inline:16px; width:auto; }
+  [data-theme="star-night"] .auto-update-action.cloudig-button { --cloudig-button-fill:var(--cloudig-purple); color:var(--cloudig-orange); }
+  .cloudig-auto-update [hidden], .cloudig-auto-update .auto-update-subtitle:empty { display:none; }
+  .cloudig-update-notice { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:max-content; z-index:25; display:flex; align-items:center; gap:16px; max-width:calc(100vw - 48px); padding:16px 20px; border-radius:12px; background:#ead8c0; color:#2d2d2d; filter:drop-shadow(0 6px 12px #20131840); font:400 16px/1.5 var(--cloudig-font-ui); }
   [data-theme="star-night"] .cloudig-update-notice { background:#343039; color:#e2e1e1; }
   .cloudig-update-notice .cloudig-button { min-width:100px; padding-inline:16px; }
   .cloudig-update-dismiss { border:0; background:transparent; color:inherit; font:24px/1 sans-serif; width:30px; height:30px; cursor:pointer; }
@@ -374,6 +408,24 @@
   .cloudig-dialog footer { display: flex; gap: 20px; justify-content: flex-end; }
   .cloudig-dialog[data-source-recycle] footer .cloudig-button { width:auto; min-width:88px; padding-inline:18px; white-space:nowrap; }
   .cloudig-dialog[data-source-recycle] .cloudig-dialog-list li { flex-wrap:wrap; }
+  .cloudig-update-dialog:has(.component-update:not([hidden])) { width:min(572px,calc(100vw - 64px)); }
+  .component-update { --mark:var(--cloudig-seal-red); padding:16px 0 18px; margin:4px 0 20px; border-block:1px solid #b7886280; display:grid; gap:5px; line-height:1.45; }
+  [data-theme="star-night"] .component-update { --mark:var(--cloudig-orange); }
+  .component-heading { display:flex; align-items:center; justify-content:space-between; font-weight:700; color:var(--mark); font-size:14px; }
+  .component-update strong { font-size:17px; overflow-wrap:anywhere; }
+  .component-update small { font-size:14px; overflow-wrap:anywhere; user-select:text; }
+  .component-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:9px; justify-content:flex-end; }
+  .component-actions .cloudig-button-filled { --cloudig-button-fill:var(--cloudig-seal-red); color:white; }
+  [data-theme="star-night"] .component-actions .cloudig-button-filled { --cloudig-button-fill:var(--cloudig-purple); color:var(--cloudig-orange); }
+  .component-actions .cloudig-button-outline { color:var(--mark); }
+  .component-actions .cloudig-button { width:auto; min-width:96px; padding-inline:16px; }
+  .component-versions { font-size:14px; margin-top:5px; }
+  .component-versions summary { cursor:pointer; color:var(--mark); font-weight:600; width:fit-content; }
+  .component-versions > div { max-height:158px; overflow:auto; user-select:text; overflow-wrap:anywhere; margin-top:8px; scrollbar-width:thin; scrollbar-color:var(--mark) transparent; }
+  .component-versions table { width:100%; text-align:left; border-collapse:collapse; margin-top:8px; }
+  .component-versions td, .component-versions th { padding:4px; border-bottom:1px solid #b7886266; }
+  .component-stop { color:inherit; font:inherit; border:0; background:none; cursor:pointer; text-decoration:underline; }
+  .component-update progress { margin-top:8px; }
   .cloudig-update-dialog [hidden] { display: none; }
   .cloudig-update-dialog footer { flex-wrap: wrap; gap: 12px; }
   .cloudig-update-dialog footer .cloudig-button { flex: none; min-width: 90px; padding: 0 14px; white-space: nowrap; width: auto; }

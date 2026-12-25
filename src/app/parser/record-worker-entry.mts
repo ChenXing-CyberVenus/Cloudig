@@ -1,4 +1,4 @@
-import { parentPort, threadId } from "node:worker_threads";
+import { parentPort, threadId, workerData } from "node:worker_threads";
 import { serialize } from "node:v8";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -13,6 +13,7 @@ import type { RecordParseJob, PreparedRecord } from "./record-workers.mts";
 
 if (!parentPort) throw new Error("Parser worker requires its private parent channel");
 const port = parentPort;
+if (workerData?.check === 'parser-ready') port.postMessage('parser-ready');
 port.on("message", async (input: { root: string; directory: string; index: number; job: RecordParseJob; parserVersion: string; timestamp: string; progressIntervalMs: number }) => {
   let last = 0, lastPhase = "";
   const progress = (phase: string, completed: number, total: number) => {

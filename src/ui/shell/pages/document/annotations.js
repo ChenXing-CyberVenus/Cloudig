@@ -186,7 +186,7 @@ function createViewer(root,{ doc, make, button, fronts, portrait, iconPath, text
     cancel();
     const anchor=active;
     if (!anchor) return;
-    anchor.removeAttribute('aria-controls');
+    if(!anchor.hasAttribute('aria-expanded')) anchor.removeAttribute('aria-controls');
     active=null;pinned=false;history.length=0;panel.hidden=true;panel.replaceChildren();
     if (focus) { returning=true;anchor.focus({preventScroll:true});returning=false; }
   }
@@ -292,7 +292,7 @@ function createViewer(root,{ doc, make, button, fronts, portrait, iconPath, text
     if (pinned&&!pin) return;
     dismiss();
     active=node;pinned=pin;
-    node.setAttribute('aria-controls',panel.id);
+    if(!node.hasAttribute('aria-expanded')) node.setAttribute('aria-controls',panel.id);
     draw(item);
   }
   function bind(node,item,disclosure=false) {
@@ -309,12 +309,41 @@ function createViewer(root,{ doc, make, button, fronts, portrait, iconPath, text
       node.addEventListener('keydown',e=>{
         if (node.tagName!=='BUTTON' && (e.key==='Enter'||e.key===' ')) { e.preventDefault();show(node,item,true); }
       });
-    } else node.addEventListener('click',()=>dismiss());
+    } else {
+      // Retain the ordinary click/Enter fold action. Keyboard and touch users
+      // can inspect the same note as a mouse hover without toggling the section.
+      node.setAttribute('aria-keyshortcuts','Alt+Enter');
+      node.title=language==='en'?'View mark · Hold or Alt+Enter':'查看标记 · 长按或 Alt+Enter';
+      let hold,held=false;
+      const stop=()=>win.clearTimeout(hold);
+      lifetime.signal.addEventListener('abort',stop,{once:true});
+      node.addEventListener('keydown',e=>{
+        if(e.key==='Enter' && e.altKey) { e.preventDefault();show(node,item,true); }
+      });
+      node.addEventListener('pointerdown',e=>{
+        held=false;stop();
+        if(e.pointerType==='touch'||e.pointerType==='pen')
+          hold=win.setTimeout(()=>{held=true;show(node,item,true);},480);
+      });
+      for(const type of ['pointerup','pointercancel','pointerleave'])node.addEventListener(type,stop);
+      node.addEventListener('contextmenu',e=>{if(held)e.preventDefault();});
+      node.addEventListener('click',e=>{
+        if(held && e.detail!==0){held=false;e.preventDefault();e.stopImmediatePropagation();return;}
+        dismiss();
+      });
+    }
   }
   listen(panel,'pointerenter',cancel);listen(panel,'pointerleave',leave);
   listen(panel,'focusout',e=>{ if (e.relatedTarget&&!panel.contains(e.relatedTarget)&&e.relatedTarget!==active) dismiss(); });
   listen(doc,'pointerdown',e=>{ if (active&&!panel.contains(e.target)&&!active.contains(e.target)) dismiss(); });
-  listen(doc,'keydown',e=>{ if (active&&e.key==='Escape') { e.preventDefault();dismiss(pinned); } });
+  listen(doc,'keydown',e=>{
+    if(!active||e.defaultPrevented||doc.querySelector('dialog[open]'))return;
+    if(e.key==='Escape') { e.preventDefault();dismiss(pinned);return; }
+    if(pinned&&e.key==='Tab'&&panel.contains(e.target)){
+      const keys=[...panel.querySelectorAll('button:not(:disabled),a[href],[tabindex="0"]')];
+      if(e.target===keys[e.shiftKey?0:keys.length-1]){e.preventDefault();dismiss(true);}
+    }
+  });
   listen(scroll,'scroll',()=>dismiss());
   listen(win,'resize',position);
   return {bind,dispose(){dismiss();lifetime.abort();panel.remove();}};

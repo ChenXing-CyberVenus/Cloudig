@@ -14,8 +14,17 @@ public partial class MainWindow
     private async Task<JsonElement> QueryUpdateAsync(bool startup, CancellationToken token) {
         if (startup && _startupUpdateChecked) return Json("{\"status\":\"already_checked\"}");
         if (startup) _startupUpdateChecked = true;
+        // The first confirmation after a successful restart must work offline too.
+        if(startup && _components?.Activated is {} activated)
+            return JsonSerializer.SerializeToElement(new {status="activated",simulation=NetworkRehearsal,components=ComponentJson(activated with {Chrome=_bookmarks.SyncStatus})});
+        var components=CheckComponentsAsync(token);
+#if COMPATIBILITY_LAB
+        if(Rehearsal) return JsonSerializer.SerializeToElement(new {status="rehearsal",current_version=ProductVersion?.Split('+')[0],
+            can_install=false, components=await components, recovery=_components?.Recovery});
+#endif
         var result = await _releaseUpdates.CheckAsync(ProductVersion, token);
-        return JsonSerializer.SerializeToElement(new { status = result.Status, current_version = result.CurrentVersion, latest_version = result.LatestVersion, can_install = result.Installer is not null });
+        return JsonSerializer.SerializeToElement(new { simulation=NetworkRehearsal, status = result.Status, current_version = result.CurrentVersion, latest_version = result.LatestVersion,
+            can_install = result.Installer is not null, components=await components, recovery=_components?.Recovery });
     }
     private async Task<JsonElement> PrepareUpdateAsync(WebBridgeRequest request, CancellationToken token) {
         ExactProperties(request.Payload);

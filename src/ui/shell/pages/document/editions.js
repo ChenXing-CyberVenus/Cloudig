@@ -138,10 +138,15 @@ async function retrieve(topic,id){
   }
   return {id,prefix,get:key=>data.get(key)};
 }
+export async function rejectEdition(page,id){
+  if(id && topics[page] && enabled()) await read(topics[page]+'/reject/'+id,true).catch(()=>{});
+}
 export async function localEdition(page){
   const topic=topics[page];
   if(!topic||!enabled())return null;
-  try{return await retrieve(topic,(await read(topic+'/local')).id)}catch{return null}
+  let id;
+  try { id=(await read(topic+'/local')).id; return await retrieve(topic,id); }
+  catch { await rejectEdition(page,id);return null; }
 }
 
 // Updating a guide is explicit. Only the small platform list refreshes on open.

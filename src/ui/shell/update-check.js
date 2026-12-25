@@ -1,11 +1,15 @@
+import { mountComponents } from './component-update.js';
+import { startupComponents } from './startup-components.js';
 export const releasePage = 'https://github.com/ChenXing-CyberVenus/Cloudig/releases';
 let active = null;
+let startupJob = null;
 
-/** One themed dialog; startup discovery only offers it, never starts a download. */
-export function openUpdateCheck({ host, background, language, check, prepare, install, initial }) {
+/** Full Windows releases keep their separate, explicit installation flow. */
+export function openUpdateCheck({ host, background, language, check, prepare, install, initial, components }) {
   if (active) { active.focus(); return active; }
   const en = language === 'en';
   const messages = en ? {
+    rehearsal: 'Local rehearsal. Only test bookmarks and a separate library are used.',
     checking: 'Checking the latest official release…', available: 'A new official version is available.',
     current: 'You are using the latest official version.', ahead: 'Your version is newer than the latest official release.',
     no_release: 'Cloudig has not published an official release yet.',
@@ -15,6 +19,7 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
     invalid_response: 'GitHub returned unrecognized release information. Please check the releases page.',
     invalid_version: 'The version number could not be compared. Please check the releases page.'
   } : {
+    rehearsal: '本机演练，更新只作用于演练版和模拟书签。',
     checking: '正在查询最新正式版本…', available: '发现新的正式版本。',
     current: '当前已是最新正式版本。', ahead: '当前程序版本高于最新已发布正式版本。',
     no_release: '采云尚未发布正式版本。',
@@ -39,14 +44,21 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
   const progress = document.createElement('progress'); progress.hidden = true; progress.max = 1; progress.value = 0; progress.setAttribute('aria-label', en ? 'Update download progress' : '更新下载进度');
   footer.append(update, retry, releases, close); dialog.append(title, message, facts, progress, footer); layer.append(dialog);
   let closed = false, controller = null, installing = false;
+  const box=document.createElement('div');
+  box.className='component-update';box.hidden=true;
+  box.setAttribute('aria-live','polite');dialog.insertBefore(box,progress);
+  const panel=components && mountComponents({...components,box,en,busy:download=>{
+    retry.disabled=download || dialog.dataset.updateStatus==='checking';
+    update.disabled=download;
+  }});
   const finish = () => {
-    if (closed || installing) return; closed = true; controller?.abort(); layer.remove(); background.inert = previousInert; active = null;
+    if (closed || installing) return; closed = true; panel?.close(); controller?.abort(); layer.remove(); background.inert = previousInert; active = null;
     if (previousFocus?.isConnected) previousFocus.focus();
   };
   const paint = (result) => {
     const status = Object.hasOwn(messages, result.status) ? result.status : 'invalid_response';
     dialog.dataset.updateStatus = status; dialog.setAttribute('aria-busy', String(status === 'checking')); message.textContent = messages[status];
-    retry.disabled = status === 'checking'; releases.hidden = status === 'checking';
+    retry.disabled = status === 'checking'; releases.hidden = status === 'checking' || status==='rehearsal';
     releases.textContent = status === 'available' ? (en ? 'Download Page' : '打开下载页') : (en ? 'View Releases' : '查看发布页');
     update.hidden = status !== 'available' || !result.can_install || !prepare || !install;
     releases.className = `cloudig-button ${update.hidden ? 'cloudig-button-filled' : 'cloudig-button-outline'}`;
@@ -56,10 +68,13 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
       const key = document.createElement('dt'), text = document.createElement('dd'); key.textContent = label; text.textContent = value; text.title = value; facts.append(key, text);
     }
     facts.hidden = !facts.childElementCount;
+    if(status==='current' && result.components) message.textContent=en?'Cloudig itself is up to date.':'采云主程序已是最新正式版。';
+    panel?.render(status==='available' ? null : result.components);
+    if(!box.hidden && result.components?.status==='available') releases.className='cloudig-button cloudig-button-outline';
   };
   update.addEventListener('click', async () => {
     if (closed || installing || update.disabled) return;
-    controller?.abort(); controller = new AbortController(); update.disabled = true; retry.disabled = true; releases.hidden = true; progress.hidden = false;
+    box.hidden=true; controller?.abort(); controller = new AbortController(); update.disabled = true; retry.disabled = true; releases.hidden = true; progress.hidden = false;
     close.textContent = en ? 'Cancel' : '取消'; message.textContent = en ? 'Downloading and verifying the update…' : '正在下载并验证更新…';
     dialog.dataset.updateStatus = 'downloading';
     try {
@@ -75,7 +90,16 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
   const run = async () => {
     if (closed || controller && !controller.signal.aborted && retry.disabled) return;
     controller = new AbortController(); paint({ status: 'checking' });
-    try { const result = await check(controller.signal); if (!closed) paint(result ?? { status: 'invalid_response' }); }
+    try {
+      // The first manual dialog takes over an outstanding startup check. A
+      // closed dialog must not later turn into a second automatic offer.
+      const pending=startupJob;
+      if(pending) pending.claimed=true;
+      const shared=pending && await pending.result;
+      if(closed) return;
+      const result=shared && shared.status!=='activated' ? shared : await check(controller.signal);
+      if(!closed) paint(result ?? {status:'invalid_response'});
+    }
     catch { if (!closed) paint({ status: 'unavailable' }); }
   };
   retry.addEventListener('click', run); close.addEventListener('click', finish);
@@ -83,7 +107,7 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
   layer.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); finish(); }
     if (event.key !== 'Tab') return;
-    const targets = [update, retry, releases, close].filter(node => !node.hidden && !node.disabled);
+    const targets = [...dialog.querySelectorAll('button,a,summary')].filter(node => !node.closest('[hidden]') && !node.disabled);
     if (!targets.length) { event.preventDefault(); return; }
     const index = targets.indexOf(document.activeElement);
     if (event.shiftKey ? index <= 0 : index === targets.length - 1) { event.preventDefault(); (event.shiftKey ? targets.at(-1) : targets[0]).focus(); }
@@ -93,13 +117,27 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
   return active;
 }
 
-export async function checkStartupUpdate({ host, language, check, open }) {
+export async function checkStartupUpdate({ host, language, check, open, components, checkAgain }) {
+  if(active || startupJob) return;
+  const job=startupJob={claimed:false};
   try {
-    const result = await check(); if (result?.status !== 'available') return;
+    job.result=check();
+    const result=await job.result;
+    if(job.claimed || active) return;
+    const component=result?.components;
+    const full=result?.status==='available';
+    if(!full && !result?.recovery && components && ['available','activated','ready'].includes(component?.status)){
+      // Don't override a choice already being made in a manual update dialog.
+      if(active) return;
+      return await startupComponents({host,language,initial:result,components,open,
+        checkAgain:result.status==='rehearsal'?checkAgain:undefined});
+    }
+    if(!full && component?.status!=='available' && !result?.recovery) return;
     const en = language === 'en', note = document.createElement('aside'); note.className = 'cloudig-update-notice'; note.setAttribute('role', 'status');
-    const text = document.createElement('span'); text.textContent = en ? `Cloudig ${result.latest_version} is available` : `采云 ${result.latest_version} 已发布`;
+    const text = document.createElement('span'); text.textContent = !full ? (result.recovery ? (en?'Restored the previous compatible version.':'已恢复上一可用版本。') : (en?component.en:component.zh)+' · '+Math.ceil(component.bytes/1024)+' KiB') : en ? `Cloudig ${result.latest_version} is available` : `采云 ${result.latest_version} 已发布`;
     const show = document.createElement('button'); show.className = 'cloudig-button cloudig-button-filled'; show.textContent = en ? 'View Update' : '查看更新'; show.onclick = () => { if (open(result) === false) { text.textContent = en ? 'Finish and close the current dialog before updating.' : '请先完成并关闭当前窗口，再更新采云。'; } else note.remove(); };
     const dismiss = document.createElement('button'); dismiss.className = 'cloudig-update-dismiss'; dismiss.textContent = '×'; dismiss.setAttribute('aria-label', en ? 'Dismiss' : '关闭'); dismiss.onclick = () => note.remove();
     note.append(text, show, dismiss); host.append(note);
   } catch { /* Startup checks are optional network work, not startup failures. */ }
+  finally { if(startupJob===job) startupJob=null; }
 }

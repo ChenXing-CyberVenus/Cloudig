@@ -124,6 +124,6 @@ if (@($items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePo
 $active = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($exactScope + '\',[StringComparison]::OrdinalIgnoreCase) })
 if ($active.Count) { throw 'Owned installer process still active; preserve test root' }
 $removedFiles = @($items | Where-Object { -not $_.PSIsContainer }).Count
-Remove-Item -LiteralPath $exactScope -Recurse -Force
+Remove-Item -LiteralPath $exactScope -Recurse
 if (Test-Path -LiteralPath $exactScope) { throw 'Temporary installation not retired' }
 [ordered]@{status='passed';final=$public;temporary_files_removed=$removedFiles;test_root_retired=$true;published=$false} | ConvertTo-Json -Depth 8

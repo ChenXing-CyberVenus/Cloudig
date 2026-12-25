@@ -31,6 +31,8 @@ tmp/
 *.log
 
 # Private local material must never enter the public repository
+/.cloudig-signing/
+*.cloudig-recovery.pem
 .env
 .env.*
 !.env.example

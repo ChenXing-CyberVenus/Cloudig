@@ -9,7 +9,7 @@ public sealed record LocalFileResponse(Stream? Content, int Status, string Reaso
 
 // WebView's folder mapping stops at MAX_PATH. Managed file streams keep the
 // same opaque runtime URLs without moving cache outside the user's Library.
-public sealed partial class LocalFileResponses(string applicationRoot, string? runtimeRoot) : IDisposable
+public sealed partial class LocalFileResponses(string applicationRoot, string? runtimeRoot, string? editionRoot = null) : IDisposable
 {
     // These four origins are always fulfilled/denied by this responder, never
     // remote websites. Resolve them locally to avoid WebView's ~2 s DNS wait.
@@ -59,6 +59,21 @@ public sealed partial class LocalFileResponses(string applicationRoot, string? r
             {
                 file = Path.Combine(file, segment);
                 if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) return new(null, 403, "Forbidden", DenyHeaders);
+            }
+            // Only Reader entry points and the related Parser history may shadow the fixed application.
+            if (!runtime && uri.Host=="cloudig.local" && editionRoot is not null)
+            {
+                var relative=Path.GetRelativePath(_applicationRoot,file).Replace('\\','/');
+                var slot=CompatibilityUpdates.Slots.FirstOrDefault(n=>n.Equals("app/web/"+relative,StringComparison.OrdinalIgnoreCase));
+                if(slot!=null && !slot.EndsWith(".txt",StringComparison.Ordinal))
+                {
+                    file=editionRoot;
+                    foreach(var part in slot.Split('/'))
+                    {
+                        file=Path.Combine(file,part);
+                        if ((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0) return new(null,403,"Forbidden",DenyHeaders);
+                    }
+                }
             }
             Stream input;
             if (uri.Host == "cloudig.local" && uri.AbsolutePath.Equals("/index.html", StringComparison.OrdinalIgnoreCase))

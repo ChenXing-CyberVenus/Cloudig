@@ -85,6 +85,7 @@ if (args is ["--live-product-worker" or "--live-create-worker", var package, var
 }
 if (args.Length == 5 && args[0] == "--official-import-check") { await OfficialImportChecks.RunAsync(args[1], args[2], args[3], args[4]); return; }
 
+if (args is ["--compatibility-check",var compatRoot]) { await CompatibilityChecks.RunAsync(compatRoot,EmptyChromeBookmarks()); return; }
 if (args.Length == 1 && args[0] == "--update-check-test") { await ReleaseUpdateChecks.RunAsync(); return; }
 if (args.Length == 1 && args[0] == "--library-instance-check") { await LibraryInstanceChecks.RunAsync(); return; }
 if (args.Length == 1 && args[0] == "--storage-probe-check") { StorageProbeChecks.Run(); return; }

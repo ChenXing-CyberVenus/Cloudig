@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private bool _closing;
     private bool _exitPromptOpen;
     private string _surfaceTheme="dawn";
+    private string _componentPage="";
     private string _surfaceLanguage="zh-CN";
     private bool _visualAuditStarted;
     private StartupSunAnimation? _startupSun;
@@ -71,8 +72,16 @@ public partial class MainWindow : Window
         _webViewLog = new WebViewLog(layout.DeviceRoot);
         _prepareStorage = prepareStorage;
         var bookmarkAuditRoot = layout.VisualAudit is { } bookmarkAudit && (bookmarkAudit.Query.Contains("interaction=bookmark-install", StringComparison.Ordinal)
-            || bookmarkAudit.Query.Contains("interaction=bookmark-upgrade", StringComparison.Ordinal))
-            ? PrepareBookmarkAuditProfile(Path.Combine(layout.DeviceRoot, Path.GetFileNameWithoutExtension(bookmarkAudit.OutputFile))) : null;
+            || bookmarkAudit.Query.Contains("interaction=components",StringComparison.Ordinal) || bookmarkAudit.Query.Contains("interaction=bookmark-upgrade", StringComparison.Ordinal))
+            ? PrepareBookmarkAuditProfile(Path.Combine(layout.DeviceRoot, bookmarkAudit.Query.Contains("interaction=components",StringComparison.Ordinal)
+                ? "ComponentAudit" : Path.GetFileNameWithoutExtension(bookmarkAudit.OutputFile))) : null;
+        if(Rehearsal || NetworkRehearsal)
+        {
+            Title=TitleText.Text=NetworkRehearsal ? "采云 Cloudig · GitHub 联网验收  |  测试资料库与模拟 Chrome 书签"
+                : "采云 Cloudig · 本机更新演练  |  测试资料库与模拟 Chrome 书签";
+            _bookmarkAuditState=BookmarkBrowserState.Closed;
+            bookmarkAuditRoot ??= PrepareBookmarkAuditProfile(Path.Combine(layout.DeviceRoot,"ComponentAudit"));
+        }
         _deviceSettings = new CloudigDeviceSettingsStore(bookmarkAuditRoot is null ? layout.BookmarkSettingsFile
             : Path.Combine(Path.GetDirectoryName(bookmarkAuditRoot)!, "bookmark-settings.json"));
         _bookmarks = new BookmarkCapabilityHost(
@@ -142,6 +151,7 @@ public partial class MainWindow : Window
             TraceVisualAudit("storage-check-starting");
             if (!await _prepareStorage()) { StopStartupSun(); _closeAllowed = true; Close(); return; }
             TraceVisualAudit("storage-check-complete");
+            await StartComponentsAsync();
             if (_layout.VisualAudit is { } upgradeAudit && upgradeAudit.Query.Contains("interaction=bookmark-upgrade", StringComparison.Ordinal))
                 await SeedBookmarkUpgradeAuditAsync(upgradeAudit);
             if (_closing) return;
@@ -188,6 +198,11 @@ public partial class MainWindow : Window
                     throw new InvalidDataException("The startup GIF did not hand off from native to WebView.");
             }
             if (_closing) return;
+            if(_components?.Trial==true)
+            {
+                await VerifyComponentStartupAsync();
+                await Task.Run(_components.ConfirmStartup);
+            }
             await InitializeLibraryAsync();
             _libraryReady.TrySetResult(true);
         }
@@ -200,6 +215,12 @@ public partial class MainWindow : Window
             {
                 await File.WriteAllTextAsync(Path.ChangeExtension(failedAudit.OutputFile, ".error.txt"), error.ToString());
                 Environment.ExitCode = 1; await ShutdownResourcesAsync(); _closeAllowed = true; Close(); return;
+            }
+            if(_components?.Trial==true && _layout.VisualAudit is null)
+            {
+                // A failed trial never reached the Library. Reopen through the ordinary recovery path.
+                ((App)Application.Current).RestartRequested=true;
+                await ShutdownResourcesAsync(); _closeAllowed=true; Close();return;
             }
             StartupFailureText.Text = error is CloudigStorageException or CloudigLibraryStartupException ? error.Message : "采云暂时无法启动本地界面。请确认程序文件完整；已有资料不会自动迁移或覆盖。";
             StartupFailure.Visibility = Visibility.Visible;
@@ -219,12 +240,13 @@ public partial class MainWindow : Window
     {
         var libraryRoot = _layout.LibraryRoot;
         _libraryRoot = libraryRoot;
-        if (libraryRoot is not null && File.Exists(_layout.NodeExecutable) && File.Exists(_layout.EngineScript))
+        if (libraryRoot is not null && File.Exists(_layout.NodeExecutable) && File.Exists(SelectedEngine))
         {
             Directory.CreateDirectory(libraryRoot);
             TraceVisualAudit("engine-starting");
-            _engine = await EngineJsonlClient.StartAsync(_layout.NodeExecutable, _layout.EngineScript, libraryRoot, cacheRoot: _layout.CacheRoot,
-                cancellationToken: _stopStartup.Token, trustKey: DeviceTrust.LocalKey(libraryRoot));
+            _engine = await EngineJsonlClient.StartAsync(_layout.NodeExecutable, SelectedEngine, libraryRoot, cacheRoot: _layout.CacheRoot,
+                cancellationToken: _stopStartup.Token, trustKey: DeviceTrust.LocalKey(libraryRoot),
+                examplesRoot: Path.Combine(_layout.BaseDirectory,"docs","examples"),checkWorker: _components?.Trial==true);
             TraceVisualAudit("engine-started");
         }
     }
@@ -279,8 +301,11 @@ public partial class MainWindow : Window
                 await VerifyDocumentNavigationHoverAsync();
             if (audit.Query.Contains("interaction=author-contact", StringComparison.Ordinal))
                 await VerifyAuthorContactAsync();
-            if (audit.Query.Contains("interaction=update-check", StringComparison.Ordinal))
+            if (audit.Query.Contains("interaction=update-check", StringComparison.Ordinal) || audit.Query.Contains("interaction=components",StringComparison.Ordinal))
+            {
                 await VerifyUpdateCheckAsync(audit);
+                if(_closing)return;
+            }
             if (audit.Query.Contains("interaction=english-layout", StringComparison.Ordinal))
                 await VerifyEnglishLayoutAsync(audit);
             if (audit.Query.Contains("interaction=standard-document", StringComparison.Ordinal))
@@ -2993,7 +3018,7 @@ public partial class MainWindow : Window
             Path.Combine(_layout.WebRoot, "runtime", "conversation-renderer.css")
         };
         var buildStamp = files.Select(File.GetLastWriteTimeUtc).Select(value => value.Ticks).DefaultIfEmpty(0).Max();
-        var query = $"?cloudig-build={buildStamp}";
+        var query = $"?cloudig-build={buildStamp}" + (_sessionEdition==null ? "" : "-"+Path.GetFileName(_sessionEdition));
         if (_layout.VisualAudit?.Query is { Length: > 1 } auditQuery) query += $"&{auditQuery[1..]}";
         return $"{BridgePolicy.AppOrigin}/index.html{query}";
     }
@@ -3564,6 +3589,13 @@ public partial class MainWindow : Window
                 result = await QueryUpdateAsync(request.Command == "shell.checkStartupUpdate", cancellation.Token);
             }
             else if (request.Command == "shell.workLibraries") result = await WorkLibrariesAsync(request.Payload,cancellation.Token);
+            else if (request.Command == "shell.update.details")
+            {
+                ExactProperties(request.Payload);
+                result=await Task.Run(()=>ComponentDetailsAsync(cancellation.Token),cancellation.Token);
+            }
+            else if (request.Command == "shell.update.components") result=await InstallComponentsAsync(request,cancellation.Token);
+            else if (request.Command == "shell.update.restart") result=RestartForComponents(request.Payload);
             else if (request.Command == "shell.update.prepare") result = await PrepareUpdateAsync(request, cancellation.Token);
             else if (request.Command == "shell.update.install") result = ScheduleUpdate(request.Payload);
             else if (request.Command == "shell.example.download")
@@ -3723,7 +3755,7 @@ public partial class MainWindow : Window
         var viewRoot = _engine is null ? null : Path.Combine(_engine.RuntimeRoot, "Views");
         if (viewRoot is not null) Directory.CreateDirectory(viewRoot);
         _localFiles?.Dispose();
-        _localFiles = new LocalFileResponses(_layout.WebRoot, viewRoot);
+        _localFiles = new LocalFileResponses(_layout.WebRoot, viewRoot, _sessionEdition);
         if (_layout.VisualAudit?.Query.Contains("interaction=bookmark-document",StringComparison.Ordinal)==true)
             _publicationAuditHttp=new(new StagedSite(Path.GetFullPath(Path.Combine(_layout.WebRoot,"../../../../v1-document-site-live"))));
         if (_libraryRoot is not null) _documentEditions = new DocumentEditions(_layout.WebRoot, _libraryRoot, _publicationAuditHttp);
@@ -4339,6 +4371,7 @@ public partial class MainWindow : Window
             ? Color.FromArgb(34, 0, 0, 0)
             : Color.FromArgb(52, 255, 255, 255));
         TitleBar.Background = caption;
+        _componentPage=page;
         _surfaceTheme=theme;
         TitleBar.BorderBrush = border;
         WindowFrame.BorderBrush = border;
@@ -4445,9 +4478,10 @@ public partial class MainWindow : Window
         if (_closing || _exitPromptOpen || _externalPromptOpen) return;
         bool accepted;
         _exitPromptOpen=true;
-        try { accepted=_startupExit || new ExitConfirmation(this,_surfaceTheme=="star-night",_surfaceLanguage=="en",_layout.VisualAudit is not null).ShowDialog()==true; }
+        try { accepted=_startupExit || (_restartComponents && _componentPage=="welcome") || new ExitConfirmation(this,_surfaceTheme=="star-night",_surfaceLanguage=="en",_layout.VisualAudit is not null).ShowDialog()==true; }
         finally { _exitPromptOpen=false; }
-        if (!accepted) return;
+        if (!accepted) { _restartComponents=false; return; }
+        if (_restartComponents) ((App)Application.Current).RestartRequested=true;
         _closing = true;
         Hide();
         if (!_startupFinished.Task.IsCompleted && _webViewCache is not null && !_webViewCache.Registered)

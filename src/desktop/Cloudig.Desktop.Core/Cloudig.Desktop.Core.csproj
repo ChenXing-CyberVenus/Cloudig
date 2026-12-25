@@ -9,10 +9,13 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\ui\runtime-dependencies\manifest.json" LogicalName="Cloudig.WorkLibraries.json" />
     <InternalsVisibleTo Include="Cloudig.Desktop.Tests" />
+    <InternalsVisibleTo Include="Cloudig" />
     <EmbeddedResource Include="..\..\core\contracts\machine\cache-policy.json" LogicalName="Cloudig.CachePolicy.json" />
     <EmbeddedResource Include="..\..\ui\runtime-dependencies\optional-components.json" LogicalName="Cloudig.OptionalWorkComponents.json" />
     <EmbeddedResource Include="..\..\core\contracts\machine\move-limits.json" LogicalName="Cloudig.MoveLimits.json" />
     <EmbeddedResource Include="PortableLibraryMove.ps1" LogicalName="Cloudig.PortableLibraryMove.ps1" />
+    <EmbeddedResource Include="..\..\..\release\compatibility-slots.json" LogicalName="Cloudig.CompatibilitySlots.json" />
+    <EmbeddedResource Include="..\..\..\release\compatibility-public.pem" LogicalName="Cloudig.CompatibilityPublic.pem" Condition="Exists('..\..\..\release\compatibility-public.pem')" />
     <EmbeddedResource Include="PortableUpdate.ps1" LogicalName="Cloudig.PortableUpdate.ps1" />
     <ProjectReference Include="..\..\..\manager\windows\Cloudig.Bookmarks\Cloudig.Bookmarks.csproj" />
   </ItemGroup>

@@ -124,9 +124,23 @@ public sealed class DocumentEditions(string webRoot,string libraryRoot,HttpClien
         _pending[topic]=e.id;return e.id;
     }
 
+    private async Task Retire(string topic,Edition old,Edition? next)
+    {
+        // Only retire files from the previous validated manifest and only
+        // when their bytes still match. Leave unrelated and shared files alone.
+        var keep=next?.files.Select(a=>a.sha256).ToHashSet()??[];
+        foreach(var a in old.files.Where(a=>!keep.Contains(a.sha256)))
+        {
+            try {
+                var file=Location(topic,a);
+                if(await Matches(file,a,CancellationToken.None))File.Delete(file);
+            } catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException) {}
+        }
+    }
     private async Task Use(string topic,string id,CancellationToken token)
     {
         Require(_pending.TryGetValue(topic,out var pending)&&id==pending);
+        _active.TryGetValue(topic,out var previous);
         if(id==""){
             var pointer=Pointer(topic);PlainPath(pointer);if(File.Exists(pointer))File.Delete(pointer);
         }else{
@@ -134,6 +148,8 @@ public sealed class DocumentEditions(string webRoot,string libraryRoot,HttpClien
             await Put(Pointer(topic),JsonSerializer.SerializeToUtf8Bytes(entry),token);
         }
         _active[topic]=id;_pending.TryRemove(topic,out _);
+        if(previous is {Length:>0} && previous!=id && _editions.TryRemove(Key(topic,previous),out var old))
+            await Retire(topic,old,id.Length==0 ? null : _editions[Key(topic,id)]);
     }
     public string CatalogFile(){
         const string topic="platforms";
@@ -167,7 +183,8 @@ public sealed class DocumentEditions(string webRoot,string libraryRoot,HttpClien
             var local=method=="GET"&&p[1]=="local"&&p.Length==2;
             var stage=method=="POST"&&p[1]=="stage"&&p.Length==2;
             var activate=method=="POST"&&p[1]=="use"&&p.Length==3;
-            if(!local&&!stage&&!activate)return Denied();
+            var reject=method=="POST"&&p[1]=="reject"&&p.Length==3&&ValidHash(p[2]);
+            if(!local&&!stage&&!activate&&!reject)return Denied();
             var update=_updates.GetOrAdd(topic,static _=>new SemaphoreSlim(1));
             var pointer=_pointers.GetOrAdd(topic,static _=>new SemaphoreSlim(1));
             if(!local)await update.WaitAsync(token);
@@ -178,6 +195,15 @@ public sealed class DocumentEditions(string webRoot,string libraryRoot,HttpClien
                     await pointer.WaitAsync(token);
                     try{
                         if(local)id=await Load(topic,token);
+                        else if(reject){
+                            // The renderer rejected an otherwise intact edition. A delayed
+                            // failure must never revoke a newer successful selection.
+                            Require(_active.TryGetValue(topic,out var current)&&current==p[2]);
+                            id="";
+                            _active[topic]=id;
+                            var marker=Pointer(topic);PlainPath(marker);
+                            if(File.Exists(marker))File.Delete(marker);
+                        }
                         else{id=p[2]=="bundled"?"":p[2];await Use(topic,id,token);}
                     }finally{pointer.Release();}
                 }

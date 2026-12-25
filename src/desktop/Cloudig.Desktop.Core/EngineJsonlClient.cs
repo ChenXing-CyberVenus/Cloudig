@@ -47,7 +47,8 @@ public sealed class EngineJsonlClient : IAsyncDisposable
         string libraryRoot,
         string cacheRoot,
         CancellationToken cancellationToken = default,
-        string? trustKey = null)
+        string? trustKey = null,
+        string? examplesRoot = null, bool checkWorker = false)
     {
         if (!Path.IsPathFullyQualified(nodeExecutable) || !File.Exists(nodeExecutable)) throw new FileNotFoundException("Bundled Node runtime is missing.");
         if (!Path.IsPathFullyQualified(engineScript) || !File.Exists(engineScript)) throw new FileNotFoundException("Bundled Engine is missing.");
@@ -72,6 +73,10 @@ public sealed class EngineJsonlClient : IAsyncDisposable
         if (!Path.IsPathFullyQualified(cacheRoot)) throw new ArgumentException("Cache root must be explicit and absolute.", nameof(cacheRoot));
         start.ArgumentList.Add(Path.GetFullPath(cacheRoot));
         start.Environment["NODE_OPTIONS"] = string.Empty;
+        start.Environment.Remove("CLOUDIG_EXAMPLES_ROOT");
+        start.Environment.Remove("CLOUDIG_VERIFY_WORKER");
+        if(examplesRoot is not null) start.Environment["CLOUDIG_EXAMPLES_ROOT"]=Path.GetFullPath(examplesRoot);
+        if(checkWorker) start.Environment["CLOUDIG_VERIFY_WORKER"]="1";
         start.Environment.Remove("CLOUDIG_LOCAL_TRUST_KEY");
         if (trustKey is not null) start.Environment["CLOUDIG_LOCAL_TRUST_KEY"] = trustKey;
         var fileMoves = new NativeFileMoves(libraryRoot, cacheRoot);

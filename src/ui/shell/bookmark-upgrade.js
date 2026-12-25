@@ -66,7 +66,7 @@ function ask(host, language, platforms, requiresExit, retry, remember) {
 // reschedule itself while waiting for the existing Chrome exit requirement.
 export async function runBookmarkUpgrade({host, language, request, notice, defer, beforeWrite}) {
   const offer = await request("shell.bookmarks.reviewUpgrade", {});
-  if (offer.interrupted) return offer;
+  if (offer.interrupted || offer.sync) return offer;
   if (!offer.review || !offer.platforms?.length) return;
   if (offer.automatic && offer.requires_exit) { defer(); return; }
   let retry = false, remember = false;

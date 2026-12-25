@@ -255,7 +255,19 @@ const git = (args) => {
   return result.stdout.trim();
 };
 const sourceStatus = git(["status", "--porcelain", "--untracked-files=all"]);
+const pinBytes = await readFile(path.join(repository, "release/compatibility-public.pem")).catch(error => {
+  if (error.code !== "ENOENT") throw error;
+  return null;
+});
+if (pinBytes) {
+  const {createPublicKey}=await import("node:crypto");
+  assert(/^-----BEGIN PUBLIC KEY-----[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\s*$/u.test(pinBytes.toString("ascii")));
+  assert.equal(createPublicKey(pinBytes).asymmetricKeyDetails?.namedCurve,"prime256v1");
+}
 const sourceInputs = hashInputs(repository, [
+  "release/compatibility-slots.json",
+  ...(pinBytes?["release/compatibility-public.pem"]:[]),
+  "scripts/build-compatibility-update.mjs",
   "src",
   "manager/windows/Cloudig.Bookmarks",
   "package.json",
@@ -281,6 +293,7 @@ const sourceInputs = hashInputs(repository, [
 const buildProvenance = {
   schema: "cloudig/build-provenance/1.0.0",
   product: runtimeLock.cloudig,
+  compatibility_pin_sha256: pinBytes ? sha256(pinBytes) : null,
   source: {
     commit: git(["rev-parse", "HEAD"]),
     commit_time: git(["show", "-s", "--format=%cI", "HEAD"]),
@@ -328,6 +341,8 @@ const publish = spawnSync(dotnet, [
   `-p:CloudigPayloadRoot=${programPayloadRoot}`,
   `-p:CloudigPortableRoot=${payloadRoot}`,
   `-p:Version=${runtimeLock.cloudig}`,
+  "-p:IncludeSourceRevisionInInformationalVersion=false",
+  "-p:CloudigCompatibilityLab=",
   "-o", programPayloadRoot,
   "--nologo"
 ], {
