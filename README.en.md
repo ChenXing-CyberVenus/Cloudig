@@ -6,7 +6,7 @@
 
 Cloudig: Free tool to export, organize & read AI conversations from 13 web platforms
 
-**Windows x64:** [Download Cloudig V1.0.14 DawnGlow](https://github.com/ChenXing-CyberVenus/Cloudig/releases/download/v1.0.14/Cloudig-1.0.14-Setup.exe) · [All releases](https://github.com/ChenXing-CyberVenus/Cloudig/releases)
+**Windows x64:** [Download Cloudig V1.0.15 DawnGlow](https://github.com/ChenXing-CyberVenus/Cloudig/releases/download/v1.0.15/Cloudig-1.0.15-Setup.exe) · [All releases](https://github.com/ChenXing-CyberVenus/Cloudig/releases)
 
 Do not install it in `Program Files`; choose a directory with write access. Cloudig remains portable after installation: copy it to back up, move it to migrate, and delete it to uninstall.
 
@@ -24,9 +24,9 @@ Cloudig turns captured HTML, official platform exports, and Agent Tool files int
 <p><strong>Archiver · StarNight</strong></p>
 <img src="docs/assets/readme/Archiver-StarNight.webp" alt="Cloudig Archiver StarNight" width="100%">
 
-**[Source code · Cloudig V1.0.14](https://github.com/ChenXing-CyberVenus/Cloudig/tree/source-v1.0.14)**
+**[Source code · Cloudig V1.0.15](https://github.com/ChenXing-CyberVenus/Cloudig/tree/source-v1.0.15)**
 
-## V1.0.14 highlights
+## V1.0.15 highlights
 
 ### Web bookmark export
 
