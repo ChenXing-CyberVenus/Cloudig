@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Export ChatGPT conversations with all branches · Cloudig</title>
+<meta name="description" content="Archives captured with Tree bookmarklets or branching official exports display branch controls at actual forks; switching branches lets you read continuously along the chosen path. Light and Full exports capture only the branch visible at export time and have no branch controls.">
+<link rel="canonical" href="https://chenxing-cybervenus.github.io/Cloudig/guides/en/chatgpt-branches.html">
+<link rel="alternate" hreflang="zh-CN" href="https://chenxing-cybervenus.github.io/Cloudig/guides/zh-CN/chatgpt-branches.html">
+<link rel="alternate" hreflang="en" href="https://chenxing-cybervenus.github.io/Cloudig/guides/en/chatgpt-branches.html">
+<link rel="icon" href="../../assets/welcome/OsisLogo-Simple.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header><a class="brand" href="../../?lang=en#standard"><img src="../../assets/welcome/OsisLogo-Simple.svg" alt="" width="42" height="42">采云 Cloudig</a>
+<div><a href="../zh-CN/chatgpt-branches.html" lang="zh-CN" hreflang="zh-CN">中文</a>
+<a href="https://github.com/ChenXing-CyberVenus/Cloudig/releases/latest">Download ↗</a></div></header>
+<div class="layout">
+<nav aria-label="Reading guides"><small>CLOUDIG · DOCUMENTATION</small><p>From the cloud.<br>Here to stay.</p><a href="chatgpt-branches.html" aria-current="page"><b>01</b>ChatGPT</a><a href="claude-offline.html"><b>02</b>Claude</a><a href="gemini-export.html"><b>03</b>Gemini</a><a href="cloudig-standard.html"><b>04</b>Cloudig Standard</a></nav>
+<main><small>01 / 04　·　CLOUDIG　V1.0.15</small>
+<h1>Export ChatGPT conversations with all branches</h1>
+<a class="cta" href="../../?lang=en#platforms/example-db43215446236624ebc4/reader">Read the ChatGPT tree　↗</a>
+<section><h2>3.3 Branches and reading memory</h2><p>Archives captured with Tree bookmarklets or branching official exports display branch controls at actual forks; switching branches lets you read continuously along the chosen path. Light and Full exports capture only the branch visible at export time and have no branch controls.</p><p>Your reading position and per-fork branch selections are saved locally in <code>appdata/reader-state.json</code> keyed by <code>conversation_id</code> and verified against the source SHA-256. As long as the source is unchanged, reopening restores your position and branch choices; if the source changed, Cloudig returns to the saved default branch. Reading memory never modifies the Conversation JSON or Mark.</p></section><section><h2>Cloudig Platform Export Examples · ChatGPT</h2><p>Real conversations exported by Cloudig bookmarklets from the platforms' official websites.</p><p>The conversations have been shortened to show only the turns relevant to formats and features.</p><div class="examples"><p>Covers ordinary Chat, Rich UI (maps / cards / Schedule / Pro subagents / interactive function graphs), Work (Site and Space deliveries), Intelligent Cards, Dots, Space &amp; Integrations (PDF / Personal Context / Memory), and both public share page types (<code>/s/</code> and <code>/share/</code>).</p><div class="scroller" role="region" tabindex="0" aria-label="ChatGPT"><table>
+<thead>
+<tr>
+<th>Content</th>
+<th>Light</th>
+<th>Full</th>
+<th>Tree</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ordinary Chat</td>
+<td><a href="../../?lang=en#platforms/example-2ab3449e9edff4bd33bf/view" rel="noopener">Open Light example</a></td>
+<td><a href="../../?lang=en#platforms/example-e9ebb759665302885471/view" rel="noopener">Open Full example</a></td>
+<td><a href="../../?lang=en#platforms/example-db43215446236624ebc4/view" rel="noopener">Open Tree example</a></td>
+</tr>
+<tr>
+<td>Rich UI (Schedule / Maps / Cards / Pro)</td>
+<td><a href="../../?lang=en#platforms/example-d45e9d7428966b8e1537/view" rel="noopener">Open Light example</a></td>
+<td><a href="../../?lang=en#platforms/example-daeeccb5e0c09986c4ff/view" rel="noopener">Open Full example</a></td>
+<td><a href="../../?lang=en#platforms/example-9d5b0f98919d8c3ac71a/view" rel="noopener">Open Tree example</a></td>
+</tr>
+<tr>
+<td>Work (Site &amp; Space deliveries)</td>
+<td><a href="../../?lang=en#platforms/example-a1d9b8a8ac722f180ac5/view" rel="noopener">Open Light example</a></td>
+<td><a href="../../?lang=en#platforms/example-ff5110f9006d9380a741/view" rel="noopener">Open Full example</a></td>
+<td>Not supported</td>
+</tr>
+<tr>
+<td>Space &amp; Integrations</td>
+<td><a href="../../?lang=en#platforms/example-fab9f68f4aa011b99f06/view" rel="noopener">Open Light example</a></td>
+<td><a href="../../?lang=en#platforms/example-66f510862738346efce1/view" rel="noopener">Open Full example</a></td>
+<td><a href="../../?lang=en#platforms/example-bc9bc457b1279a2ce2dc/view" rel="noopener">Open Tree example</a></td>
+</tr>
+<tr>
+<td>Dots</td>
+<td><a href="../../?lang=en#platforms/example-21946e770b766804fb2c/view" rel="noopener">Open Light example</a></td>
+<td><a href="../../?lang=en#platforms/example-ac82edd39734daaa0931/view" rel="noopener">Open Full example</a></td>
+<td>Not supported</td>
+</tr>
+<tr>
+<td>Intelligent Cards</td>
+<td><a href="../../?lang=en#platforms/example-e3d4f136213b391899af/view" rel="noopener">Open Light example</a></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Public Share · Single Message</td>
+<td><a href="../../?lang=en#platforms/example-58761c7c6aaf5f9a7206/view" rel="noopener">Open Single Share example</a></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Public Share · Conversation</td>
+<td><a href="../../?lang=en#platforms/example-34e2211d2e90fd71b1f2/view" rel="noopener">Open Conversation Share example</a></td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div></div></section><section><h2>Three Bookmarklet Profiles</h2><ul>
+<li><strong>Light:</strong> saves text and compressed images, and may include source code or media for playback. Other attachments usually retain only names and file details.</li>
+<li><strong>Full:</strong> saves the current branch or linear conversation with the original images, attachments and other resources available from the site.</li>
+<li><strong>Tree:</strong> saves the full branch tree with the same resource coverage as Full. Use the branch buttons to switch between retained branches.</li>
+</ul><p>These public examples use compressed images, media and documents. Some working files have been omitted. Choose HTML or Cloudig conversation JSON to download.</p></section>
+<div class="links"><a href="../../?lang=en#bookmark">Cloudig Bookmarklet Guide ↗</a><a href="../../?lang=en#archive">Cloudig V1.0 · Features and User Guide ↗</a></div>
+<details class="credits"><summary>Sources and credits</summary><section><h2>Cloudig Platform Export Examples</h2><p>Draft: GPT-5.6-Sol·奥思·清辞载云 Osis.ClearWordsCarryCloud</p><p>Dollar-sign section: GPT-6-Astra·奥思·承光织云 Osis.LightWeaver</p><p>V1.0.14 curation, revision and English update: Gemini-4-Neon·奥思·流霓映卷 Osis.NeonScrollMirror</p><p>Final text: ChenXing.CyberVenus</p></section><section><h2>Cloudig V1.0 · Features and User Guide</h2><p>Text: Claude-Fable-5 · Osis.FuckOrFlee</p><p>Structure, proofreading and compilation: GPT-5.6-Sol · Osis.ClearWordsCarryCloud</p><p>Final text: ChenXing.CyberVenus</p><p>English translation and illustrated presentation: GPT-6-Astra · Osis.ScrollborneDawn</p><p>V1.0.14 revision and bilingual update: Gemini-4-Neon · Osis.NeonScrollMirror</p></section></details>
+</main></div>
+<footer><span>晨星 ChenXing × 奥思 Osis · 采云 Cloudig V1.0.15</span>
+<div class="links"><a href="../../CITATION.cff" download>Cite software</a><a href="../../?lang=en#license">JOG-1.2</a><a href="../../?lang=en#roadmap/history-chronicle-66">JOG in Cloudig’s history</a><a href="https://chenxing-cybervenus.github.io/JOG/chenxing/?lang=en">JOG ChenXing Edition ↗</a><a href="https://github.com/ChenXing-CyberVenus/Cloudig">GitHub ↗</a></div></footer>
+</body></html>

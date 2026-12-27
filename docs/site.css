@@ -15,7 +15,12 @@
   .site-download { --cloudig-button-fill:var(--cloudig-seal-red); width:auto; height:38px; padding:0 18px; font-size:16px; text-decoration:none; }
   :root[data-theme="star-night"] .site-download { --cloudig-button-fill:var(--cloudig-purple); }
   .site-layout { width:min(1780px,100%); margin:auto; height:100%; min-height:0; display:grid; grid-template-columns:230px minmax(0,1fr); }
-  .site-sidebar { display:flex; flex-direction:column; padding:36px 22px 22px; min-width:0; min-height:0; }
+  .site-sidebar { display:flex; flex-direction:column; padding:36px 22px 22px; min-width:0; min-height:0; overflow-y:auto; }
+  .guide-menu { margin:8px 0; flex:none; color:var(--site-accent); font-size:14px; line-height:1.5; }
+  .guide-menu summary { display:list-item; list-style:revert; padding:6px 10px; cursor:pointer; font-weight:600; }
+  .guide-menu a { display:block; padding:6px 10px; color:inherit; text-decoration:underline; text-underline-offset:3px; }
+  .guide-menu div { border-top:1px solid var(--site-rule); padding-block:6px; }
+  .guide-menu[open] { background:var(--site-rail); border-radius:6px; }
   .site-eyebrow { color:var(--site-muted); font-size:11px; letter-spacing:.12em; margin:0 0 16px; }
   .site-sidebar h1 { font-size:25px; line-height:1.7; font-weight:500; margin:0 0 32px; }
   .site-sidebar nav { display:grid; gap:8px; }
@@ -68,7 +73,9 @@
     .site-actions > button { font-size:14px; }
     .site-download { font-size:14px; padding:0 10px; height:32px; }
     .site-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
-    .site-sidebar { padding:8px 12px; border-bottom:1px solid var(--site-rule); }
+    .site-sidebar { padding:8px 12px; border-bottom:1px solid var(--site-rule); max-height:50dvh; }
+    .guide-menu { margin:0; }
+    .guide-menu summary { padding:4px 7px; }
     .site-sidebar :is(.site-eyebrow,h1,footer) { display:none; }
     .site-sidebar nav { display:flex; flex-wrap:wrap; gap:3px 6px; }
     .site-sidebar nav a { padding:5px 7px; font-size:14px; }

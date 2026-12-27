@@ -1,0 +1,54 @@
+:root{--bg:#e5c4a3;--rail:#d3af95;--paper:#fff3dd;--ink:#36251e;--muted:#634b3b;--line:#b78862;--red:#a52525;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#201e27;--rail:#3b383c;--paper:#292633;--ink:#f7e9df;--muted:#cbbdce;--line:#695e73;--red:#ffa92e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--red);text-underline-offset:.22em;text-decoration-thickness:1px}
+a:hover{color:var(--ink)}
+a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+header,.brand,header div,.links,footer{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem}
+header,footer{justify-content:space-between;font-size:.93rem}
+header{background:var(--rail);border-bottom:1px solid var(--line);padding:14px max(5%,(100% - 1140px)/2)}
+.brand{font-size:22px;gap:12px;color:inherit;text-decoration:none}
+.brand img{border-radius:9px}
+.layout,footer{width:min(1140px,92%);margin:auto}
+.layout{display:grid;grid-template-columns:218px minmax(0,1fr);gap:3vw;align-items:start;padding:clamp(20px,4vw,58px) 0 24px}
+nav{position:sticky;top:24px}
+nav a{display:block;padding:11px 12px;border:1px solid transparent;border-radius:7px;color:inherit;text-decoration:none}
+nav a:hover,[aria-current]{background:var(--rail);border-color:var(--line);color:var(--red)}
+small,nav b,.credits,footer,.standard-footnotes{color:var(--muted)}
+small,nav b{font:600 12px/1.5 system-ui;letter-spacing:.1em}
+nav b{margin-right:13px}
+nav p{font:500 26px/1.5 Georgia,"Songti SC",serif}
+main{background:var(--paper);border:1px solid var(--line);padding:clamp(18px,4vw,58px);min-width:0;border-radius:5px;box-shadow:0 8px 36px #36251e0a}
+h1,h2,h3{font-family:Georgia,"Noto Serif SC","Songti SC","SimSun",serif;line-height:1.35;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,44px);margin:12px 0 24px}
+h1:lang(zh-CN){word-break:keep-all}
+h2,h3{font-size:1.42em;margin:2rem 0 1rem;border-top:1px solid var(--line);padding-top:1.2em}
+p{margin:.8em 0}
+.links{margin:20px 0;font-size:.96rem}
+.cta{display:inline-block;padding:9px 18px;border-radius:6px;background:var(--red);color:var(--paper);font-weight:600;text-decoration:none}
+.cta:hover{color:var(--paper);background:var(--ink)}
+.scroller{overflow-x:auto;margin:20px 0}
+table{width:100%;font-size:.91em;border-collapse:collapse;line-height:1.55;overflow-wrap:normal}
+th,td{padding:13px 12px;border-bottom:1px solid var(--line);text-align:left;min-width:7.5em}
+th{background:var(--rail)}
+tr:hover td{background:color-mix(in srgb,var(--bg) 30%,transparent)}
+ol,ul{padding-left:1.4em}
+li{margin:.45em 0}
+li::marker,.standard-emphasis-accent{color:var(--red)}
+.credits,.standard-footnotes{font-size:.86em;line-height:1.6}
+.credits{margin-top:2rem;padding-top:1em;border-top:1px solid var(--line)}
+.credits p{margin:.4em 0}
+summary{cursor:pointer;font-weight:600;color:var(--red)}
+footer{padding:0 0 2rem}
+.standard-glossary ol,.standard-footnotes ol{padding:0;list-style:none}
+.standard-glossary li{display:grid;grid-template-columns:40% 1fr;gap:15px;border-bottom:1px solid var(--line);padding:.6em 0}
+.standard-footnote{display:flex;gap:.5em}
+.standard-turn p{white-space:pre-line}
+.standard-turn-assistant{padding:.25em 1em;background:var(--bg);border-radius:6px}
+.standard-table-scroll{overflow:auto}
+.standard-section :target{scroll-margin:1rem;outline:1px solid var(--red)}
+.standard-section h3{border:0;margin:1em 0;padding:0}
+blockquote,.standard-meaning{border-left:3px solid var(--red);padding-left:1em;margin:1.6em 0}
+@media(max-width:850px){.layout{display:block}nav{display:flex;position:static;flex-wrap:wrap;margin-bottom:16px;font-size:15px}nav p,nav small,nav b{display:none}nav a{padding:6px 9px}body{font-size:16px}header{gap:10px;font-size:14px}.brand{font-size:18px}.brand img{height:34px;width:34px}header div{gap:.75rem}.standard-glossary li{display:block}.standard-glossary li>span{display:block}}
+@media(max-width:520px){.examples table,.examples tbody,.examples tr{display:block}.examples thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.examples td{display:inline-block;padding:8px 10px 12px 0;border:0;min-width:0}.examples td:first-child{display:block;background:var(--bg);padding:5px 10px;font-weight:bold}.examples td:not(:has(a)):not(:first-child){color:var(--muted);font-size:.92em}.examples td:nth-child(3):not(:has(a))::before{content:"全量 · "}.examples td:nth-child(4):not(:has(a))::before{content:"整树 · "}:lang(en) .examples td:nth-child(3):not(:has(a))::before{content:"Full · "}:lang(en) .examples td:nth-child(4):not(:has(a))::before{content:"Tree · "}}

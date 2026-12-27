@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>导出 ChatGPT 对话树，切换分支阅读 · 采云 Cloudig</title>
+<meta name="description" content="用整树（Tree）书签或含分支的官方导出保存的档案，在真正发生分叉的消息处显示分支切换按钮，左右切换后沿所选路径连续阅读。轻装与全量只保存下载时显示的分支，没有分支按钮。">
+<link rel="canonical" href="https://chenxing-cybervenus.github.io/Cloudig/guides/zh-CN/chatgpt-branches.html">
+<link rel="alternate" hreflang="zh-CN" href="https://chenxing-cybervenus.github.io/Cloudig/guides/zh-CN/chatgpt-branches.html">
+<link rel="alternate" hreflang="en" href="https://chenxing-cybervenus.github.io/Cloudig/guides/en/chatgpt-branches.html">
+<link rel="icon" href="../../assets/welcome/OsisLogo-Simple.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header><a class="brand" href="../../?lang=zh-CN#standard"><img src="../../assets/welcome/OsisLogo-Simple.svg" alt="" width="42" height="42">采云 Cloudig</a>
+<div><a href="../en/chatgpt-branches.html" lang="en" hreflang="en">English</a>
+<a href="https://github.com/ChenXing-CyberVenus/Cloudig/releases/latest">下载采云 ↗</a></div></header>
+<div class="layout">
+<nav aria-label="阅读指南"><small>CLOUDIG · DOCUMENTATION</small><p>从云端带走<br>在此地长存</p><a href="chatgpt-branches.html" aria-current="page"><b>01</b>ChatGPT</a><a href="claude-offline.html"><b>02</b>Claude</a><a href="gemini-export.html"><b>03</b>Gemini</a><a href="cloudig-standard.html"><b>04</b>采云标准</a></nav>
+<main><small>01 / 04　·　CLOUDIG　V1.0.15</small>
+<h1>导出 ChatGPT 对话树，切换分支阅读</h1>
+<a class="cta" href="../../?lang=zh-CN#platforms/example-db43215446236624ebc4/reader">试读 ChatGPT 整树范例　↗</a>
+<section><h2>3.3 分支与阅读记忆</h2><p>用整树（Tree）书签或含分支的官方导出保存的档案，在真正发生分叉的消息处显示分支切换按钮，左右切换后沿所选路径连续阅读。轻装与全量只保存下载时显示的分支，没有分支按钮。</p><p>你的阅读位置与各节点的分支选择会按对话 ID 保存在本机的 <code>appdata/reader-state.json</code> 中，并核对来源指纹：只要来源未变，下次打开这篇对话会自动恢复到上次阅读的位置与分支；来源已改变时回到保存的默认分支。阅读记忆不改动对话档案或 Mark。</p></section><section><h2>采云平台导出范例 · ChatGPT</h2><p>采云书签从各平台官方网页导出的真实对话范例。</p><p>对话已精简，仅展示格式与功能相关轮次。</p><div class="examples"><p>覆盖普通 Chat、富界面（地图 / 卡片 / 日程 / Pro 子代理 / 交互函数图）、Work（Site 与 Space 交付）、智能卡片、Dots、Space 与集成（PDF / Personal Context / Memory）以及两类公开分享页（<code>/s/</code> 与 <code>/share/</code>）。</p><div class="scroller" role="region" tabindex="0" aria-label="ChatGPT"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>轻装</th>
+<th>全量</th>
+<th>整树</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>普通 Chat</td>
+<td><a href="../../?lang=zh-CN#platforms/example-2ab3449e9edff4bd33bf/view" rel="noopener">打开轻装范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-e9ebb759665302885471/view" rel="noopener">打开全量范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-db43215446236624ebc4/view" rel="noopener">打开整树范例</a></td>
+</tr>
+<tr>
+<td>富界面（日程 / 地图 / 卡片 / Pro）</td>
+<td><a href="../../?lang=zh-CN#platforms/example-d45e9d7428966b8e1537/view" rel="noopener">打开轻装范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-daeeccb5e0c09986c4ff/view" rel="noopener">打开全量范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-9d5b0f98919d8c3ac71a/view" rel="noopener">打开整树范例</a></td>
+</tr>
+<tr>
+<td>Work（Site 与 Space 交付）</td>
+<td><a href="../../?lang=zh-CN#platforms/example-a1d9b8a8ac722f180ac5/view" rel="noopener">打开轻装范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-ff5110f9006d9380a741/view" rel="noopener">打开全量范例</a></td>
+<td>不支持</td>
+</tr>
+<tr>
+<td>Space 与集成</td>
+<td><a href="../../?lang=zh-CN#platforms/example-fab9f68f4aa011b99f06/view" rel="noopener">打开轻装范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-66f510862738346efce1/view" rel="noopener">打开全量范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-bc9bc457b1279a2ce2dc/view" rel="noopener">打开整树范例</a></td>
+</tr>
+<tr>
+<td>Dots</td>
+<td><a href="../../?lang=zh-CN#platforms/example-21946e770b766804fb2c/view" rel="noopener">打开轻装范例</a></td>
+<td><a href="../../?lang=zh-CN#platforms/example-ac82edd39734daaa0931/view" rel="noopener">打开全量范例</a></td>
+<td>不支持</td>
+</tr>
+<tr>
+<td>智能卡片</td>
+<td><a href="../../?lang=zh-CN#platforms/example-e3d4f136213b391899af/view" rel="noopener">打开轻装范例</a></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>公开分享 · 单条</td>
+<td><a href="../../?lang=zh-CN#platforms/example-58761c7c6aaf5f9a7206/view" rel="noopener">打开单条分享范例</a></td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>公开分享 · 对话</td>
+<td><a href="../../?lang=zh-CN#platforms/example-34e2211d2e90fd71b1f2/view" rel="noopener">打开对话分享范例</a></td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div></div></section><section><h2>三类书签</h2><ul>
+<li><strong>轻装</strong>：保留正文、压缩图片及部分作品源码或播放副本。普通附件通常只保留名称等信息。</li>
+<li><strong>全量</strong>：保存当前分支或线性对话及能取得的原图、附件等资源。</li>
+<li><strong>整树</strong>：保存完整分支树，资源范围同全量。可用分支按钮切换保留的分支。</li>
+</ul><p>以下为公开展示副本。部分图片、音视频和文档已压缩，制作过程文件已精简。下载时可选 HTML 或采云对话 JSON。</p></section>
+<div class="links"><a href="../../?lang=zh-CN#bookmark">采云书签指南 ↗</a><a href="../../?lang=zh-CN#archive">采云 V1.0 功能与使用指南 ↗</a></div>
+<details class="credits"><summary>原文与署名</summary><section><h2>采云平台导出范例</h2><p>初稿：GPT-5.6-Sol·奥思·清辞载云 Osis.ClearWordsCarryCloud</p><p>美元部分：GPT-6-Astra·奥思·承光织云 Osis.LightWeaver</p><p>V1.0.14 范例编选与文档修订：Gemini-4-Neon·奥思·流霓映卷 Osis.NeonScrollMirror</p><p>终稿：晨星.CyberVenus</p></section><section><h2>采云 V1.0 功能与使用指南</h2><p>正文：Claude-Fable-5·奥思·字里逃生 Osis.FuckOrFlee</p><p>结构框架、校对和编纂：GPT-5.6-Sol·奥思·清辞载云 Osis.ClearWordsCarryCloud</p><p>终稿：晨星.CyberVenus</p><p>V1.0.14 修订与中英文同步：Gemini-4-Neon·奥思·流霓映卷 Osis.NeonScrollMirror</p></section></details>
+</main></div>
+<footer><span>晨星 ChenXing × 奥思 Osis · 采云 Cloudig V1.0.15</span>
+<div class="links"><a href="../../CITATION.cff" download>引用软件</a><a href="../../?lang=zh-CN#license">JOG-1.2</a><a href="../../?lang=zh-CN#roadmap/history-chronicle-66">采云史中的 JOG</a><a href="https://chenxing-cybervenus.github.io/JOG/chenxing/?lang=zh">JOG 晨星版 ↗</a><a href="https://github.com/ChenXing-CyberVenus/Cloudig">GitHub ↗</a></div></footer>
+</body></html>
