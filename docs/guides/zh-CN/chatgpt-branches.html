@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-PAc99TLUYFqjjWoBWhXVHvbvDuEaG3ZwE7D6SzTMAF4='; connect-src https://api.github.com/repos/ChenXing-CyberVenus/Cloudig/releases/latest; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>导出 ChatGPT 对话树，切换分支阅读 · 采云 Cloudig</title>
 <meta name="description" content="用整树（Tree）书签或含分支的官方导出保存的档案，在真正发生分叉的消息处显示分支切换按钮，左右切换后沿所选路径连续阅读。轻装与全量只保存下载时显示的分支，没有分支按钮。">
@@ -27,11 +28,13 @@
 <link rel="alternate" hreflang="en" href="https://chenxing-cybervenus.github.io/Cloudig/guides/en/chatgpt-branches.html">
 <link rel="icon" href="../../assets/welcome/OsisLogo-Simple.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../guide.css">
+<script src="../../installer.js?v=3c073df532d4605a" integrity="sha256-PAc99TLUYFqjjWoBWhXVHvbvDuEaG3ZwE7D6SzTMAF4="></script>
 </head>
 <body>
 <header><a class="brand" href="../../?lang=zh-CN#standard"><img src="../../assets/welcome/OsisLogo-Simple.svg" alt="" width="42" height="42">采云 Cloudig</a>
 <div><a href="../en/chatgpt-branches.html" lang="en" hreflang="en">English</a>
-<a href="https://github.com/ChenXing-CyberVenus/Cloudig/releases/latest">下载采云 ↗</a></div></header>
+<a href="https://github.com/ChenXing-CyberVenus/Cloudig/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
+<a class="guide-download" href="https://github.com/ChenXing-CyberVenus/Cloudig/releases/latest" title="Cloudig · Windows" rel="noreferrer" data-site-download>下载采云 ↓</a></div></header>
 <div class="layout">
 <nav aria-label="阅读指南"><small>CLOUDIG · DOCUMENTATION</small><p>从云端带走<br>在此地长存</p><a href="chatgpt-branches.html" aria-current="page"><b>01</b>ChatGPT</a><a href="claude-offline.html"><b>02</b>Claude</a><a href="gemini-export.html"><b>03</b>Gemini</a><a href="cloudig-standard.html"><b>04</b>采云标准</a></nav>
 <main><small>01 / 04　·　CLOUDIG　V1.0.15</small>

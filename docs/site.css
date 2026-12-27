@@ -11,9 +11,15 @@
   .site-brand b { font-weight:400; }
   .site-brand small { font-size:13px; color:var(--site-muted); margin-left:8px; }
   .site-actions { display:flex; align-items:center; gap:18px; }
+  .site-releases { color:var(--site-accent); font-size:15px; line-height:1.2; text-underline-offset:3px; text-align:center; }
+  .site-releases:hover { text-decoration:underline; }
   .site-actions > button { border:0; background:transparent; color:var(--site-accent); cursor:pointer; font-size:16px; padding:7px 4px; white-space:nowrap; }
-  .site-download { --cloudig-button-fill:var(--cloudig-seal-red); width:auto; height:38px; padding:0 18px; font-size:16px; text-decoration:none; }
+  .site-download { --cloudig-button-fill:var(--cloudig-seal-red); width:auto; height:38px; padding:0 18px; font-size:16px; text-decoration:none; white-space:nowrap; }
   :root[data-theme="star-night"] .site-download { --cloudig-button-fill:var(--cloudig-purple); }
+  .site-download[aria-busy] { cursor:progress; position:relative; }
+  .site-download[aria-busy] span { visibility:hidden; }
+  .site-download[aria-busy]::after { content:'Checking…'; position:absolute; inset:0; display:grid; place-items:center; }
+  :root[lang="zh-CN"] .site-download[aria-busy]::after { content:'查询中…'; }
   .site-layout { width:min(1780px,100%); margin:auto; height:100%; min-height:0; display:grid; grid-template-columns:230px minmax(0,1fr); }
   .site-sidebar { display:flex; flex-direction:column; padding:36px 22px 22px; min-width:0; min-height:0; overflow-y:auto; }
   .guide-menu { margin:8px 0; flex:none; color:var(--site-accent); font-size:14px; line-height:1.5; }
@@ -81,6 +87,7 @@
     .site-brand span { font-size:18px; }
     .site-brand b { display:none; }
     .site-actions { gap:10px; }
+    .site-releases { font-size:13px; }
     .site-actions > button { font-size:14px; }
     .site-download { font-size:14px; padding:0 10px; height:32px; }
     .site-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
@@ -110,6 +117,21 @@
     .site-demo .reader-toolbar-options { margin-left:0; }
     .site-demo .reader-conversation-summary-row { flex-wrap:wrap; }
     .site-demo .reader-conversation-title-content { padding-inline:16px; }
+  }
+  @media(max-width:520px) {
+    .site-header { padding-inline:9px; gap:5px; }
+    .site-actions { gap:6px; }
+    .site-releases { width:55px; }
+    .site-download { padding-inline:7px; }
+  }
+  @media(max-width:389px) {
+    .site-brand span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  }
+  @media(max-width:349px) {
+    .site-header { padding-inline:6px; }
+    .site-actions { gap:4px; }
+    .site-actions > button { font-size:13px; padding-inline:2px; }
+    .site-download { padding-inline:6px; font-size:13px; }
   }
   @media(prefers-reduced-motion:reduce) { .site-loading::after { animation:none; } }
 }

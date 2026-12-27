@@ -2182,15 +2182,19 @@
     },
     {
       "path": "src/ui/document-site/site.css",
-      "sha256": "c4fbf0eb5e774b726a9cdc1ec20cf11dc053ff930704d4a4fa60aa4d96e942bf"
+      "sha256": "d50a764004296413b02289a5b9875c9648aa92469ddf165d0e58a10bc49a9b5e"
     },
     {
       "path": "src/ui/document-site/preferences.js",
       "sha256": "a8a9ae24e926b2d5a0c55f4ac0d28695fc5c8a01b2e71ecdf3278f4ed274b362"
     },
     {
+      "path": "src/ui/document-site/installer.js",
+      "sha256": "3c073df532d4605aa38d6a015a15d51ef6ef0ee11a1b767013b0fa4b34cc005e"
+    },
+    {
       "path": "src/ui/document-site/guide.css",
-      "sha256": "b79bc0abaa040962059fa0a9ff7602c7aaca8e4aa30b317059c5c84ce7438637"
+      "sha256": "ccbb2389e71e1a518d899ef1e6635fbf6ad51da1c204ca3b1db2e07086fdd721"
     },
     {
       "path": "CITATION.cff",
@@ -5402,53 +5406,58 @@
     },
     {
       "path": "guides/en/chatgpt-branches.html",
-      "bytes": 10406,
-      "sha256": "1e66bd35bcf9bce94210bbf2e4e7b2ba35fda9d72cba1a6b1a85548162e9896a"
+      "bytes": 11007,
+      "sha256": "4a99c264112cad0dd88491d24f1e6fb775071d96a341be24253452d85101b054"
     },
     {
       "path": "guides/en/claude-offline.html",
-      "bytes": 10083,
-      "sha256": "0be86da057a940a9fe96e5759e18529851cf18291e656420162f3df03119c1cd"
+      "bytes": 10684,
+      "sha256": "f39f6625400ea5807ae983fc12be61f1450f6fa381b05b3c65bf6d4a9901a4f8"
     },
     {
       "path": "guides/en/cloudig-standard.html",
-      "bytes": 13866,
-      "sha256": "0c6f05fae2d1cf226a02d6098c31d616711832a7af62d5acad99987f35045040"
+      "bytes": 14467,
+      "sha256": "7575a5f3abd7bb9b0d737d21d828813bce90cf805b1cfd38853ff0fb53e4684c"
     },
     {
       "path": "guides/en/gemini-export.html",
-      "bytes": 9261,
-      "sha256": "1670d1b484c8d0d3697b9e9873ebe63f88294ad8f22284c2dc82c5a3a289aef5"
+      "bytes": 9862,
+      "sha256": "1c2a15c1c2dfe4bc704ea70f36b0a31b4eadd6f065260f8a5bb573bba87862bd"
     },
     {
       "path": "guides/guide.css",
-      "bytes": 5066,
-      "sha256": "b79bc0abaa040962059fa0a9ff7602c7aaca8e4aa30b317059c5c84ce7438637"
+      "bytes": 5681,
+      "sha256": "ccbb2389e71e1a518d899ef1e6635fbf6ad51da1c204ca3b1db2e07086fdd721"
     },
     {
       "path": "guides/zh-CN/chatgpt-branches.html",
-      "bytes": 9945,
-      "sha256": "a3d0c5cae75fcddf98aa9b53d458c3c6b0454e14070070fce43e2196749a269a"
+      "bytes": 10546,
+      "sha256": "801bd682416d8167d4ef7cffc762caf97c0ae097e9b0cd42dc05895030497ad6"
     },
     {
       "path": "guides/zh-CN/claude-offline.html",
-      "bytes": 9718,
-      "sha256": "0abe9df06cf5f50954690b6564ab82007c6d215419acb8f6188b4687c9d4a779"
+      "bytes": 10319,
+      "sha256": "c842ab0747a660c35183d9cccde80d2f64542ce048a951a0beb10f096254d7f0"
     },
     {
       "path": "guides/zh-CN/cloudig-standard.html",
-      "bytes": 12242,
-      "sha256": "2a81322a829e80bad5f56a747bbdf43a278e0434b4b90aee78db86b43c7a1bb0"
+      "bytes": 12843,
+      "sha256": "1834c2342b3546fa8defe625f487330007f6558fed8bcafc9e54d8dd97953474"
     },
     {
       "path": "guides/zh-CN/gemini-export.html",
-      "bytes": 8722,
-      "sha256": "98911ee33e42540c8a31d5c51dda0273dc5214547284b3db6e0d1b6c4fa39c90"
+      "bytes": 9323,
+      "sha256": "c799bec4699ed800fbe8fc67907c92b409afabeb7cd82b46f47fcc45ef2f5534"
     },
     {
       "path": "index.html",
-      "bytes": 13731,
-      "sha256": "0d57f3134e5cabcb80c9c1c1e0b3e5117bf8bdbd78e52b7e462a85c815b6ec17"
+      "bytes": 14086,
+      "sha256": "faa8df5478d12d0ac88d70bd3bc16ccb3c1dd09c8a822fc42b23e9ab2590e9d6"
+    },
+    {
+      "path": "installer.js",
+      "bytes": 2669,
+      "sha256": "3c073df532d4605aa38d6a015a15d51ef6ef0ee11a1b767013b0fa4b34cc005e"
     },
     {
       "path": "LICENSE",
@@ -7802,8 +7811,8 @@
     },
     {
       "path": "site.css",
-      "bytes": 9412,
-      "sha256": "c4fbf0eb5e774b726a9cdc1ec20cf11dc053ff930704d4a4fa60aa4d96e942bf"
+      "bytes": 10541,
+      "sha256": "d50a764004296413b02289a5b9875c9648aa92469ddf165d0e58a10bc49a9b5e"
     },
     {
       "path": "site.js",

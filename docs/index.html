@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="采云 Cloudig：书签指南、使用说明、平台范例、采云标准、历史与未来。">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://api.github.com/repos/ChenXing-CyberVenus/Cloudig/releases/latest; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>采云 Cloudig · 文档</title>
   <link rel="canonical" href="https://chenxing-cybervenus.github.io/Cloudig/">
 <meta property="og:type" content="website">
@@ -25,6 +25,7 @@
 <meta name="twitter:image" content="https://chenxing-cybervenus.github.io/Cloudig/share/home.jpg?v=aa1a6ca8f9f3ed7f">
 <meta name="twitter:image:alt" content="星夜阅览室中并排展示英文界面的交互函数图和采集原图。导出 AI 对话，离线阅读。">
   <link rel="icon" href="./assets/welcome/OsisLogo-Simple.svg" type="image/svg+xml">
+  <script src="./installer.js?v=3c073df532d4605a" integrity="sha256-PAc99TLUYFqjjWoBWhXVHvbvDuEaG3ZwE7D6SzTMAF4="></script>
   <script src="./preferences.js"></script>
   <link rel="stylesheet" href="./shell.css">
   <link rel="stylesheet" href="./pages/document/document.css">
@@ -44,7 +45,8 @@
     <div class="site-actions">
       <button type="button" data-site-theme></button>
       <button type="button" data-site-language></button>
-      <a class="cloudig-button cloudig-button-filled site-download" href="https://github.com/ChenXing-CyberVenus/Cloudig/releases/latest" target="_blank" rel="noopener noreferrer" data-site-download><span lang="zh-CN">下载采云 ↗</span><span lang="en">Download ↗</span></a>
+      <a class="site-releases" href="https://github.com/ChenXing-CyberVenus/Cloudig/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
+      <a class="cloudig-button cloudig-button-filled site-download" href="https://github.com/ChenXing-CyberVenus/Cloudig/releases/latest" title="Cloudig · Windows" rel="noreferrer" data-site-download><span lang="zh-CN">下载采云 ↓</span><span lang="en">Download ↓</span></a>
     </div>
   </header>
   <div class="site-layout">

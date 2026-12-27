@@ -10,6 +10,12 @@ header,footer{justify-content:space-between;font-size:.93rem}
 header{background:var(--rail);border-bottom:1px solid var(--line);padding:14px max(5%,(100% - 1140px)/2)}
 .brand{font-size:22px;gap:12px;color:inherit;text-decoration:none}
 .brand img{border-radius:9px}
+.guide-download{white-space:nowrap;background:var(--red);color:var(--paper);text-decoration:none;font-weight:600;padding:5px 14px;border-radius:6px}
+.guide-download:hover{background:var(--ink);color:var(--paper)}
+.guide-download[aria-busy]{cursor:progress;position:relative;color:transparent}
+.guide-download[aria-busy]::after{position:absolute;inset:0;display:grid;place-items:center;color:var(--paper);content:'Checking…'}
+:lang(zh).guide-download[aria-busy]::after{content:'查询中…'}
+@media(max-width:550px){header div{width:100%;justify-content:space-between}header .guide-download{padding-inline:10px}}
 .layout,footer{width:min(1140px,92%);margin:auto}
 .layout{display:grid;grid-template-columns:218px minmax(0,1fr);gap:3vw;align-items:start;padding:clamp(20px,4vw,58px) 0 24px}
 nav{position:sticky;top:24px}
