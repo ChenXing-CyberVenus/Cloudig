@@ -95,6 +95,15 @@ async function openTopic(topic) {
             return;
         }
         active = instance;
+        // Website only. Keep links outside the re-rendered catalogue and let the
+        // browser handle a normal click, including keyboard and modifier keys.
+        if (topic === 'platforms' && !route?.action?.startsWith('download-')) {
+            const links = document.querySelector('.site-author .cloudig-community')?.cloneNode(true);
+            if (links) {
+                links.addEventListener('click', event => event.stopPropagation());
+                page.querySelector('.platform-catalog-body')?.after(links);
+            }
+        }
         // There is no desktop cover to return to. This button reveals the website
         // document navigation instead; on wide screens it focuses the current item.
         labelReturn(instance);

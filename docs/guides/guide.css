@@ -28,6 +28,10 @@ p{margin:.8em 0}
 .links{margin:20px 0;font-size:.96rem}
 .cta{display:inline-block;padding:9px 18px;border-radius:6px;background:var(--red);color:var(--paper);font-weight:600;text-decoration:none}
 .cta:hover{color:var(--paper);background:var(--ink)}
+.guide-actions,.cloudig-community,.author-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px}
+.cloudig-community,.author-links{font-size:.9rem;line-height:1.6}
+.guide-author{margin-top:24px;border-top:1px solid var(--line);padding-top:20px;font-size:.94rem}
+.guide-author p{margin:.3em 0;color:var(--muted)}
 .scroller{overflow-x:auto;margin:20px 0}
 table{width:100%;font-size:.91em;border-collapse:collapse;line-height:1.55;overflow-wrap:normal}
 th,td{padding:13px 12px;border-bottom:1px solid var(--line);text-align:left;min-width:7.5em}

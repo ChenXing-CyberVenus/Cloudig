@@ -2178,11 +2178,11 @@
     },
     {
       "path": "src/ui/document-site/site.js",
-      "sha256": "0a6ba6021b64917272e66c383cc44e490e4850961ab9f5733cdfc49795bc3420"
+      "sha256": "7d549df52a2623d53ab1ed201cee2231542b3a0098d155e324af5c90b07acee1"
     },
     {
       "path": "src/ui/document-site/site.css",
-      "sha256": "0ead414d04cd924405fe9301eb7d6fbd10815ceaf01a32c33a4ceae874c19b71"
+      "sha256": "29dacb53a0d4207cf1c9009de5f4d6b2fddf9c46fd27b1f7babd381ca9709ef2"
     },
     {
       "path": "src/ui/document-site/preferences.js",
@@ -2190,11 +2190,15 @@
     },
     {
       "path": "src/ui/document-site/guide.css",
-      "sha256": "05a4d77ab64aa3f82547fc921b67987c5fd903f2d23e4963f4542c59ee418c9c"
+      "sha256": "b79bc0abaa040962059fa0a9ff7602c7aaca8e4aa30b317059c5c84ce7438637"
     },
     {
       "path": "CITATION.cff",
       "sha256": "5227cbfd91f6ef1a5dc6557221106fef4a3231d6a2ce8475fb7453d45fa06f85"
+    },
+    {
+      "path": "src/ui/document-site/indexnow-key.txt",
+      "sha256": "71284fde3b8779459c405e224432cb48e5a4066d9b72fc3563d9bb6e37647da8"
     },
     {
       "path": "src/core/records/delivery-order.mts",
@@ -2274,6 +2278,11 @@
       "path": ".nojekyll",
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "73759b53d83be16395e33c0c951c1e3a.txt",
+      "bytes": 32,
+      "sha256": "71284fde3b8779459c405e224432cb48e5a4066d9b72fc3563d9bb6e37647da8"
     },
     {
       "path": "assets/archiver/Astronaut.svg",
@@ -5357,53 +5366,53 @@
     },
     {
       "path": "guides/en/chatgpt-branches.html",
-      "bytes": 8125,
-      "sha256": "df66b00c856d307658ea34f15311c49c3b20fbe7e0959fb9479378e9066138ba"
+      "bytes": 8762,
+      "sha256": "44bb3492e974b8e6573f2cd7d69b2a72d74dede42d0409f3fd27f442aafdb3e7"
     },
     {
       "path": "guides/en/claude-offline.html",
-      "bytes": 7852,
-      "sha256": "6598715656a77be891026a7bea236301a73fdfb8f447c7e6e91aafbf67425f44"
+      "bytes": 8489,
+      "sha256": "0b1d22e1c0a808bba2e9382ede25d979e0f93e43fc56b14ae5365c4acb555147"
     },
     {
       "path": "guides/en/cloudig-standard.html",
-      "bytes": 11625,
-      "sha256": "b34e7906dcb2c9413b2cbd245ce2543a9be0b3d1aa386c44eb5d0c7a63a25c03"
+      "bytes": 12262,
+      "sha256": "1e22e84338ef1fa2a36e721745ffcb95fd90d00eadcdd23109df47f1d712b3eb"
     },
     {
       "path": "guides/en/gemini-export.html",
-      "bytes": 7014,
-      "sha256": "89a58b7ee0609c345268bc16afecd5d6e76452d87c002f28fef29814c5af8856"
+      "bytes": 7651,
+      "sha256": "0e15dc3ae460225c5c49371c12664584b5b927150086e89b851f2ebfa496fe98"
     },
     {
       "path": "guides/guide.css",
-      "bytes": 4742,
-      "sha256": "05a4d77ab64aa3f82547fc921b67987c5fd903f2d23e4963f4542c59ee418c9c"
+      "bytes": 5066,
+      "sha256": "b79bc0abaa040962059fa0a9ff7602c7aaca8e4aa30b317059c5c84ce7438637"
     },
     {
       "path": "guides/zh-CN/chatgpt-branches.html",
-      "bytes": 7686,
-      "sha256": "05b769f79ca8ee08fbd7fa4255e6a666239b7578cebd1f294fbacfb359767bdf"
+      "bytes": 8307,
+      "sha256": "82a371477c2c53a3fede1c48a78b9076da4b19e4c40b78427653a7ab5a17d5c8"
     },
     {
       "path": "guides/zh-CN/claude-offline.html",
-      "bytes": 7497,
-      "sha256": "6a9a7dea2cffff9408971cc60dd6342c6b90e096e00dd789d59702502750dc22"
+      "bytes": 8118,
+      "sha256": "5fb12c21c95f818a99ebf35727b1acff0d3ec77399fd165b50701b180df6254e"
     },
     {
       "path": "guides/zh-CN/cloudig-standard.html",
-      "bytes": 9985,
-      "sha256": "3a21e138fdb939f2187db342e57302de73794a53e4b5b6e5245a6fc2b3b359c8"
+      "bytes": 10606,
+      "sha256": "26e11b6ebabab199c04ced9072cb8e1653b70226e02ef04b62f78163e6b0f090"
     },
     {
       "path": "guides/zh-CN/gemini-export.html",
-      "bytes": 6539,
-      "sha256": "be847781ee920199dc712574de39e97adacac34dcd7cf675554c26a40e6c2770"
+      "bytes": 7160,
+      "sha256": "a8adb273e39b330625162e0674d592ddf79a1f371edafbdf30e0938700bc287d"
     },
     {
       "path": "index.html",
-      "bytes": 11247,
-      "sha256": "31d6cbec0eafb212fbf27d9859da80d592d67658f00ade7e218210582849a820"
+      "bytes": 12001,
+      "sha256": "bce8e1a0c731ffeefdb4786d16db11a11330ea653932098575b9d4d486372a8b"
     },
     {
       "path": "LICENSE",
@@ -7712,13 +7721,13 @@
     },
     {
       "path": "site.css",
-      "bytes": 8167,
-      "sha256": "0ead414d04cd924405fe9301eb7d6fbd10815ceaf01a32c33a4ceae874c19b71"
+      "bytes": 9330,
+      "sha256": "29dacb53a0d4207cf1c9009de5f4d6b2fddf9c46fd27b1f7babd381ca9709ef2"
     },
     {
       "path": "site.js",
-      "bytes": 15229,
-      "sha256": "0a6ba6021b64917272e66c383cc44e490e4850961ab9f5733cdfc49795bc3420"
+      "bytes": 15781,
+      "sha256": "7d549df52a2623d53ab1ed201cee2231542b3a0098d155e324af5c90b07acee1"
     },
     {
       "path": "sitemap.xml",
