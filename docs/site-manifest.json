@@ -2202,7 +2202,7 @@
     },
     {
       "path": "release/media/site-cards/zh-CN-chatgpt-branches.jpg",
-      "sha256": "9b98eeb68c30b2d48e56c3d99809c951efb24593075455ed38bbaebcaeddb015"
+      "sha256": "6d3a830aa6f7bada58001148c343bf828c0ea3beb58db38cfb5c8fc7397ce960"
     },
     {
       "path": "release/media/site-cards/zh-CN-claude-offline.jpg",
@@ -2210,7 +2210,7 @@
     },
     {
       "path": "release/media/site-cards/zh-CN-gemini-export.jpg",
-      "sha256": "e3319df7b08e45107cbe2971580634ceba4eb2021795d071e2db7faaef882d5b"
+      "sha256": "39c55f7428bc88bd6187e258020ef71637e86cef5d0f9555ba98bb405ae67104"
     },
     {
       "path": "release/media/site-cards/zh-CN-cloudig-standard.jpg",
@@ -2218,7 +2218,7 @@
     },
     {
       "path": "release/media/site-cards/en-chatgpt-branches.jpg",
-      "sha256": "981d96a2d8ee69e65210031f80a05c06fd0e25cb07030b0e4fd42fbb2c3dcdc5"
+      "sha256": "bfc2cc6e8297eebbb82ddc8c9bc9099176cb527fe328eab5cc2d9b8643f472bf"
     },
     {
       "path": "release/media/site-cards/en-claude-offline.jpg",
@@ -2226,7 +2226,7 @@
     },
     {
       "path": "release/media/site-cards/en-gemini-export.jpg",
-      "sha256": "302b517762dd319ebc152f8c7d9d1d09f6640e1016b12522c0acda3510d0aae1"
+      "sha256": "9af89fae2e22708b17ce78cd9fd7ab4ca4ef149b9c9782a03b0a52c42b427b87"
     },
     {
       "path": "release/media/site-cards/en-cloudig-standard.jpg",
@@ -5403,7 +5403,7 @@
     {
       "path": "guides/en/chatgpt-branches.html",
       "bytes": 10406,
-      "sha256": "31bcae4afab76cab88862df45376cc9f7a92e86a9e6f4d72e431cedb8557ed0c"
+      "sha256": "1e66bd35bcf9bce94210bbf2e4e7b2ba35fda9d72cba1a6b1a85548162e9896a"
     },
     {
       "path": "guides/en/claude-offline.html",
@@ -5418,7 +5418,7 @@
     {
       "path": "guides/en/gemini-export.html",
       "bytes": 9261,
-      "sha256": "7990cd1b8e49ee326426fcf3d3320482f8a41dc425ee1e537139d0cde7776c96"
+      "sha256": "1670d1b484c8d0d3697b9e9873ebe63f88294ad8f22284c2dc82c5a3a289aef5"
     },
     {
       "path": "guides/guide.css",
@@ -5428,7 +5428,7 @@
     {
       "path": "guides/zh-CN/chatgpt-branches.html",
       "bytes": 9945,
-      "sha256": "f03bbbe03fc964c161e91a0c40a4433f4825bb0cd71604cb26085e6fb902a712"
+      "sha256": "a3d0c5cae75fcddf98aa9b53d458c3c6b0454e14070070fce43e2196749a269a"
     },
     {
       "path": "guides/zh-CN/claude-offline.html",
@@ -5443,7 +5443,7 @@
     {
       "path": "guides/zh-CN/gemini-export.html",
       "bytes": 8722,
-      "sha256": "01a7b710175b0c069f37a6d47fa96171112e09687aea490de621bf9a6f3949b0"
+      "sha256": "98911ee33e42540c8a31d5c51dda0273dc5214547284b3db6e0d1b6c4fa39c90"
     },
     {
       "path": "index.html",
@@ -7737,8 +7737,8 @@
     },
     {
       "path": "share/en-chatgpt-branches.jpg",
-      "bytes": 221439,
-      "sha256": "981d96a2d8ee69e65210031f80a05c06fd0e25cb07030b0e4fd42fbb2c3dcdc5"
+      "bytes": 214264,
+      "sha256": "bfc2cc6e8297eebbb82ddc8c9bc9099176cb527fe328eab5cc2d9b8643f472bf"
     },
     {
       "path": "share/en-claude-offline.jpg",
@@ -7752,8 +7752,8 @@
     },
     {
       "path": "share/en-gemini-export.jpg",
-      "bytes": 222630,
-      "sha256": "302b517762dd319ebc152f8c7d9d1d09f6640e1016b12522c0acda3510d0aae1"
+      "bytes": 215478,
+      "sha256": "9af89fae2e22708b17ce78cd9fd7ab4ca4ef149b9c9782a03b0a52c42b427b87"
     },
     {
       "path": "share/home.jpg",
@@ -7762,8 +7762,8 @@
     },
     {
       "path": "share/zh-CN-chatgpt-branches.jpg",
-      "bytes": 221228,
-      "sha256": "9b98eeb68c30b2d48e56c3d99809c951efb24593075455ed38bbaebcaeddb015"
+      "bytes": 214105,
+      "sha256": "6d3a830aa6f7bada58001148c343bf828c0ea3beb58db38cfb5c8fc7397ce960"
     },
     {
       "path": "share/zh-CN-claude-offline.jpg",
@@ -7777,8 +7777,8 @@
     },
     {
       "path": "share/zh-CN-gemini-export.jpg",
-      "bytes": 223487,
-      "sha256": "e3319df7b08e45107cbe2971580634ceba4eb2021795d071e2db7faaef882d5b"
+      "bytes": 216300,
+      "sha256": "39c55f7428bc88bd6187e258020ef71637e86cef5d0f9555ba98bb405ae67104"
     },
     {
       "path": "shared/time/core-format.js",
