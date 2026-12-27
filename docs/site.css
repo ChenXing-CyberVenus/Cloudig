@@ -38,8 +38,8 @@
   .site-author a, .site-page .cloudig-community a { color:var(--site-accent); font-weight:600; text-underline-offset:4px; }
   .site-author a:hover, .site-page .cloudig-community a:hover { text-decoration:underline; }
   .site-page .cloudig-community { margin:12px 0; font-size:15px; }
-  :root[lang="en"] :is(.site-author,.cloudig-community) span[lang="zh-CN"],
-  :root[lang="zh-CN"] :is(.site-author,.cloudig-community) span[lang="en"] { display:none; }
+  :root[lang="en"] :is(.site-author,.cloudig-community,[data-site-heading],[data-site-download]) span[lang="zh-CN"],
+  :root[lang="zh-CN"] :is(.site-author,.cloudig-community,[data-site-heading],[data-site-download]) span[lang="en"] { display:none; }
   .site-reading { min-width:0; min-height:0; position:relative; border-inline:1px solid var(--site-rule); outline:none; }
   .site-page { height:100%; min-height:0; position:relative; }
   .site-page > .archiver-center { height:100%; min-height:0; }

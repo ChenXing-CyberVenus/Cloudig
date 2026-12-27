@@ -2178,15 +2178,15 @@
     },
     {
       "path": "src/ui/document-site/site.js",
-      "sha256": "7d549df52a2623d53ab1ed201cee2231542b3a0098d155e324af5c90b07acee1"
+      "sha256": "c99aad2a819c12dd4d13516c08b9939c6c26dcd7ed36f1956b954ecafb8e0e48"
     },
     {
       "path": "src/ui/document-site/site.css",
-      "sha256": "29dacb53a0d4207cf1c9009de5f4d6b2fddf9c46fd27b1f7babd381ca9709ef2"
+      "sha256": "c4fbf0eb5e774b726a9cdc1ec20cf11dc053ff930704d4a4fa60aa4d96e942bf"
     },
     {
       "path": "src/ui/document-site/preferences.js",
-      "sha256": "49d24265083d8339cf65e7645286c41c384c0eb09be030bebfb26768d473f13c"
+      "sha256": "a8a9ae24e926b2d5a0c55f4ac0d28695fc5c8a01b2e71ecdf3278f4ed274b362"
     },
     {
       "path": "src/ui/document-site/guide.css",
@@ -5447,8 +5447,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 13589,
-      "sha256": "b6ad1b6992fd6df11b06c25f4ed062a7d61aa80c2752296930c0685f540d305c"
+      "bytes": 13731,
+      "sha256": "0d57f3134e5cabcb80c9c1c1e0b3e5117bf8bdbd78e52b7e462a85c815b6ec17"
     },
     {
       "path": "LICENSE",
@@ -6657,8 +6657,8 @@
     },
     {
       "path": "preferences.js",
-      "bytes": 898,
-      "sha256": "49d24265083d8339cf65e7645286c41c384c0eb09be030bebfb26768d473f13c"
+      "bytes": 1073,
+      "sha256": "a8a9ae24e926b2d5a0c55f4ac0d28695fc5c8a01b2e71ecdf3278f4ed274b362"
     },
     {
       "path": "preview.html",
@@ -7802,13 +7802,13 @@
     },
     {
       "path": "site.css",
-      "bytes": 9330,
-      "sha256": "29dacb53a0d4207cf1c9009de5f4d6b2fddf9c46fd27b1f7babd381ca9709ef2"
+      "bytes": 9412,
+      "sha256": "c4fbf0eb5e774b726a9cdc1ec20cf11dc053ff930704d4a4fa60aa4d96e942bf"
     },
     {
       "path": "site.js",
-      "bytes": 15781,
-      "sha256": "7d549df52a2623d53ab1ed201cee2231542b3a0098d155e324af5c90b07acee1"
+      "bytes": 15874,
+      "sha256": "c99aad2a819c12dd4d13516c08b9939c6c26dcd7ed36f1956b954ecafb8e0e48"
     },
     {
       "path": "sitemap.xml",

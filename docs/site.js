@@ -23,21 +23,24 @@ async function json(path, signal) { const r = await fetch(url(path), { signal })
 function labels() {
     root.lang = state.language;
     root.dataset.theme = state.theme;
-    document.querySelector('[data-site-heading]').innerHTML = en() ? 'From the cloud.<br>Here to stay.' : '从云端带走<br>在此地长存';
     document.querySelector('[data-site-navigation]').innerHTML = topics.map((topic, i) => `<a href="#${topic}" data-site-topic="${topic}" ${topic === currentTopic ? 'aria-current="page"' : ''}><span>${String(i + 1).padStart(2, '0')}</span>${names[state.language][i]}</a>`).join('');
     const theme = document.querySelector('[data-site-theme]');
     theme.textContent = state.theme === 'dawn' ? (en() ? '☾ StarNight' : '☾ 星夜') : (en() ? '☀ Dawn' : '☀ 破晓');
     theme.title = en() ? 'Switch Dawn / StarNight theme' : '切换破晓／星夜主题';
     theme.setAttribute('aria-label', theme.title);
     document.querySelector('[data-site-language]').textContent = en() ? '中文' : 'English';
-    document.querySelector('[data-site-download]').textContent = en() ? 'Download ↗' : '下载采云 ↗';
     document.title = `${names[state.language][topics.indexOf(currentTopic)]} · Cloudig`;
 }
-function savePreferences() { try {
-    localStorage.setItem('cloudig-docs-theme', state.theme);
-    localStorage.setItem('cloudig-docs-language', state.language);
+function saveChoice(param, key, value) {
+    try { localStorage.setItem(key, value); }
+    catch { /* Keep the current tab usable without storage. */ }
+    // A link override must not undo a subsequent manual choice on reload.
+    const address = new URL(location.href);
+    if (address.searchParams.has(param)) {
+        address.searchParams.set(param, value);
+        history.replaceState(history.state, '', address);
+    }
 }
-catch { } }
 function routeTopic() { const topic = location.hash.slice(1).split('/')[0]; return topics.includes(topic) ? topic : 'standard'; }
 const historyRoutes = {
     href: id => id ? `#roadmap/${id}` : '#roadmap',
@@ -192,10 +195,15 @@ async function openDemo(example, snapshot) {
 document.addEventListener('click', event => { const a = event.target.closest('[data-site-topic]'); if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
     return; event.preventDefault(); go(a.dataset.siteTopic); });
 document.querySelector('.site-skip').addEventListener('click', event => { event.preventDefault(); host.focus(); });
-document.querySelector('[data-site-theme]').addEventListener('click', () => { state.theme = state.theme === 'dawn' ? 'star-night' : 'dawn'; savePreferences(); labels(); active?.updateTheme?.(); });
+document.querySelector('[data-site-theme]').addEventListener('click', () => {
+    state.theme = state.theme === 'dawn' ? 'star-night' : 'dawn';
+    saveChoice('theme', 'cloudig-docs-theme', state.theme);
+    labels();
+    active?.updateTheme?.();
+});
 document.querySelector('[data-site-language]').addEventListener('click', async () => {
     state.language = en() ? 'zh-CN' : 'en';
-    savePreferences();
+    saveChoice('lang', 'cloudig-docs-language', state.language);
     if (currentTopic === 'roadmap' && active?.updateLanguage) {
         const instance = active;
         await instance.updateLanguage(state.language);
