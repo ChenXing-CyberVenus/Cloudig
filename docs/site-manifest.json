@@ -2201,6 +2201,42 @@
       "sha256": "71284fde3b8779459c405e224432cb48e5a4066d9b72fc3563d9bb6e37647da8"
     },
     {
+      "path": "release/media/site-cards/zh-CN-chatgpt-branches.jpg",
+      "sha256": "90e11857950e4771472fcfabf14a20ee015267a1ef0021f459f2e0f047ea823d"
+    },
+    {
+      "path": "release/media/site-cards/zh-CN-claude-offline.jpg",
+      "sha256": "0354b7747566f4c4a22f170373d18bf518e5c9777d80a79d6105b415a965726e"
+    },
+    {
+      "path": "release/media/site-cards/zh-CN-gemini-export.jpg",
+      "sha256": "b5c925d99db6af916f93c46d225a5d40ee923a137d436c27508b1f856bd22c1d"
+    },
+    {
+      "path": "release/media/site-cards/zh-CN-cloudig-standard.jpg",
+      "sha256": "0816d1efb03d0c20da8891186353e38d46c59efab93e0b89f7e6be11781bf4be"
+    },
+    {
+      "path": "release/media/site-cards/en-chatgpt-branches.jpg",
+      "sha256": "d54a5b7859e49dec46ea3d8605c4f34ed45f7bc5094e67c0b04fe3299c239cbf"
+    },
+    {
+      "path": "release/media/site-cards/en-claude-offline.jpg",
+      "sha256": "4e21e69cf568a98d909e214b1c35e0b2ce8b50e31c6f3a37de9532383a47691f"
+    },
+    {
+      "path": "release/media/site-cards/en-gemini-export.jpg",
+      "sha256": "3e821152f54f2b7a3324cafab147025937b421adcae0158df2b920a3316f9907"
+    },
+    {
+      "path": "release/media/site-cards/en-cloudig-standard.jpg",
+      "sha256": "18de8fd6d8ae5d07e6b3d25cebe85559265f6b334086ae2b40c037d21beaf064"
+    },
+    {
+      "path": "release/media/site-cards/home.jpg",
+      "sha256": "de2773c1a620d3d219a62362d97a1e0f765b6faa403bd6a47b2ec038eca4d9dc"
+    },
+    {
       "path": "src/core/records/delivery-order.mts",
       "sha256": "2ea2849c2edf2d3988848be4ef76e04e86092181d0df7eb5cec41cfae5004299"
     },
@@ -5366,23 +5402,23 @@
     },
     {
       "path": "guides/en/chatgpt-branches.html",
-      "bytes": 8762,
-      "sha256": "44bb3492e974b8e6573f2cd7d69b2a72d74dede42d0409f3fd27f442aafdb3e7"
+      "bytes": 10374,
+      "sha256": "801ffb4c45d972794e0ab9db97be8b719715aa6fabf0e1a5d08b211b154791b5"
     },
     {
       "path": "guides/en/claude-offline.html",
-      "bytes": 8489,
-      "sha256": "0b1d22e1c0a808bba2e9382ede25d979e0f93e43fc56b14ae5365c4acb555147"
+      "bytes": 10109,
+      "sha256": "338ee42e275ae1c104861068d9b760b2dd99644a2f78c989243308b6bafeba2e"
     },
     {
       "path": "guides/en/cloudig-standard.html",
-      "bytes": 12262,
-      "sha256": "1e22e84338ef1fa2a36e721745ffcb95fd90d00eadcdd23109df47f1d712b3eb"
+      "bytes": 13870,
+      "sha256": "14e6e9d075b469745f895cf6d57fd6fe69dc4a8193694e9fd07274cbab0a31bd"
     },
     {
       "path": "guides/en/gemini-export.html",
-      "bytes": 7651,
-      "sha256": "0e15dc3ae460225c5c49371c12664584b5b927150086e89b851f2ebfa496fe98"
+      "bytes": 9271,
+      "sha256": "ad3db3620c6cc180008ae35e614dc962c900e3d4fb37611e88525d0481658d66"
     },
     {
       "path": "guides/guide.css",
@@ -5391,28 +5427,28 @@
     },
     {
       "path": "guides/zh-CN/chatgpt-branches.html",
-      "bytes": 8307,
-      "sha256": "82a371477c2c53a3fede1c48a78b9076da4b19e4c40b78427653a7ab5a17d5c8"
+      "bytes": 9963,
+      "sha256": "73994f151a296c1f198b3c0eadd142fc956d58d0377009b4fddfa5323a08d4ad"
     },
     {
       "path": "guides/zh-CN/claude-offline.html",
-      "bytes": 8118,
-      "sha256": "5fb12c21c95f818a99ebf35727b1acff0d3ec77399fd165b50701b180df6254e"
+      "bytes": 9726,
+      "sha256": "3decb388f6af6cf2d8c02cee10d4210826a112e2cf1b196fd11adcd74353300f"
     },
     {
       "path": "guides/zh-CN/cloudig-standard.html",
-      "bytes": 10606,
-      "sha256": "26e11b6ebabab199c04ced9072cb8e1653b70226e02ef04b62f78163e6b0f090"
+      "bytes": 12210,
+      "sha256": "f47d1aa2b0066d73c4e651379fe0ecf156695e5c4ed1552838319ea96e690a9f"
     },
     {
       "path": "guides/zh-CN/gemini-export.html",
-      "bytes": 7160,
-      "sha256": "a8adb273e39b330625162e0674d592ddf79a1f371edafbdf30e0938700bc287d"
+      "bytes": 8738,
+      "sha256": "f89ae1f5cd436675bac085f843f952aa814d37764e430fceba8c104dad9dc9e9"
     },
     {
       "path": "index.html",
-      "bytes": 12001,
-      "sha256": "bce8e1a0c731ffeefdb4786d16db11a11330ea653932098575b9d4d486372a8b"
+      "bytes": 13567,
+      "sha256": "ff449b9f4b5525d0843e68ca34c9e7ed937489fe0186242cdbc45091857c0564"
     },
     {
       "path": "LICENSE",
@@ -7698,6 +7734,51 @@
       "path": "search-highlight.js",
       "bytes": 3303,
       "sha256": "14013feadcafcc600e787d3aa3084e0bf50709250a0e7ab8f3a0bc14363dadf7"
+    },
+    {
+      "path": "share/en-chatgpt-branches.jpg",
+      "bytes": 126451,
+      "sha256": "d54a5b7859e49dec46ea3d8605c4f34ed45f7bc5094e67c0b04fe3299c239cbf"
+    },
+    {
+      "path": "share/en-claude-offline.jpg",
+      "bytes": 135239,
+      "sha256": "4e21e69cf568a98d909e214b1c35e0b2ce8b50e31c6f3a37de9532383a47691f"
+    },
+    {
+      "path": "share/en-cloudig-standard.jpg",
+      "bytes": 138344,
+      "sha256": "18de8fd6d8ae5d07e6b3d25cebe85559265f6b334086ae2b40c037d21beaf064"
+    },
+    {
+      "path": "share/en-gemini-export.jpg",
+      "bytes": 134834,
+      "sha256": "3e821152f54f2b7a3324cafab147025937b421adcae0158df2b920a3316f9907"
+    },
+    {
+      "path": "share/home.jpg",
+      "bytes": 199426,
+      "sha256": "de2773c1a620d3d219a62362d97a1e0f765b6faa403bd6a47b2ec038eca4d9dc"
+    },
+    {
+      "path": "share/zh-CN-chatgpt-branches.jpg",
+      "bytes": 134816,
+      "sha256": "90e11857950e4771472fcfabf14a20ee015267a1ef0021f459f2e0f047ea823d"
+    },
+    {
+      "path": "share/zh-CN-claude-offline.jpg",
+      "bytes": 146917,
+      "sha256": "0354b7747566f4c4a22f170373d18bf518e5c9777d80a79d6105b415a965726e"
+    },
+    {
+      "path": "share/zh-CN-cloudig-standard.jpg",
+      "bytes": 152506,
+      "sha256": "0816d1efb03d0c20da8891186353e38d46c59efab93e0b89f7e6be11781bf4be"
+    },
+    {
+      "path": "share/zh-CN-gemini-export.jpg",
+      "bytes": 142448,
+      "sha256": "b5c925d99db6af916f93c46d225a5d40ee923a137d436c27508b1f856bd22c1d"
     },
     {
       "path": "shared/time/core-format.js",
