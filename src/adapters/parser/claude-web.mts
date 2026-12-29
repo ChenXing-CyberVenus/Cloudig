@@ -3,6 +3,7 @@ import { canonicalizeJcs } from "../../core/contracts/deterministic-json.mts";
 import type { JsonObject, JsonValue } from "../../core/contracts/types.mts";
 import { isJsonObject } from "../../core/contracts/types.mts";
 import { embeddedBase64DataUrl, embeddedImageDataUrl } from "./embedded-data.mts";
+import { skillProposals } from "./claude-skills.mts";
 import { inertHtmlFragment, inertStandaloneSvg, preserveNestedImage } from "./inert-html.mts";
 import { projectMarkdownWithDiagrams } from "./markdown-diagrams.mts";
 import { claudeSchedules, isScheduleCall } from "./claude-schedule.mts";
@@ -705,6 +706,16 @@ function projectMessageContent(input: Readonly<{
   const deliveries = deliveryEvidence?.cards ?? new Map<string, JsonObject>();
   const allTools = [...blocks, ...values(message["cowork_page_tools"])].flatMap(raw => object(raw) ? [object(raw)!] : []);
   const scheduleCards = resources.interactive ? claudeSchedules(allTools,input.readingHtml) : undefined;
+  const skills = new Map<JsonObject, JsonObject[]>();
+  if (resources.interactive) for (const tool of allTools) {
+    if (tool["type"] !== "tool_use" || tool["name"] !== "propose_skills" || !text(tool["id"])) continue;
+    const results = allTools.filter(b => b["type"] === "tool_result" && b["tool_use_id"] === tool["id"]);
+    const cards = skillProposals(tool, results.some(b => b["is_error"] === true), (source, index) =>
+      resources.sourceFile("SKILL.md", source, "text/markdown", `${message["id"]}:${tool["id"]}:${index}`));
+    // Group a directly adjacent call and result in the same process fold.
+    const following = allTools[allTools.indexOf(tool)+1];
+    skills.set(following && results.includes(following) ? following : tool, cards);
+  }
   const deliveryAliases = new Map<string, string>();
   for (const tool of allTools) {
     const original = values(object(tool["native_card"])?.["files"]).flatMap(f => object(f) ? [object(f)!] : []);
@@ -962,6 +973,8 @@ function projectMessageContent(input: Readonly<{
       const query = tools.queryFor(block["tool_use_id"]);
       if (query || sourceIds.length) result.push({ type: "search", ...(query ? { query } : {}), ...(sourceIds.length ? { sources: sourceIds } : {}) });
     }
+    const proposals = skills.get(block);
+    if (proposals) { result.push(...proposals); skills.delete(block); }
     const viewId = deliveryAliases.get(String(block["id"])) ?? String(block["id"]);
     if (type === "tool_use" && !nativePlaced.has(viewId)) result.push(...takeNative(viewId));
     if (type === "tool_use" && scheduleCards) {
@@ -1370,29 +1383,29 @@ async function parseClaudeWeb(context: AdapterParseContext, profile: Profile, pa
 
 export const CLAUDE_LIGHT_MANIFEST: AdapterManifest = {
   id: "claude-light-dom-v1",
-  version: "3.0.20",
+  version: "3.0.21",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/light-dom-v1", profile: "light" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19"].map(version => ({ adapter: "claude-light-dom-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19", "3.0.20"].map(version => ({ adapter: "claude-light-dom-v1", version, action: "reparse_source" as const }))
 };
 
 export const CLAUDE_FULL_MANIFEST: AdapterManifest = {
   id: "claude-full-capture-v1",
-  version: "3.0.20",
+  version: "3.0.21",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/full-capture-v1", profile: "full" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19"].map(version => ({ adapter: "claude-full-capture-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19", "3.0.20"].map(version => ({ adapter: "claude-full-capture-v1", version, action: "reparse_source" as const }))
 };
 
 export const CLAUDE_TREE_MANIFEST: AdapterManifest = {
   id: "claude-all-branches-v1",
-  version: "3.0.20",
+  version: "3.0.21",
   family: "claude",
   routes: [{ format: "exporter-html", platform: "claude", payload: "osis.claude.chat-export/all-branches-v1", profile: "tree" }],
   target: "cloudig/conversation/1.0.3",
-  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19"].map(version => ({ adapter: "claude-all-branches-v1", version, action: "reparse_source" as const }))
+  update_from: ["2.0.0", "2.0.1", "2.0.2", "2.0.3", "2.0.4", "2.0.5", "2.0.6", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19", "3.0.20"].map(version => ({ adapter: "claude-all-branches-v1", version, action: "reparse_source" as const }))
 };
 
 export const claudeLightAdapter: SourceAdapter = Object.freeze({

@@ -1,5 +1,11 @@
 # 书签导出 HTML 契约与厂商适配指南
 
+**2026.12.29.4 · Claude 1.1.167。** 技能提案可选 `state_source` 与 `receipt.updated`，见[档案语义](bookmarklets/HTML_ARCHIVE_SCHEMA.md)。只读原站证据，缺字段不补默认值；不改存储层、原文或旧件读法。
+
+**2026.12.29.2 已验收 · ChatGPT 正文文件。** 原消息中可保留 sandbox Markdown 引用；按[语义合同](bookmarklets/HTML_ARCHIVE_SCHEMA.md)只在所属消息内依据原路径找附件，读者侧不得把 sandbox 当成普通网页地址；无新必填字段。
+
+**2026.12.29.1 Claude / 2026.12.29.2 ChatGPT · 技能。** 读[档案语义](bookmarklets/HTML_ARCHIVE_SCHEMA.md)的可选 skill_proposals、skill_mentions、skill_source。提及、交付、待审、已保存分别有证据才呈现；当前库版本不是历史批准版本。旧档兼容，不把源码作为指令执行。
+
 **2026.12.24.4 · Claude 三档工具图片。** 以消息、返回块、调用 ID 和内容项序号关联 `tool_result.tool_images[]` 与 `media[kind=tool-image]`，按 `resource_key` 取得本地显示资源；原生字段和正式交付独立保留。[新增可选字段及还原方式](bookmarklets/HTML_ARCHIVE_SCHEMA.md)。无新字段的旧档仍读原始 `content`，图片引用不等于本体。
 
 **2026.12.23.4 · Canvas 可选显示证据。** Kimi 的 `kimi-rich-content.works[].canvas_preview` 可含 `provenance`（`page_canvas` 为同块读取，`isolated_render` 为导出时隔离生成，非用户现场）和 `frames[]`（画布 `index` 从零开始、`id`、像素 `width/height`、`png` 数据地址）。缺图不伪造；仅按作品内编号和 ID 使用，原 `source` 与 `native` 不被截图替代。旧件可无此字段。清言、Mistral 仅修阅读预览。

@@ -1,5 +1,6 @@
 # Developer-side routines. No credentials are read into PowerShell.
 . (Join-Path $PSScriptRoot 'BuildIdentity.ps1')
+. (Join-Path $PSScriptRoot 'Published.ps1')
 function Get-CloudigHash([string]$Path) {
     $f = [IO.File]::OpenRead($Path)
     try { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($f)).ToLowerInvariant() }
@@ -79,14 +80,28 @@ function Get-CloudigInnerTargets([string]$Release,$Manifest,[string]$Version) {
         $Manifest.unsigned_backup.path -cne [IO.Path]::GetFileName($backup) -or !$Manifest.unsigned_backup.all_zip_entries_verified) { throw 'Unexpected signing manifest or target list' }
     Assert-CloudigPlainPath $backup
     Assert-CloudigPlainPath $payload
-    if ((Get-CloudigHash $backup) -ne $Manifest.unsigned_backup.sha256) { throw 'Unsigned backup mismatch' }
+    $archived=![IO.Directory]::Exists($payload)
+    if ((!$archived -or [IO.File]::Exists($backup)) -and (Get-CloudigHash $backup) -ne $Manifest.unsigned_backup.sha256) { throw 'Unsigned backup mismatch' }
+    if($archived) {
+        # Only a completed, published program can supply a compact replay.
+        # The normal signing path still requires the full disk inventory.
+        $members=Read-CloudigPublishedProgram $Release -Inventory
+        $payload=Join-Path $Release 'signed-core'
+    }
     $entries=Get-ChildItem -LiteralPath $payload -Force -Recurse
     if (@($entries|Where-Object {$_.Attributes -band [IO.FileAttributes]::ReparsePoint}).Count){throw 'Linked payload entry'}
     $disk=@{}
     foreach($f in $entries){if(!$f.PSIsContainer){$disk.Add([IO.Path]::GetRelativePath($payload,$f.FullName).Replace('\','/'),$f.FullName)}}
     $expectedPe=Get-CloudigExpectedPeVersion $payload $Version $Manifest.source_build.commit $Manifest.source_inputs.aggregate_sha256
+    if($archived){
+        # Non-overlaid members have already been hashed against the signed
+        # receipt. Require the same names, sizes and hashes in the frozen ZIP.
+        foreach($member in $members){
+            if(!$disk.ContainsKey($member.path)){$disk.Add($member.path,$member)}
+        }
+    }
     if($disk.Count -ne $Manifest.file_count -or $Manifest.files.Count -ne $disk.Count){throw 'Frozen inventory changed'}
-    $zip=[IO.Compression.ZipFile]::OpenRead($backup)
+    $zip=if($archived){[IO.Compression.ZipArchive]::new((Open-CloudigFrozenZip $backup $Manifest),'Read')}else{[IO.Compression.ZipFile]::OpenRead($backup)}
     try {
         $targets=@{}
         foreach($item in $Manifest.files) {
@@ -94,7 +109,9 @@ function Get-CloudigInnerTargets([string]$Release,$Manifest,[string]$Version) {
             if (!$disk.ContainsKey($name) -or $name.Contains('\') -or $name.Contains(':')) {throw 'Duplicate or unexpected payload path'}
             $full=$disk[$name];$disk.Remove($name)
             if ($name -cnotin $fixed) {
-                if((Get-CloudigHash $full) -ne $item.sha256){throw "Changed payload: $name"}
+                if($archived -and $full -isnot [string]){
+                    if($full.sha256 -ne $item.sha256 -or $full.bytes -ne $item.bytes){throw "Changed archived member: $name"}
+                } elseif((Get-CloudigHash $full) -ne $item.sha256){throw "Changed payload: $name"}
                 continue
             }
             $spec=$Manifest.signing_targets | Where-Object path -CEQ $name
@@ -110,19 +127,71 @@ function Get-CloudigInnerTargets([string]$Release,$Manifest,[string]$Version) {
     } finally { $zip.Dispose() }
 }
 
-function Get-CloudigSetupTarget([string]$Release,[string]$Version) {
-    $receipt=Get-Content -LiteralPath (Join-Path $Release 'installer-before-signing.json') -Raw | ConvertFrom-Json
+# Archived backups are usable only after publication, with their exact signed base.
+function Start-CloudigBackupReader([string]$Release,[string]$Version,[string]$backup) {
+    $delta="$backup.zst"
     $exe=Join-Path $Release "Cloudig-$Version-Setup.exe"
+    $published=Join-Path $Release 'github-publication.json'
+    $manifest=Join-Path $Release "Cloudig-$Version-release-manifest.json"
+    foreach($p in $delta,$exe,$published,$manifest){Assert-CloudigPlainPath $p}
+    $publication=Get-Content -LiteralPath $published -Raw | ConvertFrom-Json
+    $asset=(Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).asset
+    if($publication.status -cne 'published-and-verified' -or $publication.tag -cne "v$Version" -or
+       ($asset.file -cne [IO.Path]::GetFileName($exe) -and $asset.file -cne "Cloudig-$Version-Full.exe") -or (Get-CloudigHash $exe) -ne $asset.sha256){
+        throw 'A verified published installer is required for archived replay'
+    }
+    $argsInfo=[Diagnostics.ProcessStartInfo]::new((Get-Command zstd.exe -CommandType Application | Select-Object -First 1).Source)
+    $argsInfo.UseShellExecute=$false
+    $argsInfo.CreateNoWindow=$true
+    $argsInfo.RedirectStandardOutput=$true
+    foreach($a in '-q','-dc','--long=30',"--patch-from=$exe",$delta){$argsInfo.ArgumentList.Add($a)}
+    return [Diagnostics.Process]::Start($argsInfo)
+}
+
+function Get-CloudigSetupTarget([string]$Release,[string]$Version,[IO.Stream]$ReplayCopy=$null) {
     $backup=Join-Path $Release "installer-build/Cloudig-$Version-Setup-unsigned.exe"
     Assert-CloudigPlainPath $backup
+    $receipt=Get-Content -LiteralPath (Join-Path $Release 'installer-before-signing.json') -Raw | ConvertFrom-Json
+    $exe=Join-Path $Release "Cloudig-$Version-Setup.exe"
     Assert-CloudigPlainPath $exe
     if ($receipt.product_version -cne $Version -or $receipt.installer.signature -cne 'NotSigned' -or
         $receipt.installer.path -ne $exe -or [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion.Trim() -ne "$Version.0" -or
-        $receipt.payload_manifest_sha256 -ne (Get-CloudigHash (Join-Path $Release 'SHA256-signed-payload.json')) -or
-        $receipt.installer.bytes -ne (Get-Item -LiteralPath $backup).Length -or
-        (Get-CloudigHash $backup) -ne $receipt.installer.sha256){throw 'Installer receipt or backup mismatch'}
-    $stream=[IO.File]::OpenRead($backup)
-    try { New-CloudigSignTarget $exe $receipt.installer $stream } finally {$stream.Dispose()}
+        $receipt.payload_manifest_sha256 -ne (Get-CloudigHash (Join-Path $Release 'SHA256-signed-payload.json'))){throw 'Installer receipt or backup mismatch'}
+    $expected=[long]$receipt.installer.bytes
+    if($expected -lt 4096 -or $expected -gt [IO.FileInfo]::new($exe).Length){throw 'Invalid installer size'}
+    $hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
+    $proc=$null; $stream=$null
+    try {
+        if([IO.File]::Exists($backup)){
+            $stream=[IO.File]::OpenRead($backup)
+        } else {
+            $proc=Start-CloudigBackupReader $Release $Version $backup
+            $stream=$proc.StandardOutput.BaseStream
+        }
+        # Keep only the PE header. Hash all bytes, teeing directly to the isolated
+        # replay fixture if requested, never materializing a second installer.
+        $target=New-CloudigSignTarget $exe $receipt.installer $stream
+        $hash.AppendData($target.Header)
+        if($ReplayCopy){$ReplayCopy.Write($target.Header)}
+        $length=[long]$target.Header.Length
+        $buffer=[byte[]]::new(1048576)
+        while(($n=$stream.Read($buffer,0,$buffer.Length)) -gt 0){
+            $length+=$n
+            if($length -gt $expected){throw 'Installer backup exceeds receipt'}
+            $hash.AppendData($buffer,0,$n)
+            if($ReplayCopy){$ReplayCopy.Write($buffer,0,$n)}
+        }
+        if($proc){
+            $proc.WaitForExit()
+            if($proc.ExitCode -ne 0){throw 'Could not restore installer backup'}
+        }
+        if($length -ne $expected -or [Convert]::ToHexString($hash.GetHashAndReset()) -ne $target.Hash){throw 'Installer receipt or backup mismatch'}
+        $target
+    } finally {
+        if($stream){$stream.Dispose()}
+        if($proc){$proc.Dispose()}
+        $hash.Dispose()
+    }
 }
 
 function Invoke-CloudigSigningRound([string]$Root,[string]$Release,[object[]]$Targets,[switch]$Execute,[switch]$RetryPending) {

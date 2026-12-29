@@ -1,6 +1,6 @@
-# Cloudig 1.0.15 source snapshot
+# Cloudig 1.0.16 source snapshot
 
-Production code is copied byte-for-byte from build commit `d8fc01701c7b58c0f150f15167743535ca8dd4bb`, the source of the signed 1.0.15 installer. The release-only signature checks and their regression test are from the subsequent packaging commit 4621f34e9c8a4f59b91caf2495d55e6f186320f0. README version links and this snapshot metadata are release documentation. The included bookmark package is the exact accepted set 2026.12.24.4 from that installer.
+The Windows application is built from cdbbdbcd829047fde6de646709b7b2ecd0a51f90. Release tools, tests and README links include the publishing changes through da385b346a350646f319d84b2ad2db3eb4c2a243. The 34 shipped bookmarklets are from set 2026.12.29.4. Use the Full installer for a new installation. The Setup asset serves the upgrade path used by earlier Windows releases.
 
 This is an inspectable source snapshot, without local development history, personal libraries, private test inputs, or platform examples. Public product documents and examples remain available at https://chenxing-cybervenus.github.io/Cloudig/.
 

@@ -27,6 +27,30 @@ export function readCases(reg=fs.readFileSync(path.join(root,'tests/private/2026
   if(rows.length!==anchors.length||rows.length!==links.length||targets.some(t=>!rows.some(r=>r.platform===t.platform&&r.picks.includes(t.profile))))throw Error('Case table, cards or target coverage not in sync');
   return rows;
 }
+// Independent of the A/B/C rotation. A named fixture must still be a regular
+// case on that platform; never silently substitute another conversation.
+const representative = new Map([
+  ['chatgpt','gpt-ui'], ['claude','cl-chart'], ['gemini','gem-agent'],
+  ['deepseek','ds-format'], ['grok','grok-chat'], ['doubao','db-visual'],
+  ['mistral','mis-work'], ['kimi','kimi-format'], ['qwen','qw-format'],
+  ['chatglm','glm-task'], ['zai','zai-math'], ['yuanbao','yb-price'], ['muse','muse-fork']
+]);
+export function spotPlan(rows,covered=[]){
+  const platforms=new Set(rows.filter(r=>r.picks.length).map(r=>r.platform));
+  if(platforms.size!==representative.size||covered.some(p=>!representative.has(p))||
+      new Set(covered).size!==covered.length)throw Error('Check representative coverage');
+  const plan=[],deferred=[];
+  for(const [platform,id] of representative){
+    const matches=rows.filter(r=>r.platform===platform&&r.id===id&&r.picks.length);
+    if(matches.length!==1)throw Error('Review representative: '+platform);
+    const [row]=matches,profile=row.picks.includes('all-branches')?'all-branches':'full';
+    const target=row.available.find(t=>t.platform===platform&&t.profile===profile);
+    if(!row.picks.includes(profile)||!target)throw Error('No eligible heavy profile: '+id);
+    (covered.includes(platform)?deferred:plan).push({id,slot:target.id,version:target.version});
+  }
+  return {platforms:platforms.size,plan,deferred};
+}
+
 export function inspect(rows,round){
   const grid=rows.flatMap(r=>r.available.filter(t=>r.picks.includes(t.profile)).map(t=>({id:r.id,slot:t.id,version:t.version})));
   const sets=new Map();
@@ -42,4 +66,8 @@ export function inspect(rows,round){
   }
   return result;
 }
-if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))console.log(JSON.stringify(inspect(readCases(),process.argv[2]),null,2));
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const [round,...extra]=process.argv.slice(2),rows=readCases();
+  const result=round==='spot'?spotPlan(rows,extra):inspect(rows,round);
+  console.log(JSON.stringify(result,null,2));
+}

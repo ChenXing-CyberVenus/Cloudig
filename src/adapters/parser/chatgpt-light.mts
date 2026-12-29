@@ -19,7 +19,7 @@ import { isSourceSummary, prepareChatGptActivities, sourceSummaryIsDerived } fro
 
 export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
   id: "chatgpt-light-items-v2",
-  version: "3.0.29",
+  version: "3.0.30",
   family: "chatgpt",
   routes: [{
     format: "exporter-html",
@@ -32,7 +32,7 @@ export const CHATGPT_LIGHT_MANIFEST: AdapterManifest = {
     adapter: "chatgpt-light-items-v2",
     version: "1.3.0",
     action: "reparse_source"
-  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19", "3.0.20", "3.0.21", "3.0.22", "3.0.23", "3.0.24", "3.0.25", "3.0.26", "3.0.27", "3.0.28"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
+  }, ...["2.0.0", "2.0.1", "3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.0.5", "3.0.6", "3.0.7", "3.0.8", "3.0.9", "3.0.10", "3.0.11", "3.0.12", "3.0.13", "3.0.14", "3.0.15", "3.0.16", "3.0.17", "3.0.18", "3.0.19", "3.0.20", "3.0.21", "3.0.22", "3.0.23", "3.0.24", "3.0.25", "3.0.26", "3.0.27", "3.0.28", "3.0.29"].map(version => ({ adapter: "chatgpt-light-items-v2", version, action: "reparse_source" as const }))]
 };
 
 function object(value: JsonValue | undefined): JsonObject | undefined {
@@ -189,7 +189,7 @@ class ResourcePool {
     }
   }
 
-  addPart(raw: JsonObject, link?: string): string | undefined {
+  addPart(raw: JsonObject, link?: string, sandboxPath?: string): string | undefined {
     const resourceId = sourceText(raw["resource_id"]);
     const source = resourceId ? this.#sourceById.get(resourceId) : undefined;
     const sourceData = sourceText(source?.["src"]);
@@ -200,7 +200,7 @@ class ResourcePool {
     } : raw;
     const type = sourceText(resolved["type"] ?? raw["type"]);
     if (type === "img") return this.#addImage(resolved);
-    if (type === "attachment") return this.#addAttachment(resolved,link);
+    if (type === "attachment") return this.#addAttachment(resolved, link, sandboxPath);
     return undefined;
   }
 
@@ -279,9 +279,12 @@ class ResourcePool {
     });
   }
 
-  #addAttachment(raw: JsonObject, link?:string): string {
+  #addAttachment(raw: JsonObject, link?:string, sandboxPath?:string): string {
     const source = sourceText(raw["src"]);
     const declaredMime = sourceText(raw["mime_type"])?.toLowerCase();
+    // Keep the full source URI as evidence, never as an external open action.
+    const original = httpUrl(raw["source_url"]) ?? (sandboxPath ? "sandbox:" + sandboxPath : undefined);
+    const origin = original ? { original:{ url:original } } : {};
     if (source?.startsWith("data:")) {
       const embedded = embeddedBase64DataUrl(source);
       if (declaredMime && declaredMime.split(";", 1)[0]!.trim() !== embedded.mime) throw new TypeError("ChatGPT attachment MIME metadata disagrees with embedded bytes");
@@ -293,7 +296,7 @@ class ResourcePool {
       return this.#allocate(`file\u0000${embedded.mime}\u0000${sha256}`, {
         kind: "file",
         availability: "embedded",
-        ...(httpUrl(raw["source_url"])?{original:{url:httpUrl(raw["source_url"])!}}:{}),
+        ...origin,
         ...(declaredMime && declaredMime !== embedded.mime ? {original_mime: sourceText(raw["mime_type"])!} : {}),
         ...(sourceText(raw["name"]) ? { name: sourceText(raw["name"])! } : {}),
         mime: embedded.mime,
@@ -301,6 +304,16 @@ class ResourcePool {
         sha256,
         ...(embedded.byteLength === 0 ? {} : { data_base64: embedded.dataBase64 })
       });
+    }
+    const skill = raw["skill_source"];
+    if (sandboxPath && /^SKILL\.md$/iu.test(String(raw["name"])) && typeof skill === "string"
+      && skill.trim() && !skill.includes("\0") && Buffer.byteLength(skill) <= 1024 * 1024) {
+      const bytes = Buffer.from(skill, "utf8");
+      if (bytes.toString("utf8") === skill) {
+        const copy = embeddedBase64DataUrl("data:text/markdown;base64," + bytes.toString("base64"));
+        return this.#allocate("skill:" + copy.sha256, { kind:"file", name:String(raw["name"]), availability:"embedded",
+          mime:copy.mime, bytes:copy.byteLength, sha256:copy.sha256, data_base64:copy.dataBase64, ...origin });
+      }
     }
     const key = sourceText(raw["id"]) ?? canonicalizeJcs(sparseKey({
       type: "attachment",
@@ -310,6 +323,7 @@ class ResourcePool {
     }));
     return this.#allocate(`attachment\u0000${key}`, {
       kind: "file",
+      ...origin,
       availability: raw["availability"] === "missing" || sourceText(raw["error"]) ? "missing" : "metadata_only",
       ...(sourceText(raw["name"]) ? { name: sourceText(raw["name"])! } : {}),
       ...(declaredMime ? { mime: declaredMime } : {}),
@@ -552,6 +566,51 @@ function recapBlock(item: JsonObject): JsonObject | undefined {
   };
 }
 
+// Offsets refer to the unmodified text, not the normalized Markdown. Keep
+// repeated mentions separate and never infer a skill from an ordinary @name.
+function skillMentions(item:JsonObject, blocks:JsonObject[]):JsonObject[] {
+  const refs=values(item["skill_mentions"]).filter(isJsonObject).filter(v=>v["symbol"]==="skillMention");
+  if(item["kind"]!=="user" || !refs.length)return blocks;
+  const parts=values(item["parts"]).filter(isJsonObject).filter(p=>p["type"]==="md");
+  const raw=parts.length===1 ? sourceText(parts[0]!["text"]) : undefined;
+  if(!raw)return blocks;
+  const facts=refs.map(row=>({id:sourceText(row["id"]),start:nonNegativeInteger(row["startIndex"]),end:nonNegativeInteger(row["endIndex"])}))
+    .sort((a,b)=>(a.start??0)-(b.start??0));
+  let last=0;
+  for(const {id,start,end} of facts){
+    if(!id||start===undefined||end===undefined||start<last||end<=start||raw[start]!=="@"||end>raw.length)return blocks;
+    last=end;
+  }
+  const html=blocks.filter(b=>b["type"]==="html");
+  const plain=blocks.find(b=>b["type"]==="markdown" && b["text"]===raw);
+  const escape=(value:string)=>value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  // Prefer the captured Markdown styling. Only synthesize spans for a plain
+  // single body when its export lacks the original rendered article.
+  if (!html.length && plain && !/[\x60*_\[\]<>\\$~]|^\s*(?:#|[-+] |\d+\. )/mu.test(raw)) {
+    let offset=0, saved="";
+    for(const {id,start,end} of facts) {
+      saved+=escape(raw.slice(offset,start))+'<span class="cg-skill" data-skill-id="'+escape(id!)+'">'+escape(raw.slice(start,end))+'</span>';
+      offset=end!;
+    }
+    saved+=escape(raw.slice(offset));
+    plain["type"]="html";plain["html"]="<p>"+saved.replace(/\r?\n/gu,"<br>")+"</p>";delete plain["text"];
+    html.push(plain);
+  }
+  if(html.length!==1)return blocks;
+  const body=parseFragment(String(html[0]!["html"]));
+  const spans=htmlElements(body).filter(n=>n.tagName==="span"&&htmlClass(n,"cg-skill"));
+  if(spans.length!==facts.length || spans.some((n,i)=>htmlAttribute(n,"data-skill-id")!==facts[i]!.id ||
+    htmlText(n)!==raw.slice(facts[i]!.start,facts[i]!.end)))return blocks;
+  spans.forEach((node,i)=>{
+    const meta=facts[i]!;
+    node.attrs.push({name:"data-skill-start",value:String(meta.start)},{name:"data-skill-end",value:String(meta.end)});
+    if(Array.isArray(item["selected_hazelnuts"])&&item["selected_hazelnuts"].includes(meta.id!))
+      node.attrs.push({name:"data-skill-selected",value:"true"});
+  });
+  html[0]!["html"]=serialize(body);
+  return blocks;
+}
+
 function projectParts(
   item: JsonObject,
   resources: ResourcePool,
@@ -569,7 +628,7 @@ function projectParts(
     try { return sourceText(JSON.parse(match[1]!)); } catch { return; }
   };
   const recorded = values(item["parts"]).some(raw => completion(object(raw))) ? undefined : recordedTextBody(item, additionalOwnerIds, reading, resources, mermaid);
-  if (recorded) return recorded;
+  if (recorded) return skillMentions(item, recorded);
   // Full exports may store a sandbox image only once as a downloadable
   // attachment. Match complete paths on this reply, never just the basename.
   const candidates = values(item["parts"]).filter(isJsonObject).filter(p => (p["type"] === "attachment" || p["type"] === "img") && p["sandbox_path"]
@@ -580,6 +639,8 @@ function projectParts(
     p["type"] === "attachment" && sourceText(p["library_file_id"])
     && (!p["message_id"] || p["message_id"] === item["message_id"]));
   const placed = new Map<JsonObject,string>(), downloads = new Set<JsonObject>();
+  const add = (part: JsonObject, link?: string) => resources.addPart(part, link,
+    candidates.includes(part) ? sourceText(part["sandbox_path"]) : undefined);
   const attachment = (part:JsonObject, resource:string):JsonObject => {
     const page = part["type"] === "attachment" && !resources.isEmbedded(resource)
       ? resources.work.fileBlock(sourceText(item["message_id"]) ?? "", part, resource, candidate => {
@@ -606,7 +667,8 @@ function projectParts(
       const found=library.filter(p=>p["library_file_id"]===ids[0]);
       if(found.length!==1)return;
       const part=found[0]!;
-      const resource=placed.get(part) ?? resources.addPart({...part,source_url:part["source_url"]??url.href},url.href);
+      const resource=placed.get(part) ?? resources.addPart({...part,source_url:part["source_url"]??url.href},url.href,
+        candidates.includes(part) ? sourceText(part["sandbox_path"]) : undefined);
       if(!resource)return;
       placed.set(part,resource); downloads.add(part);
       const block=attachment(part,resource);
@@ -621,7 +683,7 @@ function projectParts(
     if (found.length !== 1) return;
     const part = found[0]!;
     if (match[1] && part["type"]==="attachment" && part["availability"]==="metadata_only" && !part["src"] && !part["resource_id"]) {
-      const resource = resources.addPart(part);
+      const resource = add(part);
       if (!resource) return;
       downloads.add(part);
       return download(part,{type:"attachment",resource,...(match[2] ? {text:match[2]}:{})});
@@ -629,7 +691,7 @@ function projectParts(
     if (!match[1] && placed.has(part) && part["availability"]==="embedded_thumbnail") {
       // A link to the original can survive in Light even when only the
       // thumbnail did. Never offer its preview bytes as the linked file.
-      const original = resources.addPart({type:"attachment",name:part["name"] ?? match[2]!,id:part["id"] ?? path,availability:"metadata_only"});
+      const original = resources.addPart({type:"attachment",name:part["name"] ?? match[2]!,id:part["id"] ?? path,availability:"metadata_only"},undefined,path);
       if (original) return download(part,{type:"attachment",resource:original},true);
     }
     const mime = String(part["mime_type"]).toLowerCase();
@@ -637,7 +699,7 @@ function projectParts(
     const tag = /^video\//u.test(mime) ? "video" : /^audio\//u.test(mime) ? "audio" : undefined;
     if (!image && !(resources.interactive && tag)) return;
     if (!match[1] && !placed.has(part)) return;
-    const resource = placed.get(part) ?? resources.addPart(image ? {...part, type:"img"} : part);
+    const resource = placed.get(part) ?? (image ? resources.addPart({...part, type:"img"}) : add(part));
     if (!resource || !resources.isEmbedded(resource)) return;
     placed.set(part,resource);
     if (part["type"]==="img") downloads.add(part);
@@ -671,7 +733,7 @@ function projectParts(
       if (text) result.push(...markdown(text));
     } else if (type === "img" || type === "attachment") {
       if (downloads.has(part)) continue;
-      const resource = placed.get(part) ?? resources.addPart(part);
+      const resource = placed.get(part) ?? add(part);
       if (resource) result.push(download(part,attachment(part,resource)));
     } else {
       const text = sourceText(part["text"]);
@@ -679,7 +741,7 @@ function projectParts(
       else limitations.push({ code: "chatgpt-unknown-part" });
     }
   }
-  return paths.size ? deliveryOrder(result,new Map(),paths,inline) : result;
+  return skillMentions(item, paths.size ? deliveryOrder(result,new Map(),paths,inline) : result);
 }
 
 function projectItem(

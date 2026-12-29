@@ -3445,7 +3445,7 @@ function showUpdateCheck(initial) {
   if ([...document.querySelectorAll('[aria-modal="true"]:not(.cloudig-update-dialog), dialog[open]')].some(node=>node.getClientRects().length>0)) return false;
   return openUpdateCheck({ host: overlayRoot, background: routeHost, language: state.language, initial,
     check: signal => requestWithSignal("shell.checkUpdates", {}, signal),
-    prepare: (signal, onProgress) => requestWithSignal("shell.update.prepare", {}, signal, onProgress),
+    prepare: (signal, onProgress, ticket) => requestWithSignal("shell.update.prepare", {ticket}, signal, onProgress),
     install: capability => request("shell.update.install", { capability }),
     components: componentActions() });
 }

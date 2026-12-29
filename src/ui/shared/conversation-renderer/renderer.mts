@@ -25,6 +25,7 @@ import { mapInteractiveAssets, readInteractiveAsset } from "./interactive-assets
 import { resourceActionIcon, resourceIcon, resourceKind, resourceSize } from "./resource-card.mts";
 import type { InteractiveFile, InteractiveFormat } from "./interactive-protocol.mts";
 import { previewKind } from "./file-preview-policy.mts";
+import { openSkill, skillProposal } from "./skill-document.mts";
 import {
   createOfflineContentRuntime,
   type OfflineContentRuntime,
@@ -608,6 +609,12 @@ export class ConversationRenderer {
     }
     if (type === "html") {
       const node = rich(document, text(value["html"]) ?? "", "cloudig-rich cloudig-inert-html", false, preserveLineBreaks, this.#theme);
+      if (preserveLineBreaks) for (const mention of node.querySelectorAll<HTMLElement>("span.cg-skill[data-skill-id]")) {
+        if (!mention.dataset["skillId"] || mention.closest("pre,code")) continue;
+        mention.removeAttribute("style");
+        mention.classList.add("cloudig-skill-mention");
+        mention.title=this.#options.language==="en"?"Skill mentioned":"提及的技能";
+      }
       hydrateDocumentCitations(node, this.#abort.signal);
       if(node.querySelector("figure + figure")){
         const generation = this.#generation;
@@ -986,7 +993,28 @@ export class ConversationRenderer {
     return card;
   }
 
+  #skillContext(resource:JsonObject) {
+    const opts=this.#options;
+    return {
+      document:this.#root.ownerDocument, owner:this.#root, signal:this.#abort.signal, language:opts.language??"zh" as const,
+      image:(_path:string,alt:string)=>element(this.#root.ownerDocument,"span","",alt),
+      richText:(s:string)=>rich(this.#root.ownerDocument,this.#runtime.renderMarkdown(s),"cloudig-rich",true),
+      ...(opts.onOpenResource?{save:()=>opts.onOpenResource!(String(resource["id"]))}:{}),
+      ...(opts.onOpenExternal && opts.workTrust?.level!=="untrusted" ? {onOpenExternal:opts.onOpenExternal}:{}),
+      read:async(signal:AbortSignal)=>{
+        if(!opts.resolveResource || resource["availability"]!=="embedded")throw Error("No local document");
+        const resolved=await opts.resolveResource(resource,"interactive",signal);
+        try {
+          const response=await fetch(resolved.url,{signal});
+          if(!response.ok)throw Error("Unavailable document");
+          return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await response.arrayBuffer());
+        } finally {resolved.release?.();}
+      }
+    };
+  }
+
   #openFilePreview(resource:JsonObject,id:string,name:string):void {
+    if (/^SKILL\.md$/iu.test(name)) { openSkill(this.#skillContext(resource),name); return; }
     const document=this.#root.ownerDocument,entry=name.replace(/[\\/]/gu,"_")||"file",english=this.#options.language==="en";
     const instance=openInteractiveWindow({workTrust:this.#options.workTrust,document,title:name,entry,format:"document",preview:true,theme:this.#theme,themeRoot:this.#root,language:english?"en":"zh",signal:this.#abort.signal,
       ...(this.#options.workRuntime?{frameUrl:this.#options.workRuntime.frameUrl,opaqueOrigin:true}:{}),stateKey:`preview:${String(resource["sha256"]??id)}`,
@@ -1232,6 +1260,10 @@ export class ConversationRenderer {
     if (containerDisplay(value) && value["format"] === "structured") {
       const files = Array.isArray(value["files"]) ? value["files"].filter(isJsonObject) : [];
       const resources = resourceMap(block);
+      if (value["source"]==="claude.ai_skill_proposal" && isJsonObject(value["data"])) {
+        const source=resources.get(String(files.find(file=>file["path"]==="SKILL.md")?.["resource"]));
+        if (source) return skillProposal(this.#skillContext(source),value["data"]);
+      }
       return renderStructuredBox({ workTrust:this.#options.workTrust, document: this.#root.ownerDocument, language: this.#options.language ?? (this.#root.ownerDocument.documentElement.lang.startsWith("en") ? "en" : "zh"), signal: this.#abort.signal,
         richText: source => rich(this.#root.ownerDocument, this.#runtime.renderMarkdown(source), "cloudig-rich", true),
         ...(this.#options.workRuntime ? { mapFrameUrl: new URL('map-frame.html', this.#options.workRuntime.frameUrl).href, mapSameOrigin: true } : {}),
@@ -1558,6 +1590,13 @@ export class ConversationRenderer {
       return v["type"] === "tool" && v["kind"] === "call" && text(v["call"]) && /^python(?:\.|$)/u.test(text(v["name"]) ?? "") ? [String(v["call"])] : [];
     }));
     const deliveries:{name:string;node:HTMLElement}[]=[];
+    const paths = new Map<string, { name:string; node:HTMLElement } | null>();
+    const localPath = (file: JsonObject | undefined) => {
+      const url = isJsonObject(file?.["original"]) ? text(file["original"]["url"]) : undefined;
+      return url?.startsWith("sandbox:/") ? url.slice(8) : undefined;
+    };
+    const hasPaths = role === "assistant" && blocks.some(b => isJsonObject(b["value"]) && b["value"]["type"] === "attachment" &&
+      localPath(resourceMap(b).get(String(b["value"]["resource"]))));
     const analysisNodes = new Map<string, HTMLElement[]>();
     let processRun: Array<{ node: HTMLElement; block: JsonObject }> = [];
     const flushProcess = () => {
@@ -1632,10 +1671,17 @@ export class ConversationRenderer {
         index += 1;
         continue;
       }
-      const rendered = this.#renderBlock(block, generation, index + 1, role === "user");
+      const rendered = hasPaths && value["type"]==="markdown" && text(value["text"])?.includes("sandbox:")
+        ? rich(document,this.#runtime.renderMarkdown(String(value["text"]),false,true),"cloudig-rich",true)
+        : this.#renderBlock(block, generation, index + 1, role === "user");
       if(value["type"]==="attachment"){
         const file=resourceMap(block).get(String(value["resource"]));
-        if(file)deliveries.push({name:text(file["name"])??"",node:rendered});
+        if(file){
+          const item = {name:text(file["name"])??"",node:rendered};
+          deliveries.push(item);
+          const key=localPath(file);
+          if(key)paths.set(key,paths.has(key)?null:item);
+        }
       }
       // The source can include a missing-image slot in the prose and the
       // corresponding resource immediately after it. Keep its original position.
@@ -1714,7 +1760,24 @@ export class ConversationRenderer {
     }
     // A local path in Markdown is never a navigation target. A complete
     // manifest within this reply can point to the corresponding saved card.
-    if(deliveries.length>1)for(const table of body.querySelectorAll(".cloudig-rich table")){
+    if(hasPaths)for(const part of body.querySelectorAll<HTMLElement>(".cloudig-rich [data-cloudig-delivery]")){
+      let file;
+      try { file = paths.get(decodeURIComponent(part.dataset["cloudigDelivery"]!)); } catch { /* malformed path */ }
+      if (!file || part.closest("pre,code,button,a[href]")) { part.replaceWith(...Array.from(part.childNodes)); continue; }
+      const jump=element(document,"button","cloudig-delivery-jump");
+      jump.type="button";
+      if(part.textContent?.trim())jump.append(...Array.from(part.childNodes));else jump.textContent=file.name;
+      const target=file.node;
+      const action=target.querySelector<HTMLButtonElement>(".cloudig-resource-preview:not(:disabled),.cloudig-resource-save:not(:disabled)");
+      jump.title=action?.getAttribute("aria-label") ?? (this.#options.language==="en"?"Go to file":"定位到文件");
+      jump.addEventListener("click",()=>{
+        if(action){action.click();return;}
+        if(target.tagName==="DETAILS")(target as HTMLDetailsElement).open=true;
+        target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView?.({block:"center"});
+      });
+      part.replaceWith(jump);
+    }
+    if(!hasPaths && deliveries.length>1)for(const table of body.querySelectorAll(".cloudig-rich table")){
       const cells=Array.from(table.querySelectorAll("td")).filter(td=>td.childElementCount===0 && sandboxCell(td.textContent??""));
       const files=downloadInventory(cells.map(td=>td.textContent??""),deliveries,f=>f.name);
       if(!files)continue;

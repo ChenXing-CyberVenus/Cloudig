@@ -10,7 +10,7 @@ import { osisInlineDollarRanges, type InlineDollarRange } from "./dollar-boundar
 export type RendererTheme = "dawn" | "star-night";
 
 export type OfflineContentRuntime = Readonly<{
-  renderMarkdown(source: string, preserveLineBreaks?: boolean): string;
+  renderMarkdown(source: string, preserveLineBreaks?: boolean, deliveries?: boolean): string;
   highlightCode?(source: string, language?: string): string;
   renderMath(source: string, display: boolean): string;
   renderMermaid(source: string, id: string, theme: RendererTheme): Promise<string>;
@@ -113,7 +113,7 @@ function readingMarkup(md: MarkdownItInstance): void {
   });
 }
 
-export function createMarkdownRenderer(options: Readonly<{ localResources?: boolean }> = {}): MarkdownItInstance {
+export function createMarkdownRenderer(options: Readonly<{ localResources?: boolean; deliveries?: boolean }> = {}): MarkdownItInstance {
   const markdown = new MarkdownIt({
     html: false,
     linkify: true,
@@ -124,7 +124,8 @@ export function createMarkdownRenderer(options: Readonly<{ localResources?: bool
   const validMarkdownLink = markdown.validateLink;
   markdown.use(footnote);
   if (!options.localResources) readingMarkup(markdown);
-  markdown.validateLink = value => externalHttpUrl(value) || options.localResources === true && validMarkdownLink(value) && !/^[a-z][a-z\d+.-]*:/iu.test(value);
+  const delivery = (value: string) => options.deliveries && /^sandbox:\/(?!\/)/u.test(value);
+  markdown.validateLink = value => !!delivery(value) || externalHttpUrl(value) || options.localResources === true && validMarkdownLink(value) && !/^[a-z][a-z\d+.-]*:/iu.test(value);
   markdown.renderer.rules["softbreak"] = (_tokens, _index, _options, env) => env?.["preserveLineBreaks"] ? "<br>\n" : "\n";
   markdown.use(texmath, {
     engine: katex,
@@ -154,6 +155,10 @@ export function createMarkdownRenderer(options: Readonly<{ localResources?: bool
   const original = markdown.renderer.rules["link_open"];
   markdown.renderer.rules["link_open"] = (tokens, index, options, env, renderer) => {
     const token = tokens[index]!;
+    const href = String(token.attrGet("href") ?? "");
+    // A source path never becomes a browser URL. The message renderer binds
+    // these inert tokens only to an unambiguous attachment in the same reply.
+    if (delivery(href)) return '<a data-cloudig-delivery="' + markdown.utils.escapeHtml(href.slice(8)) + '">';
     if (externalHttpUrl(String(token.attrGet("href") ?? ""))) {
       token.attrSet("rel", "noopener noreferrer");
       token.attrSet("data-cloudig-external", "true");
@@ -169,6 +174,7 @@ export function createMarkdownRenderer(options: Readonly<{ localResources?: bool
     const alt = renderer.renderInlineAsText(token.children ?? [], options, env);
     const title = String(token.attrGet("title") ?? "");
     const escape = markdown.utils.escapeHtml;
+    if (delivery(url)) return '<span data-cloudig-delivery="' + escape(url.slice(8)) + '">' + escape(alt) + '</span>';
     return `<a class="cloudig-external-resource" href="${escape(url)}" data-cloudig-external="true" rel="noopener noreferrer"${title ? ` title="${escape(title)}"` : ""}>${escape(alt || url)}</a>`;
   };
   // Task markers belong to the first paragraph of a list item, not arbitrary
@@ -206,6 +212,7 @@ function highlightCode(source: string, language = ""): string {
 
 export function createOfflineContentRuntime(): OfflineContentRuntime {
   const markdown = createMarkdownRenderer();
+  let withFiles: MarkdownItInstance | undefined;
   let mermaidQueue: Promise<unknown> = Promise.resolve();
   let disposed = false;
   let frame: HTMLIFrameElement | undefined;
@@ -225,7 +232,8 @@ export function createOfflineContentRuntime(): OfflineContentRuntime {
     document.body.append(frame);
   });
   return {
-    renderMarkdown: (source, preserveLineBreaks = false) => markdown.render(source, { preserveLineBreaks }),
+    renderMarkdown: (source, preserveLineBreaks = false, deliveries = false) =>
+      (deliveries && source.includes("sandbox:") ? withFiles ??= createMarkdownRenderer({deliveries:true}) : markdown).render(source, { preserveLineBreaks }),
     highlightCode,
     renderMath: (source, display) => katex.renderToString(source, {
       displayMode: display,

@@ -8,7 +8,7 @@ import process from "node:process";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { hashInputs } from "./v1-release-preflight.mjs";
-import { resolveV1Samples } from "./resolve-v1-samples.mjs";
+import { resolveCurrentV1Samples } from "./resolve-v1-samples.mjs";
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const defaultOutput = "artifacts/v1-release/evidence/real-library-journey.json";
@@ -66,7 +66,7 @@ export function extractRealLibraryResult(stdout) {
 }
 
 async function sampleFingerprint(sampleRoot) {
-  const samples = await resolveV1Samples(sampleRoot);
+  const samples = await resolveCurrentV1Samples(sampleRoot);
   const aggregate = createHash("sha256");
   let total = 0;
   const entries = [];

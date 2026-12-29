@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { siteRoot } from '../../../scripts/build-document-site.mjs';
+import { ensureDocumentSite } from '../../../scripts/build-document-site.mjs';
+const siteRoot = await ensureDocumentSite();
 import { documentFeed } from '../../../scripts/build-document-feed.mjs';
 
 test('one Page edition includes all declared assets, without program code or license updates',async()=>{

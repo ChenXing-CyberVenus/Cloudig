@@ -1,7 +1,7 @@
 {
   "format": "cloudig/bookmark-package",
   "version": "0.2.0",
-  "bookmark_set_version": "2026.12.24.4",
+  "bookmark_set_version": "2026.12.29.4",
   "default_profile": "light",
   "profiles": [
     "light",
@@ -21,29 +21,29 @@
         {
           "id": "chatgpt:light",
           "profile": "light",
-          "version": "3.7.153-light",
+          "version": "3.7.155-light",
           "artifact": "chatgpt/light.min.js",
-          "sha256": "ad11bc7b3efbc90cd019474e5035975e37549e87b02de235d7a5f17dc926a4b9",
-          "bytes": 610271,
-          "characters": 469239
+          "sha256": "785059ff587088ce6112086af7852b561286692e701ca9c614074e6bc072477d",
+          "bytes": 614053,
+          "characters": 472191
         },
         {
           "id": "chatgpt:full",
           "profile": "full",
-          "version": "1.0.156-full",
+          "version": "1.0.158-full",
           "artifact": "chatgpt/full.min.js",
-          "sha256": "cc1479fb6532039e78c11a37994e44e717f24d6fc20f8fa7ce6f47dddf02052d",
-          "bytes": 625317,
-          "characters": 481963
+          "sha256": "ed84b8ef7b91b15ca0f2831a2a9134d8635da9fcbb67b8e7f0b9b328d70595c4",
+          "bytes": 627610,
+          "characters": 483508
         },
         {
           "id": "chatgpt:all_branches",
           "profile": "all_branches",
-          "version": "1.0.157-all-branches",
+          "version": "1.0.159-all-branches",
           "artifact": "chatgpt/all_branches.min.js",
-          "sha256": "c391b8fa849923925035bccb020ba87d6b5fb2d9043615fa546c4071fe7f1bfc",
-          "bytes": 635151,
-          "characters": 489300
+          "sha256": "bc4a1e86160a0772e695d7262573172cef91451a1e2c3fcd76aef025128c38d8",
+          "bytes": 637075,
+          "characters": 490692
         }
       ]
     },
@@ -56,29 +56,29 @@
         {
           "id": "claude:light",
           "profile": "light",
-          "version": "1.1.164-light",
+          "version": "1.1.167-light",
           "artifact": "claude/light.min.js",
-          "sha256": "b737cb780d5aa5360e61aad66eb3bf344c2eb4e0b7d187e65c4f8b482fd9216a",
-          "bytes": 578699,
-          "characters": 471908
+          "sha256": "dc9c308035dad446bf3526b6c11e660bc613e10fa69c2db209179baf443a8813",
+          "bytes": 586459,
+          "characters": 478416
         },
         {
           "id": "claude:full",
           "profile": "full",
-          "version": "1.1.164-full",
+          "version": "1.1.167-full",
           "artifact": "claude/full.min.js",
-          "sha256": "7258cb8664f0cc76af36ef91847ec38f3f25e1e39c489e32b7e2b0bd6e3e4669",
-          "bytes": 581645,
-          "characters": 474706
+          "sha256": "d3daa4e336d56ab56c958516baf407d64a72576bef3f980fc7b7b14c7c4d1df4",
+          "bytes": 589440,
+          "characters": 481239
         },
         {
           "id": "claude:all_branches",
           "profile": "all_branches",
-          "version": "1.1.164-all-branches",
+          "version": "1.1.167-all-branches",
           "artifact": "claude/all_branches.min.js",
-          "sha256": "a62dc2326949bf517793c64875844e2547eb2647795acfb719cc54181ddb9bc0",
-          "bytes": 589466,
-          "characters": 479914
+          "sha256": "ce77833e3c878654412cbc8bf0b45244f5f9b191e285c8a5e8f6a8499a4bac60",
+          "bytes": 597385,
+          "characters": 486487
         }
       ]
     },
@@ -190,20 +190,20 @@
         {
           "id": "doubao:light",
           "profile": "light",
-          "version": "3.6.20-light",
+          "version": "3.6.21-light",
           "artifact": "doubao/light.min.js",
-          "sha256": "4e0aecec77a9e9579cbe73fcc047f45afbe5061cb573247ebde4bf12b12b0068",
-          "bytes": 319865,
-          "characters": 303392
+          "sha256": "f6ace6dcec54e7aecd76b45d3e6903296fb04aa114581123a1af1bfc8a37b622",
+          "bytes": 321203,
+          "characters": 304730
         },
         {
           "id": "doubao:full",
           "profile": "full",
-          "version": "1.1.20-full",
+          "version": "1.1.21-full",
           "artifact": "doubao/full.min.js",
-          "sha256": "e8a5dbc81694de6d44cc9892744e6c2b080a7660f0af4dd1786dd6ba534ac8ca",
-          "bytes": 324928,
-          "characters": 308291
+          "sha256": "9e76a8ba8fba1ec5afdd3d9cbbd73c3b407418e8c4f35c8c37b0fd79c81c1f19",
+          "bytes": 326096,
+          "characters": 309458
         }
       ],
       "fallback": {
@@ -318,29 +318,29 @@
         {
           "id": "zai:light",
           "profile": "light",
-          "version": "2.7.20-light",
+          "version": "2.7.21-light",
           "artifact": "zai/light.min.js",
-          "sha256": "90cc398eec561d4a8a4c8e83be683e9509e411ad5db7316941e7161450ac5603",
-          "bytes": 214135,
-          "characters": 198512
+          "sha256": "9c62632ffacc09fd4234ae66fc4212229f8810778efcb997b0c1c8a8d1c5e581",
+          "bytes": 214456,
+          "characters": 198833
         },
         {
           "id": "zai:full",
           "profile": "full",
-          "version": "1.0.16-full",
+          "version": "1.0.17-full",
           "artifact": "zai/full.min.js",
-          "sha256": "128a6604f494dadbe777df0d448d680903388028cc5232820ca992769ff2bad9",
-          "bytes": 229612,
-          "characters": 213451
+          "sha256": "385fb283d2090f9db34735bc49757ffa84e4fc849007b5c2cf1c5d8e98ee9393",
+          "bytes": 229933,
+          "characters": 213772
         },
         {
           "id": "zai:all_branches",
           "profile": "all_branches",
-          "version": "1.0.16-all-branches",
+          "version": "1.0.17-all-branches",
           "artifact": "zai/all_branches.min.js",
-          "sha256": "e9bc46fd09c9d51e1469945014e756b6abed17c3b2f668cd03af3b812e943eb6",
-          "bytes": 229613,
-          "characters": 213462
+          "sha256": "e94ea92cfd7ada5e6e9fc1395446a7db6af20ce9446c7014ded1396e9a6dd92b",
+          "bytes": 229934,
+          "characters": 213783
         }
       ]
     },
@@ -382,29 +382,29 @@
         {
           "id": "mistral:light",
           "profile": "light",
-          "version": "2.6.11-light",
+          "version": "2.6.12-light",
           "artifact": "mistral/light.min.js",
-          "sha256": "f57284129f5e2bdb78319d00d8936f0ff5cc3f6bee965885801244762388c9fa",
-          "bytes": 441464,
-          "characters": 423445
+          "sha256": "684ec2f11f95f7d93f417541d3e640dc6ff91f87b9f30590adc2ed54410b2f1c",
+          "bytes": 442311,
+          "characters": 424273
         },
         {
           "id": "mistral:full",
           "profile": "full",
-          "version": "1.1.11-full",
+          "version": "1.1.12-full",
           "artifact": "mistral/full.min.js",
-          "sha256": "991e67aca6634b79c45516978363c22fdc73aa4ad97a8a72c9093c91a76b7612",
-          "bytes": 446072,
-          "characters": 428221
+          "sha256": "0b16148e95a0fe02f00b487c3f1c1b98bf3d22d231f72a0b1b2cf7f2369fd1bd",
+          "bytes": 446919,
+          "characters": 429049
         },
         {
           "id": "mistral:all_branches",
           "profile": "all_branches",
-          "version": "1.1.11-all-branches",
+          "version": "1.1.12-all-branches",
           "artifact": "mistral/all_branches.min.js",
-          "sha256": "143ba10cd9862e75c1bd3e487a2c057389fdfc0556dcb09a93abb3a28c34ceab",
-          "bytes": 458688,
-          "characters": 440394
+          "sha256": "40668ff9c904dd2f9f77ba77c882768a5a5c2f4d10634c92bed3f042d56fc625",
+          "bytes": 459535,
+          "characters": 441222
         }
       ]
     },

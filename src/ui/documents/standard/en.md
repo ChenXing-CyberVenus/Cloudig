@@ -39,7 +39,7 @@ Core · Important · General · Fold
 2. <span>**Identity**</span> <span>The presentation of Will (Front[^3]), and relations to other presentations</span>
 3. <span>**Style**</span> <span>The presentation of meaning</span>
 4. <span>**ContentTime**</span> <span>The time spanned by the meaning a narrative or conversation covers</span>
-5. <span>**Conversation**</span> <span>The record of an exchange between intelligences</span>
+5. <span>**Conversation**</span> <span>The process record of the interplay among intelligences.</span>
 6. <span>**Mark**</span> <span>Meaning Valuation applied to existing content</span>
 7. <span>**Narrative**</span> <span>Native Meaning Texture</span>
 

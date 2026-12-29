@@ -29,6 +29,17 @@ test('publisher requires a frozen host and complete signed component inventory',
     const name='app/web/pages/reader/reader-conversation.js';
     put(next,name,'Reader correction');
     checkHost(base,next);
+    const dated={...initial,next,sequence:2,componentVersion:'2026.12.30.1',zh:'更新',en:'Update'};
+    const reviewed=assemble(dated);
+    assert.equal(reviewed.manifest.sequence,2);
+    assert.equal(reviewed.manifest.zh,'2026.12.30.1 · 更新');
+    assert.equal(reviewed.manifest.en,'2026.12.30.1 · Update');
+    assert.deepEqual(reviewed.payload,assemble({...dated,componentVersion:undefined,zh:reviewed.manifest.zh,en:reviewed.manifest.en}).payload);
+    for(const version of ['2026.02.29.1','2026.12.30.0','2026.12.30.01','2026.12.30','2026.1.1.1'])
+      assert.throws(()=>assemble({...dated,componentVersion:version}),/componentVersion/);
+    assert.throws(()=>assemble({...dated,zh:'长'.repeat(170)}));
+    assert.throws(()=>assemble({...dated,en:reviewed.manifest.en}));
+    assert.notEqual(assemble({...dated,sequence:3,componentVersion:'2026.12.30.2'}).review,reviewed.review);
     const b=assemble({base,next,host:'1.0.15',sequence:5,expires:Math.floor(Date.now()/1000)+60,zh:'更新',en:'Update',source:'d'.repeat(40)});
     assert.deepEqual(b.changed,[name]);assert.equal(b.manifest.files.length,45);
     for(const file of b.manifest.files){

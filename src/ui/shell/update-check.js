@@ -41,8 +41,31 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
   const releases = document.createElement('a'); releases.className = 'cloudig-button cloudig-button-filled'; releases.href = releasePage; releases.target = '_blank'; releases.rel = 'noopener noreferrer'; releases.dataset.updateRelease = '';
   const close = document.createElement('button'); close.type = 'button'; close.className = 'cloudig-button cloudig-button-outline'; close.textContent = en ? 'Close' : '关闭'; close.dataset.updateClose = '';
   const update = document.createElement('button'); update.type = 'button'; update.className = 'cloudig-button cloudig-button-filled'; update.textContent = en ? 'Update Now' : '立即更新'; update.dataset.updateInstall = ''; update.hidden = true;
+  const packages=document.createElement('fieldset');
+  packages.className='release-options'; packages.hidden=true;
+  const size=bytes=>(bytes/1048576).toFixed(2)+' MiB';
+  function showPackages(result){
+    packages.replaceChildren();
+    packages.hidden=update.hidden || !result.download;
+    if(packages.hidden)return;
+    const legend=document.createElement('legend');
+    legend.textContent=en?'Download':'下载方式';packages.append(legend);
+    const add=(asset,title,hint,checked)=>{
+      const row=document.createElement('label'),radio=document.createElement('input');
+      radio.type='radio';radio.name='release-package';radio.value=asset.ticket;radio.checked=checked;
+      const name=document.createElement('strong'),amount=document.createElement('span');
+      name.textContent=title;amount.textContent=size(asset.bytes);
+      row.append(radio,name,amount);
+      if(hint){const help=document.createElement('small');help.textContent=hint;row.append(help);}
+      packages.append(row);
+    };
+    if(result.full_download) {
+      add(result.download,en?'Delta update':'差量更新',en?'Reuse unchanged files on this device.':'复用本机未变动的程序文件。',true);
+      add(result.full_download,en?'Full installer':'完整安装包',en?'Use this if program files are missing or damaged.':'程序文件缺失或损坏时选用。',false);
+    } else add(result.download,en?'Installer':'安装包','',true);
+  }
   const progress = document.createElement('progress'); progress.hidden = true; progress.max = 1; progress.value = 0; progress.setAttribute('aria-label', en ? 'Update download progress' : '更新下载进度');
-  footer.append(update, retry, releases, close); dialog.append(title, message, facts, progress, footer); layer.append(dialog);
+  footer.append(update, retry, releases, close); dialog.append(title, message, facts, packages, progress, footer); layer.append(dialog);
   let closed = false, controller = null, installing = false;
   const box=document.createElement('div');
   box.className='component-update';box.hidden=true;
@@ -62,6 +85,7 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
     releases.textContent = status === 'available' ? (en ? 'Download Page' : '打开下载页') : (en ? 'View Releases' : '查看发布页');
     update.hidden = status !== 'available' || !result.can_install || !prepare || !install;
     releases.className = `cloudig-button ${update.hidden ? 'cloudig-button-filled' : 'cloudig-button-outline'}`;
+    showPackages(result);
     facts.replaceChildren();
     for (const [label, value] of [[en ? 'Current version' : '当前版本', result.current_version], [en ? 'Latest official version' : '最新正式版本', result.latest_version]]) {
       if (typeof value !== 'string' || !value) continue;
@@ -74,16 +98,18 @@ export function openUpdateCheck({ host, background, language, check, prepare, in
   };
   update.addEventListener('click', async () => {
     if (closed || installing || update.disabled) return;
+    const ticket=packages.querySelector('input:checked')?.value;
+    packages.disabled=true;
     box.hidden=true; controller?.abort(); controller = new AbortController(); update.disabled = true; retry.disabled = true; releases.hidden = true; progress.hidden = false;
     close.textContent = en ? 'Cancel' : '取消'; message.textContent = en ? 'Downloading and verifying the update…' : '正在下载并验证更新…';
     dialog.dataset.updateStatus = 'downloading';
     try {
-      const result = await prepare(controller.signal, value => { if (!closed && value?.total > 0) { progress.max = value.total; progress.value = value.bytes; message.textContent = `${en ? 'Downloading' : '正在下载'} ${Math.round(value.bytes / value.total * 100)}%`; } });
+      const result = await prepare(controller.signal, value => { if (!closed && value?.total > 0) { progress.max = value.total; progress.value = value.bytes; message.textContent = `${en ? 'Downloading' : '正在下载'} ${Math.round(value.bytes / value.total * 100)}%`; } }, ticket);
       if (closed || controller.signal.aborted) return;
       installing = true; close.disabled = true; message.textContent = en ? 'Updating… Cloudig will reopen automatically.' : '正在更新，采云将自动重新打开。'; dialog.dataset.updateStatus = 'installing';
       await install(result.capability);
     } catch (error) {
-      if (closed) return; installing = false; close.disabled = false; update.disabled = false; retry.disabled = false; progress.hidden = true; releases.hidden = false;
+      if (closed) return; installing = false; packages.disabled=false; close.disabled = false; update.disabled = false; retry.disabled = false; progress.hidden = true; releases.hidden = false;
       close.textContent = en ? 'Close' : '关闭'; message.textContent = error?.message || (en ? 'Update failed. Please retry.' : '更新未完成，请重试。'); dialog.dataset.updateStatus = 'failed';
     }
   });

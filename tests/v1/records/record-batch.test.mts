@@ -8,7 +8,7 @@ import { RecordSourceReads, commitRecords } from "../../../src/adapters/storage/
 import { runRecordParseBatch, type RecordBatchProgress } from "../../../src/app/parser/record-batch.mts";
 import { recordParserParallelism, recordParserAdmission, prepareRecordJobs } from "../../../src/app/parser/record-workers.mts";
 import type { JsonObject } from "../../../src/core/contracts/types.mts";
-import { assertOfficialGraph, copyClaudeJson, recordSampleDirectory } from "../official-sources.mts";
+import { assertOfficialGraph, copyClaudeJson, recordSamples } from "../official-sources.mts";
 import { PARSER_VERSION } from "../../../src/app/parser/registry.mts";
 import { parseJsonRange } from "../../../src/adapters/parser/json-array-stream.mts";
 import { indexRecordClaudeContainer } from "../../../src/adapters/parser/record-claude-index.mts";
@@ -84,9 +84,9 @@ test("duplicate record jobs are rejected before worker cache or output creation"
 }));
 
 test("latest real HTML set through worker extraction and new-record persistent batch", async () => temporary(async root => {
-  const sample=await recordSampleDirectory();
-  const names = (await readdir(sample)).filter(name => /\.html?$/iu.test(name)).sort(); assert(names.length > 0);
-  for (const name of names) await copyFile(path.join(sample, name), path.join(root, "Inbox", name));
+  const samples=await recordSamples();
+  const names = samples.map(s=>s.importName); assert(names.length > 0);
+  for (const sample of samples) await copyFile(sample.file, path.join(root, "Inbox", sample.importName));
   const started = performance.now(); let metrics: unknown;
   const result = await runRecordParseBatch(root, names.map(name => ({ sourcePath: `Inbox/${name}` })), { parserVersion: "1.1.0", timestamp, onWorkerMetrics: value => { metrics = value; } });
   assert.equal(result.items.filter(i => i.status === "created").length, names.length, JSON.stringify(result.items.filter(i => i.status !== "created")));

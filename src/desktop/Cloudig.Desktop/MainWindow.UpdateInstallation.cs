@@ -24,15 +24,23 @@ public partial class MainWindow
 #endif
         var result = await _releaseUpdates.CheckAsync(ProductVersion, token);
         return JsonSerializer.SerializeToElement(new { simulation=NetworkRehearsal, status = result.Status, current_version = result.CurrentVersion, latest_version = result.LatestVersion,
-            can_install = result.Installer is not null, components=await components, recovery=_components?.Recovery });
+            can_install = result.Installer is not null,
+            download = result.Installer is {} primary ? new { bytes=primary.Bytes, ticket=primary.Sha256 } : null,
+            full_download = result.FullInstaller is {} full ? new { bytes=full.Bytes, ticket=full.Sha256 } : null,
+            components=await components, recovery=_components?.Recovery });
     }
     private async Task<JsonElement> PrepareUpdateAsync(WebBridgeRequest request, CancellationToken token) {
-        ExactProperties(request.Payload);
+        ExactProperties(request.Payload, "ticket");
+        var ticket = RequiredString(request.Payload, "ticket");
         if (_webRequests.Count != 1 || _pickerTokens.Count != 0) throw new IOException("请先完成正在进行的操作，再更新。 / Finish the active operation before updating.");
         if (_preparedUpdate is not null) { PortableUpdateClient.Discard(_preparedUpdate); _preparedUpdate = null; }
         var result = await _releaseUpdates.CheckAsync(ProductVersion, token);
         if (result.Status != "available" || result.Installer is null) throw new IOException("暂时没有可自动安装的新版，请重试或查看发布页。 / No verified installer is available; retry or check the releases page.");
-        var prepared = await Task.Run(() => new PortableUpdateClient().PrepareAsync(result.Installer, _layout.BaseDirectory, _libraryRoot!,
+        // Re-query the release. Never silently change download size or package.
+        var selected = result.Installer.Sha256 == ticket ? result.Installer :
+            result.FullInstaller?.Sha256 == ticket ? result.FullInstaller : null;
+        if (selected is null) throw new IOException("更新内容已变化，请重新检查。 / The release changed. Check again.");
+        var prepared = await Task.Run(() => new PortableUpdateClient().PrepareAsync(selected, _layout.BaseDirectory, _libraryRoot!,
             progress => Dispatcher.BeginInvoke(() => PostEvent(request, JsonSerializer.SerializeToElement(new { phase = "downloading", bytes = progress.Bytes, total = progress.Total }))), token), token);
         if (token.IsCancellationRequested || _resourcesClosed) { PortableUpdateClient.Discard(prepared); throw new OperationCanceledException(token); }
         _preparedUpdate = prepared;

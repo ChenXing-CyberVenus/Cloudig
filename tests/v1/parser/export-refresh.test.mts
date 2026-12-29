@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { resolveV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
+import { resolveCurrentV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -76,7 +76,7 @@ test("current source delta keeps Mistral segments, Claude memory tools, ChatGLM 
   const runtime = createOfflineContentRuntime();
   let files = 0, segments = 0, memories = 0, models = 0, matrices = 0;
   try {
-    for (const selected of await resolveV1Samples(sample!)) {
+    for (const selected of await resolveCurrentV1Samples(sample!)) {
       const file = selected.name, filePath = selected.file, platform = (await probeExporterRoute(filePath))?.["platform"];
       if (!["claude", "chatglm", "mistral", "zai"].includes(String(platform))) continue;
       const envelope = await readExporterEnvelope({ filePath });

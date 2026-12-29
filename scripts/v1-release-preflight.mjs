@@ -354,6 +354,7 @@ export function runV1ReleasePreflight({ root = defaultRoot, specPath = defaultSp
     "scripts/archive-bookmarklet-targets.mjs",
     "scripts/build-v1-bookmark-package.mjs",
     "scripts/build-v1-desktop.mjs",
+    "scripts/build-v1-components.mjs",
     "release/compatibility-slots.json",
     "release/compatibility-public.pem",
     "scripts/build-compatibility-update.mjs",
@@ -476,6 +477,8 @@ const invoked = process.argv[1] ? path.resolve(process.argv[1]) : "";
 if (invoked === fileURLToPath(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
+    const { restoreBuildCopy } = await import("./restore-build-copy.mjs");
+    await restoreBuildCopy();
     const report = runV1ReleasePreflight();
     process.stdout.write(options.json ? `${JSON.stringify(report, null, 2)}\n` : formatV1ReleasePreflight(report));
     if (!report.preflight_valid || (options.requireReady && !report.release_ready)) process.exitCode = 1;

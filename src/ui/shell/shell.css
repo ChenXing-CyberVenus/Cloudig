@@ -426,6 +426,22 @@
   .component-versions td, .component-versions th { padding:4px; border-bottom:1px solid #b7886266; }
   .component-stop { color:inherit; font:inherit; border:0; background:none; cursor:pointer; text-decoration:underline; }
   .component-update progress { margin-top:8px; }
+  .cloudig-update-dialog:has(.release-options:not([hidden])) { width:min(600px,calc(100vw - 64px)); }
+  .cloudig-update-dialog:has(.release-options:not([hidden])) footer .cloudig-button { font-size:16px; }
+  .cloudig-update-dialog .release-options {
+    --ink:var(--cloudig-seal-red); margin:0 0 22px; padding:0; min-width:0; border:0;
+  }
+  :root[data-theme="star-night"] .cloudig-update-dialog .release-options { --ink:var(--cloudig-orange); }
+  .release-options legend { padding:0; font-weight:700; font-size:15px; }
+  .release-options label { display:grid; grid-template-columns:18px 1fr auto; align-items:center;
+    gap:3px 10px; padding:11px 14px; margin-top:8px; border:1px solid #ad835969;
+    border-radius:9px; cursor:pointer; font-size:15px; }
+  .release-options label:has(:checked) { border-color:var(--ink); background:color-mix(in srgb,var(--ink) 6%,transparent); }
+  .release-options label:has(:checked) strong { color:var(--ink); }
+  .release-options label:hover { border-color:var(--ink); }
+  .release-options input { width:16px; height:16px; margin:0; accent-color:var(--ink); }
+  .release-options span { font-variant-numeric:tabular-nums; }
+  .release-options small { grid-column:2/-1; font-size:14px; opacity:.84; }
   .cloudig-update-dialog [hidden] { display: none; }
   .cloudig-update-dialog footer { flex-wrap: wrap; gap: 12px; }
   .cloudig-update-dialog footer .cloudig-button { flex: none; min-width: 90px; padding: 0 14px; white-space: nowrap; width: auto; }

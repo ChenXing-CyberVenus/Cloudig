@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, readFile, readdir, rm, writeFile, utimes, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, realpath, rm, rmdir, unlink, writeFile, utimes, stat } from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -8,6 +8,34 @@ import { hashInputs } from "./v1-release-preflight.mjs";
 if (process.platform !== "win32") throw new Error("Cloudig fixed-EXE visual matrix requires Windows");
 
 const argumentsList = process.argv.slice(2);
+// Unnamed runs use one review slot. Named release evidence is never recycled here.
+const review = path.resolve("artifacts", "v1-visual-audit", "review");
+const receipt = "visual-audit-matrix.json";
+async function reviewFiles() {
+  assert.equal(await realpath(review), review, "Linked review slot");
+  const entries = await readdir(review, { withFileTypes: true });
+  const capture = /^[\w-]+__(dawn|star-night)__(zh-CN|en)__\d+x\d+(?:\.[\w-]+)*\.(?:png|json|trace\.txt)$/u;
+  if (entries.some(f => !f.isFile() || (f.name !== receipt && !capture.test(f.name)))) return null;
+  return hashInputs(process.cwd(), [path.relative(process.cwd(), review)]);
+}
+if (argumentsList.includes("--finish-review")) {
+  assert.equal(argumentsList.length, 2);
+  assert.equal(argumentsList[0], "--finish-review");
+  const snapshot = await reviewFiles();
+  assert(snapshot && snapshot.aggregate_sha256 === argumentsList[1], "Review slot changed. Keep it for inspection.");
+  const record = JSON.parse(await readFile(path.join(review, receipt), "utf8"));
+  assert.equal(record.schema, "cloudig/visual-audit-matrix/1.0.0");
+  assert(record.temporary_review === true && record.runtime.owned_temporary_data_cleaned === true && record.scenarios.length > 0);
+  for (const file of snapshot.files) {
+    const name = path.basename(file.path);
+    if (name !== receipt) await unlink(path.join(review, name));
+  }
+  await unlink(path.join(review, receipt));
+  await rmdir(review);
+  console.log(JSON.stringify({ retired: snapshot.file_count, bytes: snapshot.total_bytes }));
+  process.exit(0);
+}
+
 // This harness uses a non-activating, offscreen HWND. Keep its renderer alive
 // for the real GIF/paint handshake; scope the flags to this child, never to
 // normal Cloudig launches or the user's persistent WebView configuration.
@@ -107,8 +135,7 @@ if (realSampleIndex >= 0 && (!realSample || !requestedSurface?.split(",").every(
 if (requestedSurface?.split(",").includes("reader-schedule") && !realSample) throw new Error("reader-schedule needs a real captured task-list HTML");
 if (requestedLanguage !== null && !["zh-CN", "en"].includes(requestedLanguage)) throw new Error("--language must be zh-CN or en");
 if (requestedTheme !== null && !["dawn", "star-night"].includes(requestedTheme)) throw new Error("--theme must be dawn or star-night");
-const stamp = new Date().toISOString().replaceAll(":", "-").replace(/\.\d{3}Z$/u, "Z");
-const outputRoot = path.resolve(outputIndex >= 0 ? argumentsList[outputIndex + 1] : path.join("artifacts", "v1-visual-audit", stamp));
+const outputRoot = outputIndex < 0 ? review : path.resolve(argumentsList[outputIndex + 1]);
 const executable = executableIndex < 0 ? path.join(process.cwd(), "artifacts", "v1-desktop", "app", "Cloudig.exe") : path.resolve(argumentsList[executableIndex + 1]);
 if (!executable.startsWith(process.cwd() + path.sep) || path.basename(executable) !== "Cloudig.exe") throw new Error("Audit executable must be a Cloudig.exe within this project");
 const executableBytes = await readFile(executable);
@@ -124,8 +151,6 @@ const programFingerprint = await fingerprintProgram();
 const auditUserDataRoot = path.join(outputRoot, "cache", "WebView2");
 const auditExtractRoot = path.join(outputRoot, ".bundle-extract");
 let extractionEntries = 0;
-await mkdir(path.dirname(outputRoot), { recursive: true });
-await mkdir(outputRoot, { recursive: false });
 
 const availableViewports = [
   { width: 1920, height: 1080 },
@@ -959,6 +984,13 @@ async function launch(executablePath, args, errorFile) {
   }
 }
 
+await mkdir(path.dirname(outputRoot), { recursive: true });
+if (outputIndex < 0) assert.equal(await realpath(path.dirname(review)), path.dirname(review), "Linked audit parent");
+await mkdir(outputRoot, { recursive: false }).catch(error => {
+  if (outputRoot !== review || error.code !== "EEXIST") throw error;
+  throw new Error("Review slot occupied. Inspect the previous run before retiring it, or use --output for a separate run.");
+});
+
 let verified = false;
 try {
 if (realFixture) await prepareRealLibrary();
@@ -1221,6 +1253,7 @@ if (verified) await Promise.all([
 }
 const run = {
   schema: "cloudig/visual-audit-matrix/1.0.0",
+  ...(outputIndex < 0 ? { temporary_review: true } : {}),
   generated_at: new Date().toISOString(),
   mode: `${quick ? "quick" : "full"}:${languages.join("+")}`,
   ...(sourceEvidence ? { real_source: sourceEvidence } : {}),
@@ -1230,5 +1263,8 @@ const run = {
   runtime: { self_extraction_entries: extractionEntries, owned_temporary_data_cleaned: true, audit_browser_arguments: auditBrowserArguments },
   scenarios: rows
 };
-await writeFile(path.join(outputRoot, "visual-audit-matrix.json"), JSON.stringify(run, null, 2) + "\n", "utf8");
-console.log(JSON.stringify({ output: outputRoot, scenarios: rows.length, executable_sha256: executableSha256 }));
+await writeFile(path.join(outputRoot, receipt), JSON.stringify(run, null, 2) + "\n", { flag: "wx" });
+const reviewStamp = outputIndex < 0 ? await reviewFiles() : null;
+if (outputIndex < 0 && !reviewStamp) console.warn("Additional evidence in review slot. Inspect it separately and keep any files needed to reproduce the run.");
+console.log(JSON.stringify({ output: outputRoot, scenarios: rows.length, executable_sha256: executableSha256,
+  ...(reviewStamp ? { review_bytes: reviewStamp.total_bytes, finish_after_review: "node scripts/run-v1-visual-matrix.mjs --finish-review " + reviewStamp.aggregate_sha256 } : {}) }));

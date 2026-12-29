@@ -33,6 +33,8 @@ function Invoke-CloudigInstallerTrials([string]$Root,[string]$Release,[string]$V
     $before=Join-Path $Release 'installer-before-signing.json'
     $manifest=Get-Content (Join-Path $Release 'SHA256-signed-payload.json') -Raw|ConvertFrom-Json
     $binding=Get-CloudigHash $before
+    $delta = [Version]$Version -ge [Version]'1.0.16'
+    $updateHash = if ($delta) { (Get-CloudigDeltaTarget $Release $Version).Hash }
     Assert-CloudigPlainPath $scope
     Assert-CloudigPlainPath $ev
     if ((Test-Path -LiteralPath $scope) -or [IO.Path]::GetDirectoryName($scope) -ne $base) {throw "Prior trial present or unexpected location: $scope"}
@@ -40,6 +42,7 @@ function Invoke-CloudigInstallerTrials([string]$Root,[string]$Release,[string]$V
         $saved=Get-Content -LiteralPath $ready -Raw|ConvertFrom-Json
         if($saved.status -ne 'passed' -or $saved.input -ne $binding -or $saved.previous -ne $Previous -or
            [string]$saved.candidate -ne $PreviousCandidate){throw 'Trial evidence mismatch'}
+        if($delta -and (Get-Content (Join-Path $ev 'upgrade.json') -Raw|ConvertFrom-Json).upgrade_sha256 -cne $updateHash){throw 'Wrong delta trial'}
         foreach($name in 'install','after-removal','upgrade'){
             if($saved.results.$name -ne (Get-CloudigHash (Join-Path $ev "$name.json"))){throw 'Trial result changed'}
         }
@@ -54,6 +57,7 @@ function Invoke-CloudigInstallerTrials([string]$Root,[string]$Release,[string]$V
         if($phase -eq 'upgrade'){
             $extra=@('--from-version',$Previous)
             if($PreviousCandidate){$extra+=@('--from-candidate',$PreviousCandidate)}
+            if($delta){$extra+='--delta'}
         }
         & node (Join-Path $Root 'scripts/test-windows-installer.mjs') $phase @options @extra
         if($LASTEXITCODE -ne 0){throw "Installer $phase failed. Keep trial evidence."}
@@ -81,6 +85,7 @@ function Invoke-CloudigInstallerTrials([string]$Root,[string]$Release,[string]$V
                 if((Get-Content -LiteralPath (Join-Path $scope 'owner.json') -Raw|ConvertFrom-Json).purpose -ne "Windows installer $Version test"){throw 'Unknown owner'}
             }
             'upgrade' {
+                if($delta -and $proof.upgrade_sha256 -cne $updateHash){throw 'Unexpected update bytes'}
                 if($proof.from -ne $Previous -or $proof.to -ne $Version -or $proof.installation.destination -ne $original -or
                    !$proof.mark_retained -or !$proof.conversation_id_retained -or !$proof.preserved_user_files){throw 'Upgrade evidence incomplete'}
             }

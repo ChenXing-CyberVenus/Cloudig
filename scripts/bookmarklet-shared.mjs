@@ -25,6 +25,8 @@ export function expandSiteSections(text){
     ['  /*__OSIS_GPT_SEARCH_PIXELS__*/','osis-gpt-search-pixels.js'],
     ['  /*__OSIS_GPT_ICON_PAINT__*/','osis-gpt-icon-paint.js'],
     ['  /*__OSIS_DOUBAO_HISTORY__*/','osis-doubao-history.js'],
+    ['  /*__OSIS_CLAUDE_SKILLS__*/','osis-claude-skills.js'],
+    ['  /*__OSIS_GPT_SKILLS__*/','osis-gpt-skills.js'],
     ['  /*__OSIS_CLAUDE_NATIVE_CARD__*/','osis-claude-native-card.js']
   ]){
     if(!text.includes(marker))continue;

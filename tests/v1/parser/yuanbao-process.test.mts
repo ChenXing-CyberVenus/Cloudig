@@ -1,6 +1,7 @@
 import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { resolveCurrentV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
 import path from "node:path";
 import test from "node:test";
 import { bookmarkPayload } from "./bookmark-source-oracle.mts";
@@ -45,9 +46,9 @@ for (const adapter of [yuanbaoLightAdapter, yuanbaoFullAdapter]) {
 const sample = process.env["CLOUDIG_RECORD_SAMPLE"];
 test("latest Yuanbao source preserves every old/new public reasoning group, paragraph and formula in the record", { skip: !sample }, async () => {
   let checked = 0, thoughts = 0, processedCount = 0;
-  for (const file of await readdir(sample!)) {
-    if (!file.endsWith(".html")) continue;
-    const filePath = path.join(sample!, file), source = await readFile(filePath, "utf8");
+  for (const {file:filePath, platform} of await resolveCurrentV1Samples(sample!)) {
+    if (platform !== "yuanbao") continue;
+    const source = await readFile(filePath, "utf8");
     if (!source.includes('id="yuanbao-export-data"')) continue;
     const dom = new JSDOM(source);
     try {

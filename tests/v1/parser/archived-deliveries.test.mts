@@ -1,3 +1,4 @@
+import { skillProposals } from "../../../src/adapters/parser/claude-skills.mts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
@@ -171,5 +172,51 @@ test("only a complete path inventory changes file order, ignoring code, repeats 
     const cards=rows(rows(record["messages"])[0]!["content"]).filter(b=>b["type"]==="attachment");
     const names=cards.map(b=>rows(record["resources"]).find(f=>f["id"]===b["resource"])!["name"]);
     assert.deepEqual(names,ordered?["a.txt","b.txt"]:["b.txt","a.txt"]);
+  }
+});
+
+test("Claude skill receipt is scoped to its proposal index. No approval from names, versions, duplicates or a failed call", () => {
+  const md = "---\nname: local\n---\n  Exact body\r\n";
+  const proposals = [{name:"same",kind:"new",skillMd:md},{name:"same",kind:"improvement",skillMd:md+"v2",target:"same",edits:[{old_string:"x",new_string:"y"}]}];
+  const call = { type:"tool_use", name:"propose_skills",id:"call",input:{proposals},skill_proposals:[
+    {index:1,state:"pending",target_current:{id:"t",name:"same",version:"0001"},receipt:{state:"saved",skill_id:"t"}},
+    {index:0,state:"saved",state_source:"native-receipt",receipt:{state:"saved",updated:false,skill_id:"t"},library:{id:"other",version:"0003"}}
+  ]};
+  const texts:string[]=[];
+  const cards=skillProposals(call,false,(s,i)=>{texts.push(s);return "r"+i});
+  assert.deepEqual(texts,[md,md+"v2"]);
+  const data=cards.map(c=>c["data"] as JsonObject);
+  assert.equal(data[0]!["state"],"saved");
+  assert.equal((data[0]!["receipt"] as JsonObject)["updated"],false);
+  assert.equal(data[0]!["library"],undefined);
+  assert.equal(data[1]!["receipt"],undefined);
+  assert.equal((data[1]!["target_current"] as JsonObject)["version"],"0001");
+  assert.equal((data[1]!["proposal"] as JsonObject)["kind"],"improvement");
+  assert.deepEqual(skillProposals(call,true,()=>"x").map(c=>(c["data"] as JsonObject)["state"]),["error","error"]);
+  const old=skillProposals({...call,skill_proposals:[]},false,()=>"x");
+  assert(old.every(c=>(c["data"] as JsonObject)["state"]==="unknown"));
+  const duplicate=skillProposals({...call,skill_proposals:[...call.skill_proposals,...call.skill_proposals]},false,()=>"x");
+  assert(duplicate.every(c=>(c["data"] as JsonObject)["state"]==="unknown"));
+});
+
+test("ChatGPT keeps light skill text, full saved bytes, unique paths and explicit mention offsets",async()=>{
+  const mention={symbol:"skillMention",id:"native",startIndex:3,endIndex:9}, question="🌙 @notes write";
+  const md="---\r\nname: notes\r\n---\r\n<demo>\r\n";
+  for (const adapter of [chatGptLightAdapter,chatGptFullAdapter]){
+    const parts=["a","b"].map((folder,i)=>({type:"attachment",name:"SKILL.md",sandbox_path:"/"+folder+"/SKILL.md",message_id:"r",skill_source:md+i,
+      ...(adapter===chatGptFullAdapter?{src:"data:text/plain;base64,"+Buffer.from("source"+i).toString("base64"),mime_type:"text/plain"}:{availability:"metadata_only"})}));
+    const record=await parse(adapter,{items:[{kind:"user",message_id:"u",parts:[{type:"md",text:question}],skill_mentions:[mention],selected_hazelnuts:["native"]},
+      {kind:"assistant",message_id:"r",parts:[{type:"md",text:"[A](sandbox:/a/SKILL.md) [B](sandbox:/b/SKILL.md)"},...parts]},
+      {kind:"user",message_id:"n",parts:[{type:"md",text:question}]}]});
+    const ms=rows(record["messages"]), first=rows(ms[0]!["content"])[0]!;
+    assert.match(String(first["html"]),/data-skill-id="native".*data-skill-selected="true"/u);
+    assert(!JSON.stringify(ms[2]).includes("cg-skill"));
+    const resources=rows(record["resources"]);
+    assert.equal(resources.length,2);
+    resources.forEach((file,i)=>{
+      const body=Buffer.from((file["data_base64"] as string[]).join(""),"base64").toString("utf8");
+      assert.equal(body,adapter===chatGptFullAdapter?"source"+i:md+i);
+      assert.equal((file["original"] as JsonObject)["url"],"sandbox:"+parts[i]!.sandbox_path);
+    });
   }
 });

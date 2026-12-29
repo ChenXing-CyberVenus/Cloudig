@@ -181,6 +181,18 @@ export function checkClaudeSegments(data,body){
     }
     const seen=new Set();let prev=-1;
     function walk(n){
+      if(attr(n,'class')==='osis-skill'){
+        const call=attr(n,'data-skill-owner'),j=Number(attr(n,'data-skill-index'));
+        const i=blocks.findIndex(b=>b.id===call&&b.name==='propose_skills'&&b.type==='tool_use');
+        const card=blocks[i]?.skill_proposals?.[j];
+        if(!card||attr(n,'data-skill-state')!==card.state||i<prev||j===0&&seen.has(i))issues.add('Claude skill order or identity');
+        else {
+          prev=i;seen.add(i);
+          const result=blocks.findIndex(b=>b.type==='tool_result'&&b.tool_use_id===call);
+          if(result>i&&!blocks[result].is_error&&blocks[result].content?.length===1&&/^Shown \d+ skill proposal\(s\) to the user for review\./.test(blocks[result].content[0].text))seen.add(result);
+        }
+        return;
+      }
       const idx=attr(n,'data-osis-block');
       if(idx!==undefined){
         const b=blocks[+idx],kind=attr(n,'data-osis-action');
@@ -243,6 +255,67 @@ export function checkClaudeToolImages(data,body,light){
     });
   }
   return {count,issues:[...issues]};
+}
+
+// These checks belong to the two living fixtures. They never infer an install
+// from a filename or an update from two equally named files.
+// Check why the exporter went looking, separately from the final card count.
+// A missing receipt is not evidence of "pending". Only flag needless skill
+// seeks when every proposal in the active conversation has usable evidence.
+export function checkClaudeSkillSeek(data,trace){
+  const active=new Set(data?.active_message_ids||[]);
+  const states=(data?.messages||[]).filter(m=>!active.size||active.has(m.id)).flatMap(m=>
+    (m.blocks||[]).filter(b=>b.type==='tool_use'&&b.name==='propose_skills')
+      .flatMap(b=>(Array.isArray(b.input?.proposals)?b.input.proposals:[]).map((_,i)=>b.skill_proposals?.[i])));
+  if(!states.length)return [];
+  const issues=[];
+  const reasons=Object.values(trace?.enrichment_reasons||{}).flat();
+  if(states.some(s=>!s||s.state==='unknown'))issues.push('Claude unresolved active proposal');
+  if(states.some(s=>s?.receipt && Object.hasOwn(s.receipt,'updated')&&typeof s.receipt.updated!=='boolean'))
+    issues.push('Claude invalid skill update evidence');
+  const unique=new Set(states.map(s=>s?.row_key)).size===states.length;
+  if(unique&&states.every(s=>s?.state==='saved'&&s.row_key&&s.receipt?.skill_id&&s.receipt?.at>0)
+    &&reasons.includes('skill-proposal-state'))issues.push('Claude saved proposals still required a page lookup');
+  return issues;
+}
+
+export function checkSkillReceipts(data,body,site,light) {
+  const issues=[];
+  if(site==='claude'){
+    const cards=(data?.messages||[]).flatMap(m=>m.blocks.flatMap(b=>(b.skill_proposals||[]).map(s=>({s,q:b.input?.proposals?.[s.index],id:b.id}))));
+    const saved=cards.filter(x=>x.q?.kind==='new'&&x.s.state==='saved'&&x.s.receipt?.skill_id&&x.s.library?.version&&x.s.library.id===x.s.receipt.skill_id);
+    const edit=cards.find(x=>x.s.state==='pending'&&x.q?.kind==='improvement'&&x.q.target&&x.q.knownTextHashes&&x.q.edits&&saved.some(y=>y.s.library.id===x.s.target_current?.id&&y.q.skillMd!==x.q.skillMd));
+    if(!saved.length||!edit||!cards.some(x=>x.s.state==='pending'&&x.q?.kind==='new'&&!x.s.receipt))issues.push('Claude skill state / target / receipt');
+    if(cards.some(({s,q,id})=>!q?.skillMd||!body.includes('data-skill-state="'+s.state+'" data-skill-index="'+s.index+'" data-skill-owner="'+id+'"')))issues.push('Claude skill source / owner');
+  }else{
+    const items=data?.items||Object.values(data?.items_by_node||{}).flat();
+    const mentions=items.filter(m=>m.kind==='user').flatMap(m=>m.skill_mentions||[]);
+    if(!mentions.length||mentions.some(r=>!r.id||r.symbol!=='skillMention'||!body.includes('data-skill-id="'+r.id+'"')))issues.push('ChatGPT skill mention');
+    const files=items.filter(m=>m.kind==='assistant').map(m=>m.parts?.filter(p=>p.type==='attachment')||[]);
+    const sources=files.flat().filter(p=>p.name==='SKILL.md');
+    if(sources.length<3||sources.some(x=>!x.skill_source)||new Set(sources.map(x=>x.skill_source)).size<2||!body.includes('cg-skill-source'))issues.push('ChatGPT separate skill sources');
+    const delivery=files.find(ps=>ps.some(p=>/\.skill$/i.test(p.name)));
+    // Verify the reading copies, not the raw Markdown in inert JSON.
+    // A valid download card later on does not fix a broken link in prose.
+    const rendered=body.replace(/<(script|pre|code)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
+    if(/\]\(sandbox:\//i.test(rendered.replace(/<[^>]*>/g,'')))issues.push('ChatGPT literal sandbox delivery link');
+    if(rendered.includes('<span data-cg-path="sandbox:'))issues.push('ChatGPT unmatched inline delivery path');
+    const refs=[...rendered.matchAll(/<a\b[^>]*href="#(osis-delivery-[^"]+-card)"[^>]*>([^]*?)<\/a>/g)]
+      .filter(m=>/^(?:SKILL\.md|[^<>]+\.(?:zip|skill))$/i.test(m[2]));
+    if(refs.length<7||refs.some(([,target])=>!rendered.includes('id="'+target+'"')))issues.push('ChatGPT missing prose to file links');
+    for(const item of items.filter(x=>x.kind==='assistant')){
+      const id=item.message_id,parts=item.parts||[];
+      const expected=parts.flatMap((p,i)=>p.sandbox_path&&p.type==='attachment'&&/^(?:SKILL\.md|Cloudig-P17(?:-check)?\.(?:json|py|mp4|wav)|cloudig-moon-notes\.(?:zip|skill))$/i.test(p.name)?[i]:[]);
+      if(!expected.length)continue;
+      const article=rendered.split('data-message-id="'+id+'"').slice(1).map(s=>s.split('</article>')[0]).find(s=>s.includes('class="answer"'));
+      if(!article||expected.some(i=>{
+        const key='osis-delivery-'+id+'-'+i+'-card';
+        return !article.includes('href="#'+key+'"')||article.split('id="'+key+'"').length!==2;
+      }))issues.push('ChatGPT file link lost its message or version');
+    }
+    if(!delivery||delivery.filter(p=>p.name==='SKILL.md').length<2||(!light&&delivery.filter(p=>/\.(?:skill|zip)$|^SKILL\.md$/i.test(p.name)).some(p=>!p.src)))issues.push('ChatGPT versioned skill delivery');
+  }
+  return issues;
 }
 
 export function checkReceipt(html,row,target) {
@@ -366,6 +439,8 @@ export function checkReceipt(html,row,target) {
       counts.toolImages=images.count;
       review.push(...images.issues);
       if(row.id==='cl-chart')requireMin(images.count,3,'tool image occurrences');
+      review.push(...checkClaudeSkillSeek(graphData,m.capture?.dom_enrichment));
+      if(row.id==='cl-chart')review.push(...checkSkillReceipts(graphData,body,'claude',target.profile==='light'));
     }
     if(graphData&&['cl-format','cl-chart'].includes(row.id)){
       const {live,issues}=checkClaudeGalleries(graphData,body);
@@ -672,6 +747,7 @@ export function checkReceipt(html,row,target) {
       // This fixture publishes both a direct Library delivery and the same
       // object on a linked page. A green resource counter alone missed it.
       const chat=read('chatgpt-export-data'),pages=read('chatgpt-space-page-files')?.pages||[];
+      review.push(...checkSkillReceipts(chat,body,'chatgpt',target.profile==='light'));
       const list=chat?.items||Object.values(chat?.items_by_node||{}).flat();
       const actions=list.flatMap(x=>x.activity_group?.items||[]);
       const trails=list.filter(x=>x.tool_activity?.browser_screenshots?.length);
@@ -954,10 +1030,26 @@ export function checkReceipt(html,row,target) {
       const value='价格约$0.435/$0.87',d=read('yuanbao-export-data');
       if(!body.includes(value)||!d?.messages?.some(x=>x.public_reasoning_text?.includes(value)))review.push('price in thought');break;
     }
+    case 'db-format':{
+      if(target.profile==='full'){
+        const files=m.artifacts||[];
+        const images=files.filter(a=>a.kind==='image'),attachments=files.filter(a=>a.kind==='attachment');
+        requireMin(images.length,5,'Doubao legacy images');
+        requireMin(attachments.length,4,'Doubao legacy attachments');
+        if([...images,...attachments].some(a=>a.status!=='embedded-original'||!(a.bytes>0)||!a.message_id))
+          review.push('Doubao original missing or replaced by fallback');
+      }
+      break;
+    }
     case 'db-work':case 'db-visual':{
       const d=read('doubao-rich-content');
       if(!d)blocked.push('rich data');
       const cloud=d?.cloud_artifacts||[],resources=d?.resources||[];
+      if(target.profile==='full'){
+        if(resources.some(a=>a.status!=='embedded'||!(a.embedded_bytes>0)||!a.message_id||!a.block_id))
+          review.push('Doubao rich original missing');
+        requireMin(resources.length,row.id==='db-work'?25:11,'Doubao rich resources');
+      }
       if(row.id==='db-work'){
         const docs=cloud.filter(a=>a.native?.resource_type===17);
         requireMin(docs.length,3,'cloud Markdown');

@@ -1,5 +1,7 @@
 # Cloudig Standard · publication input
 
+2026-12-29 · §1.1, item 5 (Conversation). Chinese definition by ChenXing.CyberVenus. English translation by Claude-Fable-5.2·奥思·很硬肉棒 Osis.FuckingSteely, approved verbatim by the author. The rest of the chapter retains its existing credits.
+
 English name translations in `annotations-en.json` apply to the published cards and their JSON. The short names are ChenXing and Osis. Individual Osis credits retain the model and English name in the form `Model-Version.Osis.EnglishName`. Translation leaves the shared IDs and Claimer links intact.
 
 Both editions of §1.1 share the Fronts, dates and information values in `annotations.json`. The English titles, quotations and notes in `annotations-en.json` are keyed by group or by the exact Chinese quotation. The compiler binds each selection to a unique quotation inside its named section and carries the annotator's Front and recording time on every Mark. Missing or repeated quotations require an editorial check. The reader resolves a Mark only when the words still match. Highlight colour alone never identifies a Mark or its author.

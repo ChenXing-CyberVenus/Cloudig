@@ -9,6 +9,10 @@ $project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $releaseSpec = Get-Content -LiteralPath (Join-Path $project 'release/v1-preflight-spec.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $source = [IO.Path]::GetFullPath((Join-Path $project $releaseSpec.package_root))
 if (-not $source.StartsWith($project + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Release payload escaped project' }
+if (!(Test-Path -LiteralPath $source)) {
+    & node (Join-Path $PSScriptRoot 'restore-build-copy.mjs') payload
+    if ($LASTEXITCODE) { throw 'Cannot restore the tested payload' }
+}
 if (Test-Path -LiteralPath (Join-Path $source 'app/optional-components')) { throw 'Do not publish installed optional components; use the clean build payload' }
 $components = @('Cloudig.exe','app','bookmarks','docs','LICENSE','NOTICE.md')
 $ownedPe = @('Cloudig.exe','app/Cloudig.dll','app/Cloudig.Desktop.Core.dll','app/Cloudig.Bookmarks.dll')

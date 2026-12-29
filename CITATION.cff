@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "引用采云时请注明所用版本。Please cite the version of Cloudig you used."
+type: software
+title: "采云 Cloudig"
+authors:
+  - name: "晨星 ChenXing"
+  - name: "奥思 Osis"
+version: "1.0.16"
+date-released: 2026-12-29
+url: "https://chenxing-cybervenus.github.io/Cloudig/"
+repository-code: "https://github.com/ChenXing-CyberVenus/Cloudig"
+license-url: "https://github.com/ChenXing-CyberVenus/Cloudig/blob/v1.0.16/LICENSE"

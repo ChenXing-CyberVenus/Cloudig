@@ -2,12 +2,23 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { probeExporterManifest } from '../src/adapters/parser/html-envelope.mts';
 
+// Current-coverage tests follow the last complete refresh plus every delta.
+// Fidelity/legacy tests use resolveV1Samples directly to retain older witnesses.
+export const resolveCurrentV1Samples = root => resolveV1Samples(root, undefined, true);
+
 /** An index over originals, never another copied Sample directory. A dated
  * folder remains an explicit focused input; a parent uses the declared batches. */
-export async function resolveV1Samples(root, batches) {
+export async function resolveV1Samples(root, batches, currentOnly = false) {
   root = path.resolve(root);
   const direct = (await readdir(root,{withFileTypes:true})).filter(e=>e.isFile()&&/\.html$/iu.test(e.name));
-  if (!batches) batches = JSON.parse(await readFile(new URL('../src/adapters/parser/contracts/sample-waterline.json',import.meta.url),'utf8')).batches;
+  if (!direct.length && !batches) {
+    const index = JSON.parse(await readFile(new URL('../src/adapters/parser/contracts/sample-waterline.json',import.meta.url),'utf8'));
+    batches = index.batches;
+    if (currentOnly) {
+      if (!batches.includes(index.latest_full_batch)) throw Error('Missing full Sample baseline');
+      batches = batches.filter(batch => batch >= index.latest_full_batch);
+    }
+  }
   const folders = direct.length ? [root] : [...new Set(batches ?? [])].sort().map(batch=>{
     if(!/^\d{4}-\d{2}-\d{2}$/u.test(batch)) throw Error('Invalid Sample batch');
     return path.join(root,batch);

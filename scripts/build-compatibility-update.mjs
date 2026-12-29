@@ -37,10 +37,20 @@ export function checkHost(base,next) {
       throw Error('Full release required: ' + file);
   }
 }
-export function assemble({base,next,host,sequence,expires,zh,en,source,bootstrap=false}) {
+// The date belongs to the publication, not the build clock or replay counter.
+// Existing signed recipes must still reproduce the same manifest byte for byte.
+export function assemble({base,next,host,sequence,expires,zh,en,source,bootstrap=false,componentVersion}) {
   assert.match(host,/^\d+\.\d+\.\d+$/);
   assert.match(source,/^[a-f0-9]{40}$/);
   assert(Number.isSafeInteger(sequence) && sequence > 0 && sequence <= 2147483647);
+  if (componentVersion !== undefined) {
+    assert(!bootstrap && typeof componentVersion==='string' && /^\d{4}\.\d{2}\.\d{2}\.[1-9]\d*$/u.test(componentVersion),'Expected YYYY.MM.DD.N for componentVersion');
+    const date=componentVersion.slice(0,10).replaceAll('.','-');
+    assert(Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10)===date,'Invalid componentVersion date');
+    for(const title of [zh,en]) assert(typeof title==='string' && title.trim() && !title.startsWith(componentVersion),'Supply unprefixed component notes');
+    zh=componentVersion+' · '+zh;
+    en=componentVersion+' · '+en;
+  }
   for (const title of [zh,en]) assert(typeof title==='string' && title.trim() && title.length<=180 && !/[\x00-\x1f]/.test(title));
   assert(Number.isSafeInteger(expires) && expires > Date.now()/1000);
   const chunks = new Map(), changed = [];
@@ -96,7 +106,7 @@ if (process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1]))
   checkHost(recipe.base,recipe.next);
   const batch=assemble(recipe);
   const bytes=batch.manifest.files.filter(f=>batch.changed.includes(f.name)).flatMap(f=>f.parts).reduce((n,p)=>n+p.size,0);
-  console.log({review:batch.review,baseline:batch.manifest.baseline,host:recipe.host,sequence:recipe.sequence,source:recipe.source,changed:batch.changed,fromBaseline:bytes});
+  console.log({review:batch.review,baseline:batch.manifest.baseline,host:recipe.host,sequence:recipe.sequence,zh:batch.manifest.zh,en:batch.manifest.en,source:recipe.source,changed:batch.changed,fromBaseline:bytes});
   if(review) {
     assert.equal(review,batch.review,'Review changed, refusing to sign');
     assert(keyPath && output && lstatSync(keyPath).isFile());

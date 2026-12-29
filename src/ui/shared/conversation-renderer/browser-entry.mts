@@ -4,6 +4,7 @@ import "markdown-it-texmath/css/texmath.css";
 import "./renderer.css";
 import "./structured-box.css";
 import "./interactive-window.css";
+import "./skill-document.css";
 import "./dil-view.css";
 import "./media-controls.css";
 

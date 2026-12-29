@@ -1415,3 +1415,50 @@ test("plain external thumbnails enter the Reader link boundary once and local an
   assert.deepEqual(opened, ["https://example.org/video?q=1#start"]);
   renderer.destroy(); dom.window.close();
 });
+
+test("local delivery links stay in the owning reply, including table cells, escapes and same-name versions",()=>{
+  const dom=new JSDOM("<main></main>"),root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const saves:string[]=[];
+  const renderer=createConversationRenderer({root,labels,theme:"dawn",onOpenResource:id=>saves.push(id)});
+  const file=(id:string,path:string)=>({category:"content",value:{type:"attachment",resource:id},
+    resources:[{kind:"file",id,name:"same.zip",availability:"embedded",original:{url:"sandbox:"+path}}]});
+  const line=(text:string)=>({category:"content",value:{type:"markdown",text}});
+  const md="| Label | File |\n| --- | --- |\n| 2 | [new](sandbox:/b%20v2/same.zip) |\n\n[old](sandbox:/a/same.zip) • [new again](sandbox:/b%20v2/same.zip)"+
+    "\n\n`[example](sandbox:/a/same.zip)`\n\n~~~\n[also code](sandbox:/a/same.zip)\n~~~\n\n[other](sandbox:/c/same.zip) [web](https://example.org)";
+  try{
+    renderer.render({messages:[
+      {party:{role:"assistant"},anchor:"a",blocks:[line(md),file("r1","/a/same.zip"),file("r2","/b v2/same.zip")]},
+      {party:{role:"assistant"},anchor:"b",blocks:[line("[two](sandbox:/c/same.zip)"),file("r3","/c/same.zip"),file("r4","/c/same.zip")]}
+    ]});
+    const refs=[...root.querySelectorAll<HTMLButtonElement>(".cloudig-delivery-jump")];
+    assert.deepEqual(refs.map(n=>n.textContent),["new","old","new again"]);
+    assert(refs[0]!.closest("td"));
+    refs.forEach(n=>n.click());assert.deepEqual(saves,["r2","r1","r2"]);
+    assert.equal(root.querySelectorAll('a[href^="sandbox:"]').length,0);
+    assert(root.querySelector('a[href^="https://example.org"]'));
+    assert(root.querySelector("code")!.textContent!.includes("sandbox:/a/same.zip"));
+  }finally{renderer.destroy();dom.window.close()}
+});
+
+test("skill card reads the saved document inertly, displays exact changes and keeps its source on theme changes",async()=>{
+  const dom=new JSDOM("<main></main>"),root=dom.window.document.querySelector<HTMLElement>("main")!;
+  const source="---\r\nname: cloud\r\ndescription: \"Extra note\"\r\n---\r\n# A\n\n<script>window.x=1</script>\n\n[docs](https://example.org)\n";
+  const renderer=createConversationRenderer({root,labels,theme:"dawn",
+    resolveResource:async()=>({url:"data:text/markdown;base64,"+Buffer.from(source).toString("base64")})});
+  try{
+    renderer.render({messages:[{party:{role:"assistant"},anchor:"m",blocks:[{category:"content",
+      value:{type:"box",source:"claude.ai_skill_proposal",format:"structured",data:{state:"pending",proposal:{name:"cloud",kind:"improvement",edits:[{old_string:"prior",new_string:"approved?"}]}},
+        files:[{path:"SKILL.md",resource:"r1"}]}, resources:[{kind:"file",id:"r1",name:"SKILL.md",availability:"embedded"}]}]}]});
+    const card=root.querySelector<HTMLDetailsElement>(".cloudig-skill")!;
+    assert(card.textContent!.includes("修改待审"));assert(!card.open);
+    card.open=true;card.dispatchEvent(new dom.window.Event("toggle"));
+    for(let n=0;n<25&&!card.querySelector(".cloudig-skill-reading");n++)await new Promise(done=>setTimeout(done,10));
+    assert.equal(card.querySelector(".cloudig-skill-name")?.textContent,"/cloud");
+    assert.deepEqual([...card.querySelectorAll("dd")].map(n=>n.textContent),["Extra note"]);
+    assert.equal(card.querySelector("h1")?.textContent,"A");assert(!card.querySelector("script,iframe"));
+    const tabs=card.querySelectorAll<HTMLButtonElement>(".cloudig-skill-tab");
+    tabs[1]!.click();assert.deepEqual([...card.querySelectorAll("pre")].map(el=>el.textContent),["prior","approved?"]);
+    tabs[2]!.click();renderer.setTheme("star-night");
+    assert.equal(card.querySelector("code")!.textContent,source);
+  }finally{renderer.destroy();dom.window.close()}
+});

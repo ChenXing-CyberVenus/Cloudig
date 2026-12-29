@@ -4,6 +4,25 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { openUpdateCheck, checkStartupUpdate, releasePage } from '../../../src/ui/shell/update-check.js';
 
+test('signed release choice defaults to the small asset and passes only the selected ticket',async()=>{
+  for(const language of ['zh-CN','en'])for(const full of [true,false]){
+    const dom=new JSDOM('<main></main><aside></aside>'),before=globalThis.document;globalThis.document=dom.window.document;
+    try {
+      const initial={status:'available',can_install:true,current_version:'1.0.16',latest_version:'v1.0.20',
+        download:{bytes:5242880,ticket:'small'},full_download:{bytes:314572800,ticket:'full'}};
+      let ticket;
+      const view=openUpdateCheck({host:document.querySelector('aside'),background:document.querySelector('main'),language,initial,
+        prepare:async(signal,progress,value)=>{ticket=value;throw Error('cancel')},install:()=>assert.fail()});
+      const input=view.element.querySelectorAll('input');
+      assert.equal(input.length,2);assert(input[0].checked);assert.equal(ticket,undefined);
+      assert.match(view.element.textContent,/5\.00 MiB/);assert.match(view.element.textContent,/300\.00 MiB/);
+      if(full)input[1].click();
+      view.element.querySelector('[data-update-install]').click();await new Promise(r=>setImmediate(r));
+      assert.equal(ticket,full?'full':'small');view.close();
+    } finally {globalThis.document=before;dom.window.close();}
+  }
+});
+
 test('manual check takes over a pending startup check without a second request or late offer',async()=>{
   const dom=new JSDOM('<main></main><aside></aside>');
   const before=globalThis.document;globalThis.document=dom.window.document;

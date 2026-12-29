@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir, mkdir, writeFile, stat, lstat, unlink } from 'node:fs/promises';
+import { readFile, readdir, mkdir, writeFile, stat, lstat, unlink, open } from 'node:fs/promises';
+import { setTimeout as wait } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -7,6 +8,7 @@ import { build } from 'esbuild';
 import { desktopCatalog,readEdition } from './example-edition.mjs';
 import { illustrations } from './site-illustrations.mjs';
 import { documentFeed } from './build-document-feed.mjs';
+import { buildGuides } from './document-guides.mjs';
 import { buildWorkDependencies } from './build-v1-work-dependencies.mjs';
 import { buildMapRuntime } from './build-v1-map-runtime.mjs';
 import { buildV1SchemaPackage } from './build-v1-schema-package.mjs';
@@ -24,6 +26,31 @@ export function rebaseApplicationText(text, base) {
     return text.replace(/(["'`(])\/(pages|assets|runtime|shared|docs)(?=\/)/gu, (_, lead, folder) => `${lead}${base}${folder}`);
 }
 async function files(root) { return (await readdir(root, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name, 'en')).flatMap(e => e.isDirectory() ? [] : [e.name]).concat(...await Promise.all((await readdir(root, { withFileTypes: true })).filter(e => e.isDirectory()).map(async (e) => (await files(path.join(root, e.name))).map(f => `${e.name}/${f}`)))); }
+// Preview and tests may start concurrently on a machine without the generated site.
+// Never "fix" an existing incomplete or edited site by silently rebuilding it.
+export async function ensureDocumentSite() {
+    const lock = siteRoot + '.building';
+    const present = file => lstat(file).then(() => true, e => { if (e.code !== 'ENOENT') throw e; return false; });
+    await mkdir(path.dirname(siteRoot), { recursive: true });
+    const deadline = Date.now() + 180000;
+    for (;;) {
+        const handle = await open(lock, 'wx').catch(e => { if (e.code !== 'EEXIST') throw e; });
+        if (!handle) {
+            if (Date.now() > deadline) throw Error('Check unfinished site build: ' + lock);
+            await wait(200);
+            continue;
+        }
+        try {
+            if (!await present(siteRoot)) await buildDocumentSite();
+            if (!await present(path.join(siteRoot, 'site-manifest.json')))
+                throw Error('Incomplete local site. Check the output and run npm run build:document-site.');
+            return siteRoot;
+        } finally {
+            await handle.close();
+            await unlink(lock);
+        }
+    }
+}
 export async function buildDocumentSite({ base = '/Cloudig/' } = {}) {
     base = siteBase(base);
     const owned = new Map(), inputs = [];
@@ -98,10 +125,26 @@ export async function buildDocumentSite({ base = '/Cloudig/' } = {}) {
     const shell = await readFile(path.join(projectRoot, 'src/ui/shell/index.html'), 'utf8');
     const template = shell.match(/<template id="reader-conversation-template">[\s\S]*?<\/template>/u)?.[0];
     assert(template);
-    for (const file of ['site.js', 'site.css', 'preferences.js'])
+    for (const file of ['site.js', 'site.css', 'preferences.js', 'installer.js'])
         await copy(path.join(projectRoot, 'src/ui/document-site', file), file);
-    const index = await readFile(path.join(projectRoot, 'src/ui/document-site/index.html'), 'utf8');
-    await put('index.html', index.replace('<!-- READER_TEMPLATE -->', rebaseApplicationText(template, base)));
+    await copy(path.join(ui, 'document-site/guide.css'), 'guides/guide.css');
+    await copy(path.join(projectRoot, 'CITATION.cff'), 'CITATION.cff');
+    // Public proof scoped to this project path, independent of signing keys.
+    const proof = 'src/ui/document-site/indexnow-key.txt';
+    const key = await readFile(path.join(projectRoot, proof), 'utf8');
+    assert.match(key, /^[a-f0-9]{32}$/u);
+    inputs.push({ path: proof, sha256: digest(key) });
+    await put(key + '.txt', key);
+    const index = await readFile(path.join(ui, 'document-site/index.html'), 'utf8');
+    // Only approved, pre-rendered artwork goes to Pages. Building the site never
+    // captures a local desktop or runs code embedded in a conversation.
+    const cardImage = async name => {
+        const rel = 'share/' + name + '.jpg';
+        await copy(path.join(projectRoot, 'release/media/site-cards', name + '.jpg'), rel);
+        return rel + '?v=' + owned.get(rel).sha256.slice(0,16);
+    };
+    const home = await buildGuides({ index, base, siteRoot, catalog, put, cardImage });
+    await put('index.html', home.replace('<!-- READER_TEMPLATE -->', rebaseApplicationText(template, base)));
     const bundled = await build({ entryPoints: [path.join(projectRoot, 'src/ui/document-site/public-reading.mts')], bundle: true, format: 'esm', platform: 'browser', target: ['chrome120', 'firefox128', 'safari17'], write: false, metafile: true, minify: true, legalComments: 'inline' });
     assert(Object.keys(bundled.metafile.inputs).every(name => !name.startsWith('node:')));
     await put('public-reading.js', bundled.outputFiles[0].contents);

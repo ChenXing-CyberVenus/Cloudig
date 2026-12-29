@@ -3,6 +3,7 @@ import { cp, copyFile, mkdir, readFile, readdir, lstat, writeFile } from 'node:f
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { restoreIfArchived } from './restore-published-program.mjs';
 import { startRecordEngine } from './record-engine-client.mjs';
 
 // Real installer, real portable roots, actual signed EXE. Never touch the user Library.
@@ -50,7 +51,8 @@ async function inventory(root, prefix = '') {
   return result;
 }
 async function install(label, lock) {
-  const args = ['-NoProfile', '-File', path.resolve('scripts/test-windows-installer-native.ps1'), '-Version', version, '-Installer', path.join(release, `Cloudig-${version}-Setup.exe`), '-Destination', installed, '-Log', path.join(evidence, `${label}.log`)];
+  const kind = label==='upgrade' && process.argv.includes('--delta') ? 'Update' : 'Setup';
+  const args = ['-NoProfile', '-File', path.resolve('scripts/test-windows-installer-native.ps1'), '-Version', version, '-Installer', path.join(release, `Cloudig-${version}-${kind}.exe`), '-Destination', installed, '-Log', path.join(evidence, `${label}.log`)];
   if (candidate) args.push('-CandidateName', candidate);
   if (lock) args.push('-LockPath', lock);
   const result = JSON.parse(await run('pwsh', args));
@@ -86,7 +88,9 @@ try {
     const previous = JSON.parse(await readFile(path.join(previousRelease, 'SHA256-signed-payload.json')));
     assert.equal(previous.product_version, previousVersion);
     await mkdir(scope);
-    await cp(previousRoot, installed, { recursive: true, errorOnExist: true, force: false });
+    if (!restoreIfArchived(previousRoot, installed)) {
+      await cp(previousRoot, installed, { recursive: true, errorOnExist: true, force: false });
+    }
     for (const file of previous.files) assert.equal(sha(await readFile(path.join(installed, file.path))), file.sha256);
     engine = startRecordEngine({ packageRoot: installed, libraryRoot: installed });
     await engine.request('library.create');
@@ -105,6 +109,8 @@ try {
     const userFiles = Object.fromEntries(Object.entries(await inventory(installed)).filter(([file]) => !oldProgram.has(file)));
     assert(Object.keys(userFiles).some(file => file.startsWith('Marks/')));
     assert(Object.keys(userFiles).some(file => file.startsWith('Conversations/')));
+    const upgradeFile=path.join(release, 'Cloudig-'+version+(process.argv.includes('--delta')?'-Update.exe':'-Setup.exe'));
+    const upgrade_sha256=sha(await readFile(upgradeFile));
     const upgraded = await install('upgrade'); assert.equal(upgraded.exit_code, 0);
     await verifyProgram(installed);
     for (const [file, hash] of Object.entries(userFiles)) assert.equal(sha(await readFile(path.join(installed, file))), hash, `Upgrade changed user file: ${file}`);
@@ -116,7 +122,7 @@ try {
     await engine.close(); engine = null;
     const visual = await native(installed, 'upgraded-reader', 'dawn');
     await verifyProgram(installed);
-    await writeFile(path.join(evidence, 'upgrade.json'), JSON.stringify({ status: 'passed', from: previousVersion, from_candidate: previousCandidate || null, from_source_build: previous.source_build.commit, to: version, installation: upgraded, preserved_user_files: Object.keys(userFiles).length, conversation_id_retained: true, mark_retained: true, program_files: manifest.file_count, visual }, null, 2) + '\n');
+    await writeFile(path.join(evidence, 'upgrade.json'), JSON.stringify({ status: 'passed', from: previousVersion, from_candidate: previousCandidate || null, from_source_build: previous.source_build.commit, to: version, installation: upgraded, upgrade_sha256, preserved_user_files: Object.keys(userFiles).length, conversation_id_retained: true, mark_retained: true, program_files: manifest.file_count, visual }, null, 2) + '\n');
     console.log(`Published ${previousVersion} -> ${version} upgrade passed: all user bytes, Conversation identity and Mark title retained; signed program verified.`);
   } else if (phase === 'install') {
     await mkdir(scope); // Refuse an unknown/stale test root.

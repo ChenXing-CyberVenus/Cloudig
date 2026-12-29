@@ -1,5 +1,5 @@
 // Reproducible local test data. A private key exists only for this process.
-import { generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, copyFileSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { assemble, writeFeed, seal, slots } from './build-compatibility-update.mjs';
@@ -10,10 +10,27 @@ assert(dirname(root)===resolve('tests/private') && /^compatibility-[a-z0-9-]+$/.
 assert(!existsSync(root));
 const rehearsal=process.argv[3]==='--rehearsal';
 const { privateKey,publicKey } = generateKeyPairSync('ec',{namedCurve:'prime256v1'});
-const base=join(root,'base'), next=join(root,'next'), old='releases/1.0.14/Cloudig';
+const base=join(root,'base'), next=join(root,'next');
 const manifest='bookmarks/bookmark-package.json';
 const read=(path)=>JSON.parse(readFileSync(path,'utf8'));
-const previous=read('releases/1.0.13/Cloudig/'+manifest), original=read(join(current,manifest));
+// Keep only the bytes exercised by the rehearsal. Verify against the original
+// signed inventory even when using a restored full release.
+function historicalFiles(version, names) {
+  const release=join('releases',version);
+  const compact=join('artifacts/v1-release/evidence/compatibility-baselines',version);
+  const dir=existsSync(compact) ? compact : join(release,'Cloudig');
+  const receipt=read(join(release,'SHA256-signed-payload.json'));
+  assert.equal(receipt.product_version,version);
+  const hashes=new Map(receipt.files.map(f=>[f.path,f.sha256]));
+  for(const name of names) {
+    const bytes=readFileSync(join(dir,name));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), hashes.get(name), version+' '+name);
+  }
+  return dir;
+}
+const old=historicalFiles('1.0.14',slots);
+const older=historicalFiles('1.0.13',slots.filter(n=>n===manifest||/^bookmarks\/artifacts\/(chatgpt|claude)\//u.test(n)));
+const previous=read(join(older,manifest)), original=read(join(current,manifest));
 const copy=(src,dest,name)=>{
   mkdirSync(dirname(join(dest,name)),{recursive:true});
   copyFileSync(join(src,name),join(dest,name));
@@ -23,7 +40,7 @@ const data=structuredClone(original);
 function replacePlatform(p) {
   const item=previous.platforms.find(it=>it.id===p);
   assert(item);
-  for(const variant of item.variants) copy('releases/1.0.13/Cloudig',base,'bookmarks/artifacts/'+variant.artifact);
+  for(const variant of item.variants) copy(older,base,'bookmarks/artifacts/'+variant.artifact);
   data.platforms[data.platforms.findIndex(it=>it.id===p)]=item;
 }
 replacePlatform('chatgpt');replacePlatform('claude');
@@ -81,7 +98,11 @@ for (const group of ['parser','reader']) {
   const selected=assemble({...changes,next:dir,sequence:3,zh:'独立升级 '+group,en:'Update '+group});
   writeFeed(selected,privateKey,join(root,group));
 }
-const bento=assemble({...changes,base:old,next:'releases/1.0.14/rc2/Cloudig',host:'1.0.14'});
+const bentoRelease=join('releases','1.0.14','rc2');
+const bentoRoot=existsSync(join(bentoRelease,'Cloudig')) ? join(bentoRelease,'Cloudig') : join(bentoRelease,'signed-core');
+const bentoHashes=new Map(read(join(bentoRelease,'SHA256-signed-payload.json')).files.map(f=>[f.path,f.sha256]));
+for(const name of slots)assert.equal(createHash('sha256').update(readFileSync(join(bentoRoot,name))).digest('hex'),bentoHashes.get(name),name);
+const bento=assemble({...changes,base:old,next:bentoRoot,host:'1.0.14'});
 assert.equal(bento.changed.length,3);
 const size=batch=>batch.manifest.files.filter(f=>batch.changed.includes(f.name)).flatMap(f=>f.parts).reduce((n,p)=>n+p.size,0);
 assert.equal(size(bento),784049);

@@ -81,6 +81,13 @@ if ($CandidateName) { $candidateArgs.CandidateName = $CandidateName }
 $result = & (Join-Path $PSScriptRoot 'test-windows-installer-native.ps1') -Installer $installer -Destination $destination -Log $log -InstallerRevision $InstallerRevision -Version $Version @candidateArgs | ConvertFrom-Json
 if ($result.exit_code -ne 0 -or $result.temporary_files -ne 0) { throw 'Signed installer failed or left temporary files' }
 $verificationRoots = if ($InstallerRevision -eq 'r2') { @($destination) } else { @($destination,(Join-Path $releaseRoot 'Cloudig')) }
+$paired = [Version]$Version -ge [Version]'1.0.16'
+if ($paired) {
+  . (Join-Path $PSScriptRoot 'evsign/Stages.ps1')
+  . (Join-Path $PSScriptRoot 'evsign/Delta.ps1')
+  $delta = Test-CloudigSignedDelta $project $release $Version $scope $candidateArgs
+  $verificationRoots += $delta.destination
+}
 foreach ($root in $verificationRoots) {
   $files = @(Get-ChildItem -LiteralPath $root -Recurse -Force)
   if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked verification root' }
@@ -105,6 +112,10 @@ foreach ($item in $result.signatures) {
 if ((Sha $installer) -ne $finalSha) { throw 'Installer changed during validation' }
 $utf8 = [Text.UTF8Encoding]::new($false)
 $receipt = [ordered]@{status='passed';verified_at=[DateTime]::UtcNow.ToString('o');outer_signature=[string]$sig.Status;timestamp=$sig.TimeStamperCertificate.Subject;normalized_unsigned_sha256=$normalized;unsigned_content_unchanged=$true;installer_sha256=$finalSha;installed_files=$payload.file_count;installation=$result}
+if($paired){
+  $receipt.update_sha256=$delta.sha256
+  $receipt.update_installation=$delta.installed
+}
 [IO.File]::WriteAllText((Join-Path $release 'installer-test/signed-final.json'),($receipt | ConvertTo-Json -Depth 8) + "`n",$utf8)
 $public = [ordered]@{product='Cloudig';version=$Version;codename='DawnGlow';platform='windows-x64';source_build=$payload.source_build.commit;asset=[ordered]@{file=$installerName;bytes=(Get-Item -LiteralPath $installer).Length;sha256=$finalSha};authenticode=[ordered]@{status=[string]$sig.Status;publisher=$sig.SignerCertificate.Subject;certificate_thumbprint=$sig.SignerCertificate.Thumbprint;timestamp_authority=$sig.TimeStamperCertificate.Subject};internal_signature_count=$result.signatures.Count;payload_file_count=$payload.file_count;portable=$true;uninstaller=$false;prerequisite='Compatible Windows x64 with Microsoft Edge WebView2 Runtime'}
 if ($InstallerRevision -ne 'original') {
@@ -112,9 +123,15 @@ if ($InstallerRevision -ne 'original') {
   $public['installer_source_build'] = $before.installer_source_commit
 }
 if ($InstallerRevision -eq 'r2') { $public['documentation_source_build'] = $before.documentation_source_commit }
+$extraSum=''
+if($paired){
+  $public.asset.file="Cloudig-$Version-Full.exe"
+  $public['update']=[ordered]@{file="Cloudig-$Version-Setup.exe";bytes=$delta.bytes;sha256=$delta.sha256;from=$delta.from;changed=$delta.changed;reused=$delta.reused}
+  $extraSum="$($delta.sha256)  $($public.update.file)`n"
+}
 $manifestPath = Join-Path $release $manifestName
 [IO.File]::WriteAllText($manifestPath,($public | ConvertTo-Json -Depth 8) + "`n",$utf8)
-[IO.File]::WriteAllText((Join-Path $release $checksumsName),"$finalSha  $installerName`n$(Sha $manifestPath)  $manifestName`n",$utf8)
+[IO.File]::WriteAllText((Join-Path $release $checksumsName),"$finalSha  $($public.asset.file)`n${extraSum}$(Sha $manifestPath)  $manifestName`n",$utf8)
 
 # Same-task disposable installation: exact path, no links, no live owned process.
 $exactScope = (Resolve-Path -LiteralPath $scope).Path

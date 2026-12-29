@@ -1,0 +1,57 @@
+@layer components {
+.cloudig-conversation-renderer .cloudig-skill-mention {
+  display:inline-flex; align-items:baseline; font-weight:600; gap:.25em; color:var(--cloudig-accent);
+  padding:0 .27em; border-radius:5px; background:color-mix(in srgb,currentColor 8%,transparent); overflow-wrap:anywhere;
+}
+.cloudig-skill-mention::before {
+  content:"";width:.84em;height:.9em;flex:none;align-self:center;background:currentColor;
+  clip-path:polygon(evenodd,50% 0,96% 23%,96% 76%,50% 100%,4% 76%,4% 23%,50% 0,50% 13%,17% 29%,50% 45%,83% 29%,50% 13%,50% 0,96% 23%,85% 37%,56% 53%,56% 84%,85% 69%,85% 37%,96% 23%,50% 0,4% 23%,15% 37%,15% 69%,44% 84%,44% 53%,15% 37%,4% 23%);
+}
+.cloudig-conversation-renderer .cloudig-skill {
+  box-sizing:border-box; border:1px solid var(--cloudig-border); border-radius:13px;
+  color:var(--cloudig-text); background:color-mix(in srgb,var(--cloudig-panel-strong) 68%,transparent);
+  width:min(100%,760px); min-width:0; margin:12px 0; overflow-wrap:anywhere; text-shadow:none;
+}
+.cloudig-skill-summary {list-style:none; cursor:pointer; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:14px 17px}
+.cloudig-skill-summary::-webkit-details-marker {display:none}
+.cloudig-skill-icon {color:var(--cloudig-accent);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.cloudig-skill-icon svg {width:23px;height:23px}
+.cloudig-skill-summary::after {content:"";width:7px;height:7px;transform:rotate(45deg);border:solid var(--cloudig-muted);border-width:0 1.6px 1.6px 0;margin:-3px 3px 0 0}
+.cloudig-skill[open]>.cloudig-skill-summary::after {transform:rotate(225deg);margin-top:4px}
+.cloudig-skill-label,.cloudig-skill-state,.cloudig-skill-facts {font:500 14px/1.55 var(--cloudig-font-ui,sans-serif);color:var(--cloudig-process-text)}
+.cloudig-skill-name {font-size:1em;min-width:0;flex:1 1 160px}
+.cloudig-skill-state {color:var(--cloudig-accent);font-weight:600}
+.cloudig-skill[data-state="saved"] .cloudig-skill-state {color:#286245}
+[data-theme="star-night"] .cloudig-skill[data-state="saved"] .cloudig-skill-state {color:#92d5b5}
+.cloudig-skill-info {order:1;flex:1 0 100%;font-size:.93em;line-height:1.55}
+.cloudig-skill-info p {margin:0}
+.cloudig-skill>.cloudig-skill-info,.cloudig-skill-note {padding:0 17px 14px}
+.cloudig-skill-facts {margin-top:6px}
+.cloudig-skill-doc {display:grid;min-height:0;grid-template-rows:auto minmax(0,1fr);text-align:left;min-width:0}
+.cloudig-skill-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;border-block:1px solid var(--cloudig-border);padding:8px 16px}
+.cloudig-skill-toolbar button {font:500 14px/1.5 var(--cloudig-font-ui,sans-serif);text-shadow:none;cursor:pointer;border:0;background:none;color:var(--cloudig-process-text);padding:4px 2px;min-height:28px}
+.cloudig-skill-toolbar .cloudig-box-button:first-of-type,.cloudig-skill-tab + .cloudig-box-button {margin-inline-start:auto}
+.cloudig-skill-toolbar button:is(:hover,[aria-pressed="true"]){color:var(--cloudig-accent)}
+.cloudig-skill-toolbar button[aria-pressed="true"] {font-weight:700;box-shadow:inset 0 -2px currentColor}
+.cloudig-skill-reading {min-width:0;overflow:auto;max-height:min(460px,54dvh);padding:16px 20px;overscroll-behavior:contain;overflow-wrap:anywhere}
+.cloudig-skill-meta {margin:0 0 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;line-height:1.5;font-size:.91em;padding-bottom:14px;border-bottom:1px solid var(--cloudig-border)}
+.cloudig-skill-meta dt {color:var(--cloudig-process-text);max-width:13ch}
+.cloudig-skill-meta dd {margin:0;white-space:pre-wrap}
+.cloudig-skill-raw {margin:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;font:15px/1.6 Consolas,monospace;user-select:text}
+.cloudig-skill-edit {margin-bottom:18px}
+.cloudig-skill-edit .cloudig-skill-raw {background:var(--cloudig-panel);padding:9px 12px;margin:6px 0;border-inline-start:2px solid var(--cloudig-border)}
+.cloudig-skill-edit .cloudig-skill-raw:last-child {border-color:var(--cloudig-accent)}
+.cloudig-interactive-window.cloudig-skill-window {width:min(900px,94vw);height:min(880px,90dvh);background:#fff8eb;color:var(--cloudig-text);font:17px/1.65 var(--cloudig-font-ui,sans-serif)}
+.cloudig-skill-window[data-theme="star-night"] {background:#292630}
+.cloudig-skill-window .cloudig-skill-reading {max-height:none;padding:clamp(14px,3vw,32px)}
+.cloudig-skill-window .cloudig-interactive-header {border:none}
+.cloudig-skill-window .cloudig-skill-note {padding:20px}
+.cloudig-skill :focus-visible,.cloudig-skill-window :focus-visible {outline:2px solid var(--cloudig-accent);outline-offset:2px}
+.cloudig-skill-reading:focus-visible {outline-offset:-3px}
+@container (max-width:450px){
+  .cloudig-skill-name {order:1;flex-basis:100%}
+  .cloudig-skill-label {flex:1}
+  .cloudig-skill-meta {grid-template-columns:minmax(0,1fr)}
+  .cloudig-skill-toolbar {gap:5px 8px}
+}
+}

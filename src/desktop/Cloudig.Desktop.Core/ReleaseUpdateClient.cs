@@ -5,7 +5,10 @@ using System.Text.RegularExpressions;
 namespace Cloudig.Desktop.Core;
 
 public sealed record ReleaseInstaller(string Version, string Url, string Name, long Bytes, string Sha256);
-public sealed record ReleaseUpdateResult(string Status, string? CurrentVersion, string? LatestVersion = null, ReleaseInstaller? Installer = null);
+public sealed record ReleaseUpdateResult(string Status, string? CurrentVersion, string? LatestVersion = null, ReleaseInstaller? Installer = null)
+{
+    public ReleaseInstaller? FullInstaller { get; init; }
+}
 
 /// <summary>Read-only public-release lookup. Installation remains an explicit user action.</summary>
 public sealed class ReleaseUpdateClient
@@ -94,17 +97,34 @@ public sealed class ReleaseUpdateClient
             if (latest is null || latest.Prerelease) return new("invalid_version", current.Display);
             var status = CompareStableRelease(currentVersion!, tag.GetString()!);
             ReleaseInstaller? installer = null;
+            ReleaseInstaller? full = null;
             if (status == "available" && root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array) {
                 var version = $"{latest.Major}.{latest.Minor}.{latest.Patch}";
-                foreach (var asset in assets.EnumerateArray()) {
-                    if (asset.ValueKind != JsonValueKind.Object || !asset.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String || name.GetString() != $"Cloudig-{version}-Setup.exe" || !asset.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var length) || length is < 1 or > VerifiedDownloadClient.MaximumBytes
-                        || !asset.TryGetProperty("digest", out var digest) || digest.ValueKind != JsonValueKind.String || !Regex.IsMatch(digest.GetString()!, "^sha256:[a-fA-F0-9]{64}$")
-                        || !asset.TryGetProperty("browser_download_url", out var address) || address.ValueKind != JsonValueKind.String) continue;
-                    if (!Uri.TryCreate(address.GetString(), UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "github.com" || !uri.IsDefaultPort || uri.UserInfo.Length != 0 || uri.AbsolutePath != $"/ChenXing-CyberVenus/Cloudig/releases/download/{tag.GetString()}/{name.GetString()}") continue;
-                    installer = new(version, uri.AbsoluteUri, name.GetString()!, length, digest.GetString()![7..]); break;
+                // Legacy desktops only recognize Setup. From 1.0.16 a paired Full
+                // asset is the offline edition. Both are release-bound signed EXEs.
+                ReleaseInstaller? Find(string kind)
+                {
+                    var file = $"Cloudig-{version}-{kind}.exe";
+                    var matches = assets.EnumerateArray().Where(asset => asset.ValueKind == JsonValueKind.Object &&
+                        asset.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && n.GetString()==file).Take(2).ToArray();
+                    if (matches.Length!=1 || tag.GetString()!="v"+version) return null;
+                    var asset=matches[0];
+                    var url=$"{RepositoryUrl}/releases/download/v{version}/{file}";
+                    if ((asset.TryGetProperty("state", out var state) && (state.ValueKind!=JsonValueKind.String || state.GetString()!="uploaded")) ||
+                        !asset.TryGetProperty("size", out var size) || size.ValueKind!=JsonValueKind.Number ||
+                        !size.TryGetInt64(out var length) || length is < 1 or > VerifiedDownloadClient.MaximumBytes ||
+                        !asset.TryGetProperty("digest",out var digest) || digest.ValueKind!=JsonValueKind.String ||
+                        !Regex.IsMatch(digest.GetString()!, @"\Asha256:[0-9a-fA-F]{64}\z") ||
+                        !asset.TryGetProperty("browser_download_url",out var address) || address.ValueKind!=JsonValueKind.String ||
+                        address.GetString()!=url) return null;
+                    return new(version,url,file,length,digest.GetString()![7..]);
                 }
+                installer=Find("Setup");
+                full=Find("Full");
+                // A full-only release remains valid. Never offer an unprofitable delta.
+                if (full!=null && (installer==null || installer.Bytes>=full.Bytes)) { installer=full;full=null; }
             }
-            return new(status, current.Display, latest.Display, installer);
+            return new(status, current.Display, latest.Display, installer){FullInstaller=full};
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return new("timeout", current.Display); }
         catch (HttpRequestException) { return new("unavailable", current.Display); }

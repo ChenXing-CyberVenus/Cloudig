@@ -82,14 +82,14 @@ function ready(platform, profile, {
 
 export const archiveBookmarkletTargets = Object.freeze([
   ready("chatgpt", "full", {
-    version: "1.0.156-full",
+    version: "1.0.158-full",
     source: "2026-07-28_ChatGPT会话导出HTML全量书签-1.0.49-full-GPT-5.6-Sol.js",
     min: "2026-07-28_ChatGPT会话导出HTML全量书签单行版-1.0.49-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.chatgpt.chat-export/full-v1",
     buildFlags: ["--temml"]
   }),
   ready("chatgpt", "all-branches", {
-    version: "1.0.157-all-branches",
+    version: "1.0.159-all-branches",
     source: "2026-07-28_ChatGPT会话导出HTML整树书签-1.0.49-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_ChatGPT会话导出HTML整树书签单行版-1.0.49-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.chatgpt.chat-export/all-branches-v1",
@@ -134,7 +134,7 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("doubao", "full", {
-    version: "1.1.20-full",
+    version: "1.1.21-full",
     source: "2026-07-28_豆包会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_豆包会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.doubao.chat-export/full-dom-v1",
@@ -165,14 +165,14 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml"]
   }),
   ready("mistral", "full", {
-    version: "1.1.11-full",
+    version: "1.1.12-full",
     source: "2026-07-28_Mistral会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Mistral会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.mistral.chat-export/full-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("mistral", "all-branches", {
-    version: "1.1.11-all-branches",
+    version: "1.1.12-all-branches",
     source: "2026-07-28_Mistral会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Mistral会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.mistral.chat-export/all-branches-v1",
@@ -193,14 +193,14 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml"]
   }),
   ready("zai", "full", {
-    version: "1.0.16-full",
+    version: "1.0.17-full",
     source: "2026-07-28_Z.ai会话导出HTML全量书签-1.0.1-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Z.ai会话导出HTML全量书签单行版-1.0.1-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.zai.chat-export/full-v1",
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("zai", "all-branches", {
-    version: "1.0.16-all-branches",
+    version: "1.0.17-all-branches",
     source: "2026-07-28_Z.ai会话导出HTML全分支书签-1.0.1-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Z.ai会话导出HTML全分支书签单行版-1.0.1-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.zai.chat-export/all-branches-v1",
@@ -214,14 +214,14 @@ export const archiveBookmarkletTargets = Object.freeze([
     buildFlags: ["--temml", "--katex-runtime"]
   }),
   ready("claude", "full", {
-    version: "1.1.164-full",
+    version: "1.1.167-full",
     source: "2026-07-28_Claude会话导出HTML全量取证书签-1.1.4-full-GPT-5.6-Sol.js",
     min: "2026-07-28_Claude会话导出HTML全量取证书签单行版-1.1.4-full-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.claude.chat-export/full-capture-v1",
     buildFlags: ["--temml-mhchem"]
   }),
   ready("claude", "all-branches", {
-    version: "1.1.164-all-branches",
+    version: "1.1.167-all-branches",
     source: "2026-07-28_Claude会话导出HTML全分支取证书签-1.1.4-all-branches-GPT-5.6-Sol.js",
     min: "2026-07-28_Claude会话导出HTML全分支取证书签单行版-1.1.4-all-branches-GPT-5.6-Sol.min.js",
     platformPayloadSchema: "osis.claude.chat-export/all-branches-v1",

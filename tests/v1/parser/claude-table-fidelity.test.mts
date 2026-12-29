@@ -1,7 +1,8 @@
 import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { resolveCurrentV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
 import path from "node:path";
 import test from "node:test";
 import { bookmarkPayload } from "./bookmark-source-oracle.mts";
@@ -28,9 +29,9 @@ test("latest Claude Chat and Cowork tables keep every cell, span, link, alignmen
   let checked = 0, tableCount = 0, cells = 0, workTables = 0;
   const runtime = createOfflineContentRuntime();
   const profiles = new Map<string, number>();
-  for (const file of await readdir(sample!)) {
-    if (!file.endsWith(".html")) continue;
-    const filePath = path.join(sample!, file), source = await readFile(filePath, "utf8");
+  for (const {file:filePath, name:file, platform} of await resolveCurrentV1Samples(sample!)) {
+    if (platform !== "claude") continue;
+    const source = await readFile(filePath, "utf8");
     if (!source.includes('id="claude-export-data"')) continue;
     const original = new JSDOM(source);
     try {

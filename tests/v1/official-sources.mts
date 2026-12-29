@@ -11,13 +11,9 @@ import { inspectOfficialJson } from '../../src/adapters/parser/official-json-lay
 
 // The public snapshot intentionally omits private Sample inventories. Only
 // real-archive tests need the local default; an explicit directory wins.
-export async function recordSampleDirectory(): Promise<string> {
-  const supplied=process.env["CLOUDIG_RECORD_SAMPLE"];
-  if(supplied)return path.resolve(supplied);
-  const manifest=new URL("../../src/adapters/parser/contracts/sample-waterline.json",import.meta.url);
-  const {batch}=JSON.parse(await readFile(manifest,"utf8"));
-  assert(typeof batch==="string" && batch.length>0);
-  return path.resolve("../Organized/Sample",batch);
+export async function recordSamples() {
+  const { resolveCurrentV1Samples } = await import("../../scripts/resolve-v1-samples.mjs");
+  return resolveCurrentV1Samples(process.env["CLOUDIG_RECORD_SAMPLE"] || "../Organized/Sample");
 }
 
 // The private regression lives outside the product. No account IDs, dated

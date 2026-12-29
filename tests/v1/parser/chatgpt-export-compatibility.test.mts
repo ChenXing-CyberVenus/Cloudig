@@ -12,7 +12,7 @@ import { readExporterEnvelope, probeExporterRoute } from "../../../src/adapters/
 import { extractMermaidCardsFromFragment } from "../../../src/adapters/parser/reading-evidence.mts";
 import { embeddedImageDataUrl } from "../../../src/adapters/parser/embedded-data.mts";
 import { normalizeMermaidSource } from "../../../src/adapters/parser/markdown-diagrams.mts";
-import { resolveV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
+import { resolveCurrentV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
 import { isSourceSummary, sourceSummaryIsDerived } from "../../../src/adapters/parser/chatgpt-activity.mts";
 
 const rows = (value: JsonValue | undefined): JsonObject[] => Array.isArray(value) ? value.filter(isJsonObject) : [];
@@ -92,7 +92,7 @@ test("latest ChatGPT exports retain exact diagrams, quoted excerpts, tools and s
   const waterline = JSON.parse(await readFile(new URL("../../../src/adapters/parser/contracts/sample-waterline.json", import.meta.url), "utf8"));
   let files = 0, diagrams = 0, snippets = 0, tasks = 0;
   const profiles = new Set<string>();
-  const selectedSamples = await resolveV1Samples(sample!);
+  const selectedSamples = await resolveCurrentV1Samples(sample!);
   for (const selected of selectedSamples) {
     const filePath = selected.file, file = selected.name;
     if ((await probeExporterRoute(filePath))?.["platform"] !== "chatgpt") continue;

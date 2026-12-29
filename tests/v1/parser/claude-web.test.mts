@@ -856,6 +856,38 @@ test("Claude non-text tool discovery results remain readable inside their tool r
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test("Claude clock-only steps never become prose or swallow adjacent short public thinking and tool calls", async () => {
+  for (const profile of ["light", "full", "all-branches"] as const) {
+    const scope = await disposable();
+    try {
+      const format = `osis.claude.chat-export/${profile === "light" ? "light-dom" : profile === "full" ? "full-capture" : "all-branches"}-v1`;
+      const payload = fixturePayload(format), header = manifest(profile, format);
+      (header["exporter"] as JsonObject)["version"] = payload["version"] = "1.1.165-" + profile;
+      const message = (payload["messages"] as JsonObject[])[1]!;
+      const clock = { type:"thinking", visibility:"public_summary", summaries:[], seconds:null,
+        start_timestamp:"2026-08-31T19:01:00.592142Z", stop_timestamp:"2026-08-31T19:01:00.633177Z" };
+      const calls = (message["blocks"] as JsonObject[]).filter(b => b["type"] === "tool_use" || b["type"] === "tool_result");
+      message["blocks"] = [clock, { ...clock, stop_timestamp:"2026-08-31T19:01:00.592143Z" },
+        { ...clock, summaries:["First step"] }, ...calls,
+        { ...clock, summaries:["Last step"], truncated:true }, { type:"text", markdown:"Answer" }];
+      message["public_activity_summary"] = "Checked two steps";
+      message["attachments"] = []; message["media"] = []; payload["resources"] = []; payload["artifacts"] = [];
+      await writeFile(scope.file, html(header, payload, ""));
+      const parsed = await parseExporterHtmlToDraft({ filePath: scope.file });
+      const content = (fullConversation(parsed)["messages"] as JsonObject[])[1]!["content"] as JsonObject[];
+      const thoughts = content.filter(b => b["type"] === "reasoning_summary");
+      assert.deepEqual(thoughts.map(b => b["text"]), ["First step", "Last step"]);
+      assert.equal(thoughts[0]!["duration"], 0.041);
+      const call = content.findIndex(b => b["kind"] === "call");
+      const result = content.findIndex(b => b["kind"] === "result");
+      assert(content.indexOf(thoughts[0]!) < call && call < result && result < content.indexOf(thoughts[1]!));
+      assert.equal(content.at(-1)?.["text"], "Answer");
+      assert.equal(content.filter(b => b["title"] === "Checked two steps").length, 1);
+      assert.match(JSON.stringify(parsed.draft), /claude-public-thinking-truncated/);
+    } finally { await rm(scope.base, { recursive:true }); }
+  }
+});
+
 test("Claude pure thinking keeps the public panel heading and summaries in one fold, but real tool activity remains separate", async () => {
   const scope = await disposable();
   try {

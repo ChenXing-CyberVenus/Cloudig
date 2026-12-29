@@ -1,3 +1,4 @@
+import { bundleComponents } from './build-v1-components.mjs';
 import { platformCount, variantCount, treeCount } from "./bookmark-package-policy.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -109,46 +110,7 @@ try {
   await rm(bookmarkScratch, { recursive: true, force: true });
 }
 
-// Bundled CommonJS dependencies (notably yauzl) still require Node built-ins.
-// Keep the runtime self-contained while providing require in both ESM entries.
-const nodeEsmBanner = { js: 'import { createRequire as cloudigCreateRequire } from "node:module"; const require = cloudigCreateRequire(import.meta.url);' };
-const engine = await build({
-  entryPoints: [path.join(repository, "src", "engine", "main.mts")],
-  bundle: true,
-  outfile: path.join(programPayloadRoot, "engine", "engine.mjs"),
-  format: "esm",
-  banner: nodeEsmBanner,
-  legalComments: "linked",
-  metafile: true,
-  minify: true,
-  platform: "node",
-  sourcemap: false,
-  target: ["node20.19"]
-});
-
-const parserWorker = await build({
-  entryPoints: [path.join(repository, "src/app/parser/record-worker-entry.mts")],
-  bundle: true, outfile: path.join(programPayloadRoot, "engine/record-parser-worker.mjs"),
-  format: "esm", banner: nodeEsmBanner, legalComments: "linked", metafile: true, minify: true,
-  platform: "node", sourcemap: false, target: ["node20.19"]
-});
-
-const renderer = await build({
-  entryPoints: [path.join(repository, "src", "ui", "shared", "conversation-renderer", "browser-entry.mts")],
-  bundle: true,
-  outdir: path.join(programPayloadRoot, "web", "runtime"),
-  entryNames: "conversation-renderer",
-  assetNames: "assets/[name]-[hash]",
-  format: "iife",
-  globalName: "CloudigConversationRenderer",
-  legalComments: "linked",
-  loader: { ".ttf": "file", ".woff": "file", ".woff2": "file" },
-  metafile: true,
-  minify: true,
-  platform: "browser",
-  sourcemap: false,
-  target: ["chrome120"]
-});
+const { engine, parserWorker, renderer } = await bundleComponents(repository, programPayloadRoot);
 
 const mermaidLayout = await build({
   entryPoints: [path.join(repository, "src/ui/shared/conversation-renderer/mermaid-frame.mts")],
@@ -277,6 +239,7 @@ const sourceInputs = hashInputs(repository, [
   "release/v1-preflight-spec.json",
   "scripts/build-v1-bookmark-package.mjs",
   "scripts/build-v1-desktop.mjs",
+  "scripts/build-v1-components.mjs",
   "scripts/build-v1-map-runtime.mjs",
   "scripts/build-license-document.mjs",
   "scripts/build-bookmark-documents.mjs",

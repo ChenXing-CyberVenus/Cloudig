@@ -162,6 +162,8 @@ test('Chinese §1.1 keeps the approved wording including the question, dialogue 
   const body = list.parentElement;
   const coda = body.querySelector('.standard-coda');
   assert.equal(list.querySelectorAll('ol > li').length, 7);
+  const definition = list.querySelector('ol > li:nth-child(5) > span:last-child');
+  assert.equal(definition.textContent, '智能相互影响与博弈的过程记录。');
   assert.equal(body.querySelectorAll('.standard-inquiry blockquote').length, 2);
   assert.equal(body.querySelectorAll('.standard-exchange .standard-turn').length, 3);
   assert(body.textContent.includes('意志是可自反意义系统'));
@@ -174,7 +176,7 @@ test('Chinese §1.1 keeps the approved wording including the question, dialogue 
   list.querySelector('.standard-note-reference').remove();
   [...list.querySelectorAll('li')].forEach((li,i) => li.prepend((i+1)+'.'));
   const text = (title + body.textContent).replace(/\s+/gu, '');
-  assert.equal(createHash('sha256').update(text).digest('hex'), '520c0c64505e64df5ac5984d19fd186ad58d329e9363c114ebc444630ab3ea54');
+  assert.equal(createHash('sha256').update(text.replace(definition.textContent, '智能的交流记录')).digest('hex'), '520c0c64505e64df5ac5984d19fd186ad58d329e9363c114ebc444630ab3ea54');
 });
 
 test('signed selections belong to their exact words, separate from author, speaker and chapter value', async () => {
@@ -225,7 +227,9 @@ test('signed selections belong to their exact words, separate from author, speak
 test('English §1.1 keeps the translated words, binds each note to its sentence and shares the original Fronts',async()=>{
   const source=(await readFile(sourceRoot+'/en.md','utf8')).replaceAll('\r\n','\n');
   const section=source.slice(source.indexOf('### 1.1 Core standards'),source.indexOf('### 1.2 Directory structure')).trimEnd();
-  assert.equal(createHash('sha256').update(section).digest('hex'),'e1bb3d00ae2dca438a1f74c843f79702b2950402fb013854965ef6b3f8b4075c');
+  const definition = 'The process record of the interplay among intelligences.';
+  assert(section.includes('**Conversation**</span> <span>' + definition + '</span>'));
+  assert.equal(createHash('sha256').update(section.replace(definition,'The record of an exchange between intelligences')).digest('hex'),'e1bb3d00ae2dca438a1f74c843f79702b2950402fb013854965ef6b3f8b4075c');
   const edition=async lang=>JSON.parse(await readFile(moduleRoot+'/content/standard-'+lang+'.json','utf8'));
   const zh=await edition('zh-CN'), en=await edition('en');
   const translations=JSON.parse(await readFile(sourceRoot+'/annotations-en.json','utf8'));

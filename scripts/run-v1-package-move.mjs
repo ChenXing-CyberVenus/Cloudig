@@ -4,15 +4,17 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { startRecordEngine } from "./record-engine-client.mjs";
 import { installV1ProgramFiles } from "./v1-program-install.mjs";
+import { restoreIfArchived } from "./restore-published-program.mjs";
+import { restoreBuildCopy } from "./restore-build-copy.mjs";
 import { hashInputs } from "./v1-release-preflight.mjs";
 
 // An opt-in real package move. No user Library, actual Chrome or visible window.
 const project = process.cwd();
 const packageRoot = path.resolve("artifacts/v1-desktop/payload");
+await restoreBuildCopy();
 const previous = process.argv.find(a => a.startsWith("--upgrade-from="))?.slice("--upgrade-from=".length);
 if (previous !== undefined) assert(/^\d+\.\d+\.\d+$/u.test(previous), "Use a local release version");
 const initial = previous ? path.resolve("releases", previous, "Cloudig") : packageRoot;
-const mainWindowJourney = process.argv.includes("--main-window");
 const programPaths = ["Cloudig.exe", "app", "bookmarks", "docs", "LICENSE", "NOTICE.md"];
 const output = path.resolve(process.argv[2] ?? "artifacts/v1-release/evidence/package-move-engineering.json");
 assert(output.startsWith(path.join(project, "artifacts") + path.sep));
@@ -44,7 +46,11 @@ async function files(root, prefix = "") {
 try {
   const packagedBefore = hashInputs(packageRoot, programPaths);
   assert.deepEqual((await readdir(packageRoot)).sort(), [...programPaths].sort());
-  const baseline = previous ? hashInputs(initial, programPaths) : packagedBefore;
+  const restored = previous && restoreIfArchived(initial, source);
+  // Restored historical programs go through the actual window lifecycle,
+  // including preview, cancellation, shutdown and automatic reopening.
+  const mainWindowJourney = restored || process.argv.includes("--main-window");
+  const baseline = previous ? hashInputs(restored ? source : initial, programPaths) : packagedBefore;
   if (previous) {
     const signed = JSON.parse(await readFile(path.join(initial, "..", "SHA256-signed-payload.json"), "utf8"));
     assert.equal(signed.product_version, previous);
@@ -52,8 +58,9 @@ try {
     const fingerprints = new Map(signed.files.map(f => [f.path, f.sha256]));
     for (const file of baseline.files) assert.equal(file.sha256, fingerprints.get(file.path), file.path);
   }
-  await mkdir(source); await mkdir(target);
-  for (const name of programPaths) await cp(path.join(initial, name), path.join(source, name), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+  if (!restored) await mkdir(source);
+  await mkdir(target);
+  if (!restored) for (const name of programPaths) await cp(path.join(initial, name), path.join(source, name), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
   assert.equal(hashInputs(source, programPaths).aggregate_sha256, baseline.aggregate_sha256);
   client = startRecordEngine({ packageRoot: source, libraryRoot: source });
   await client.request("library.create");

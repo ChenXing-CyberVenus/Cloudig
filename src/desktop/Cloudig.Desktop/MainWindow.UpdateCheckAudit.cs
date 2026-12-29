@@ -20,9 +20,12 @@ public partial class MainWindow
             Calls++;
             if(Scenario=="waiting") { try { await Task.Delay(Timeout.Infinite,token); } catch(OperationCanceledException) { Cancelled=true;throw; } }
             if(Scenario=="unavailable")return new(HttpStatusCode.ServiceUnavailable);
-            if(Scenario=="current")return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{tag_name="v1.0.15",draft=false,prerelease=false,published_at="2026-12-25T00:00:00Z",assets=Array.Empty<object>()}))};
+            if(Scenario=="current")return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{tag_name="v"+ProductVersion!.Split('+')[0],draft=false,prerelease=false,published_at="2026-12-25T00:00:00Z",assets=Array.Empty<object>()}))};
             if(Scenario=="no_release")return new(request.RequestUri!.AbsoluteUri==ReleaseUpdateClient.LatestApi?HttpStatusCode.NotFound:HttpStatusCode.OK);
-            return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new { tag_name="v99.0.0",draft=false,prerelease=false,published_at="2026-09-25T00:00:00Z",assets=new[]{new{name="Cloudig-99.0.0-Setup.exe",size=1024,digest="sha256:"+new string('0',64),browser_download_url=ReleaseUpdateClient.RepositoryUrl+"/releases/download/v99.0.0/Cloudig-99.0.0-Setup.exe"}}}))};
+            return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new { tag_name="v99.0.0",draft=false,prerelease=false,published_at="2026-09-25T00:00:00Z",assets=new[]{"Setup","Full"}.Select(kind=>new{
+                name=$"Cloudig-99.0.0-{kind}.exe",state="uploaded",size=kind=="Setup"?6700000:343000000,
+                digest="sha256:"+new string(kind=="Setup"?'0':'1',64),
+                browser_download_url=ReleaseUpdateClient.RepositoryUrl+$"/releases/download/v99.0.0/Cloudig-99.0.0-{kind}.exe"})}))};
         }
     }
 
@@ -195,6 +198,12 @@ public partial class MainWindow
             const string geometry="(()=>{const d=document.querySelector('.cloudig-update-dialog'),r=d.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1&&document.querySelector('[data-action=check-update]').closest('[inert]')!==null&&[...d.querySelectorAll('footer .cloudig-button')].filter(b=>!b.hidden).every(b=>{const range=document.createRange();range.selectNodeContents(b);const t=range.getBoundingClientRect(),q=b.getBoundingClientRect();return t.left>=q.left-1&&t.right<=q.right+1&&t.top>=q.top-1&&t.bottom<=q.bottom+1})})()";
             await Wait(geometry);await Capture("no-release");
             handler.Scenario="available";await Pointer("[data-update-retry]");await Wait("Boolean(document.querySelector('[data-update-status=available]'))");await Wait(geometry);await Capture("available");
+            const string fullOption=".release-options label:last-child";
+            await Wait("document.querySelectorAll('.release-options input').length===2&&document.querySelector('.release-options input').checked");
+            await Wait("new Set([...document.querySelectorAll('.cloudig-update-dialog footer .cloudig-button')].filter(b=>!b.hidden).map(b=>b.offsetTop)).size===1");
+            await Pointer(fullOption);
+            await Wait("document.querySelector('.release-options label:last-child input').checked");
+            await Capture("full-selected");
             var external=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             void CaptureExternal(object? sender,CoreWebView2NewWindowRequestedEventArgs e){e.Handled=true;if(e.IsUserInitiated)external.TrySetResult(e.Uri);else external.TrySetException(new InvalidDataException("Update link not user initiated"));}
             WebView.CoreWebView2.NewWindowRequested-=OnNewWindowRequested;WebView.CoreWebView2.NewWindowRequested+=CaptureExternal;

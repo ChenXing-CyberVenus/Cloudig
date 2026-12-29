@@ -40,7 +40,8 @@ public sealed class PortableUpdateClient(HttpClient? http = null)
     public async Task<PreparedUpdate> PrepareAsync(ReleaseInstaller release, string programRoot, string libraryRoot, Action<DownloadProgress>? progress, CancellationToken token) {
         // The desktop obtains this descriptor by re-querying the fixed official
         // Release API, not from the web page or a user-supplied manifest.
-        var expectedName = $"Cloudig-{release.Version}-Setup.exe";
+        var expectedName = release.Name == $"Cloudig-{release.Version}-Full.exe"
+            ? release.Name : $"Cloudig-{release.Version}-Setup.exe";
         if (!System.Text.RegularExpressions.Regex.IsMatch(release.Version, @"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
             || release.Name != expectedName || release.Url != $"{ReleaseUpdateClient.RepositoryUrl}/releases/download/v{release.Version}/{expectedName}"
             || release.Bytes is < 1 or > VerifiedDownloadClient.MaximumBytes || !System.Text.RegularExpressions.Regex.IsMatch(release.Sha256, "^[a-fA-F0-9]{64}$"))

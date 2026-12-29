@@ -1,9 +1,9 @@
-import { copyClaudeJson, recordSampleDirectory } from "../official-sources.mts";
+import { copyClaudeJson, recordSamples } from "../official-sources.mts";
 import { messageDefinitions } from "../../../src/core/records/sequence.mts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile, lstat } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile, lstat } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createRecordLibrary } from "../../../src/adapters/library-data/record-library.mts";
@@ -25,11 +25,10 @@ test("latest real HTML and an actual official Claude record use the same new Lib
   try {
     await createRecordLibrary(root, { timestamp, anchor: { date: day, offset: "Z" } });
     const official=await copyClaudeJson(root);
-    const sample=await recordSampleDirectory();
-    const filename = (await readdir(sample)).filter(n=>/\.html?$/iu.test(n)).sort()[0];
-    assert(filename);
-    const sourcePath = `Inbox/${filename}`; await copyFile(path.join(sample, filename), path.join(root, sourcePath));
-    const extracted = await extractHtmlRecord({ filePath: path.join(root, sourcePath), temporaryRoot: path.join(root, "cache"), captured: await fileCaptureTime(path.join(sample, filename)) });
+    const [sample]=await recordSamples();
+    assert(sample);
+    const sourcePath = `Inbox/${sample.importName}`; await copyFile(sample.file, path.join(root, sourcePath));
+    const extracted = await extractHtmlRecord({ filePath: path.join(root, sourcePath), temporaryRoot: path.join(root, "cache"), captured: await fileCaptureTime(sample.file) });
     const html = await saveExtractedRecord(root, { extracted, sourcePath, parserVersion: "1.1.0", timestamp });
     let record: JsonObject | undefined, originalRange: { offset: number; bytes: number; sha256: string } | undefined;
     for await (const range of streamTopLevelJsonArrayRanges(createReadStream(official))) {
@@ -67,7 +66,7 @@ test("latest real HTML and an actual official Claude record use the same new Lib
         fronts: (saved.conversation["identity"] as JsonObject[]).length, bytes: original.length, markdown_messages: markdown.messageCount,
         resources: ((saved.conversation["resources"] ?? []) as JsonObject[]).length, mark_did_not_change_source: true });
     }
-    console.log(JSON.stringify({ real_record_flow: results, source_claude_range: originalRange, sample_batch: path.basename(sample) })); passed = true;
+    console.log(JSON.stringify({ real_record_flow: results, source_claude_range: originalRange, sample_batch: sample.batch })); passed = true;
   } finally {
     if (passed) { assert.equal(path.dirname(await realpath(root)), await realpath(base)); assert.equal((await lstat(root)).isSymbolicLink(), false); await rm(root, { recursive: true }); }
     else console.error(`Retained failed real record flow: ${root}`);

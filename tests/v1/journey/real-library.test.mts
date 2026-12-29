@@ -5,7 +5,7 @@ import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, ls
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
-import { resolveV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
+import { resolveCurrentV1Samples } from "../../../scripts/resolve-v1-samples.mjs";
 import { fileCaptureTime } from "../../../src/app/parser/record-source.mts";
 import { commitRecords, readStoredRecord, pendingRecordOperations } from "../../../src/adapters/storage/record-store.mts";
 import { validateRecord } from "../../../src/core/records/index.mts";
@@ -72,7 +72,7 @@ test("the packaged Engine completes the real five-record Library journey without
     const platforms = presets.presets.filter(p=>p.usage==="platform_fallback").map(p=>p.platform);
     assert.deepEqual(new Set(Object.keys(bindings.platforms)), new Set(platforms));
     assert.equal((await files(root, "ContentTimes")).length, 18, "17 independent nodes plus order");
-    const selectedSamples = await resolveV1Samples(sampleRoot);
+    const selectedSamples = await resolveCurrentV1Samples(sampleRoot);
     const names = selectedSamples.map(sample => sample.importName); assert(names.length >= platforms.length);
     const originals = new Map<string, Awaited<ReturnType<typeof hash>>>();
     for (const sample of selectedSamples) originals.set(sample.file, await importFile(sample.file, sample.importName));

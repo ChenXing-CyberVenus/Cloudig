@@ -18,7 +18,11 @@ test('desktop validates official release metadata anew and both update stages re
   const host=await readFile('src/desktop/Cloudig.Desktop/MainWindow.UpdateInstallation.cs','utf8');
   const prepare=await readFile('src/desktop/Cloudig.Desktop.Core/PortableUpdateClient.cs','utf8');
   const helper=await readFile('src/desktop/Cloudig.Desktop.Core/PortableUpdate.ps1','utf8');
-  assert.match(host,/ExactProperties\(request\.Payload\)/);
+  assert.match(host,/ExactProperties\(request\.Payload, "ticket"\)/);
+  assert.match(host,/result\.Installer\.Sha256 == ticket/);
+  assert.match(host,/result\.FullInstaller\?\.Sha256 == ticket/);
+  assert.match(host,/if \(selected is null\) throw/);
+  assert.doesNotMatch(host,/RequiredString\(request\.Payload, "(?:url|path|installer)"\)/);
   assert.match(host,/_releaseUpdates\.CheckAsync\(ProductVersion, token\)/);
   assert.match(prepare,/ReleaseUpdateClient\.RepositoryUrl/);
   for(const source of [prepare,helper]){assert.doesNotMatch(source,/PublisherThumbprint|0742580B8EA12653FE3A1E906613268467BAD80A/);assert.match(source,/TimeStamperCertificate/);assert.match(source,/SignerCertificate/);}

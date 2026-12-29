@@ -33,7 +33,7 @@ namespace Cloudig.Release {
             foreach (string file in files) {
                 var rel = Path.GetRelativePath(Path.Combine(root,"releases"), file).Replace('\\','/');
                 if (!Path.IsPathFullyQualified(file) || !seen.Add(file) ||
-                    !Regex.IsMatch(rel,@"\A(\d+\.\d+\.\d+)/(?:[a-z0-9][a-z0-9-]{0,63}/)?evsign-staging/(?:Cloudig\.exe|Cloudig(?:\.Desktop\.Core|\.Bookmarks)?\.dll|Cloudig-\1-Setup\.exe)\z"))
+                    !Regex.IsMatch(rel,@"\A(\d+\.\d+\.\d+)/(?:[a-z0-9][a-z0-9-]{0,63}/)?evsign-staging/(?:Cloudig\.exe|Cloudig(?:\.Desktop\.Core|\.Bookmarks)?\.dll|Cloudig-\1-(?:Setup|Update)\.exe)\z"))
                     throw new InvalidOperationException("CLOUDIG_EV_SCOPE");
             }
             using var pinned = File.OpenRead(client);

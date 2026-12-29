@@ -14,23 +14,22 @@ $manifest=Get-Content -LiteralPath (Join-Path $published 'SHA256-before-signing.
 $receipt=Get-Content -LiteralPath (Join-Path $published 'github-publication.json') -Raw|ConvertFrom-Json
 if($receipt.status -ne 'published-and-verified'){throw 'Require a verified historical fixture'}
 $inputTargets=@(Get-CloudigInnerTargets $published $manifest $Version)
-$setup=Get-CloudigSetupTarget $published $Version
-$all=@($inputTargets)+@($setup)
-foreach($t in $all){Assert-CloudigSignedCopy $t $t.Path}
 $private=Join-Path $root 'tests/private'
 $test=Join-Path $private ('evsign-replay-'+[Guid]::NewGuid().ToString('N'))
 Assert-CloudigPlainPath $test
 $null=New-Item -ItemType Directory -Path $test
+$dest=[IO.File]::Open((Join-Path $test "Cloudig-$Version-Setup.exe"),'CreateNew','Write','None')
+try { $setup=Get-CloudigSetupTarget $published $Version -ReplayCopy $dest } finally { $dest.Dispose() }
+$all=@($inputTargets)+@($setup)
+foreach($t in $all){Assert-CloudigSignedCopy $t $t.Path}
 $original=@{};$signed=@{};$trial=@()
-$archive=[IO.Compression.ZipFile]::OpenRead((Join-Path $published $manifest.unsigned_backup.path))
+$archive=[IO.Compression.ZipArchive]::new((Open-CloudigFrozenZip (Join-Path $published $manifest.unsigned_backup.path) $manifest),'Read')
 try {
     foreach($f in $all){
         $copy=$f.PSObject.Copy()
         $signed[$f.Name]=$f.Path
         $copy.Path=Join-Path $test $f.Name
-        if($f.Name -eq $setup.Name) {
-            [IO.File]::Copy((Join-Path $published "installer-build/Cloudig-$Version-Setup-unsigned.exe"),$copy.Path)
-        }else{
+        if($f.Name -ne $setup.Name){
             $entry=@($archive.Entries|Where-Object {$_.Name -ceq $f.Name})
             if($entry.Count -ne 1){throw 'Missing ZIP entry'}
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry[0],$copy.Path,$false)

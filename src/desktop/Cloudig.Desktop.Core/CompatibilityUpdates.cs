@@ -166,7 +166,17 @@ public sealed partial class CompatibilityUpdates
         {
             if(_readOnly) return new("failed",Active,Code:Recovery);
             if(_state.Ready!=null) return new("ready",Active,_state.High,Chrome:_state.Ready.Chrome switch {null or "skip"=>null,"manual"=>"manual",_=>"pending"});
-            var signed=ReadSigned(await FetchAsync("latest.json",ManifestLimit,token));
+            _offer=null;
+            byte[] envelope;
+            try { envelope=await FetchAsync("latest.json",ManifestLimit,token); }
+            catch(HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.NotFound &&
+                _running==null && _state.High==0)
+            {
+                // A newly shipped host may have no independent component channel yet.
+                // Report only the local bundle. A missing block or prior channel is still an error.
+                return new("bundled",0);
+            }
+            var signed=ReadSigned(envelope);
             if(signed.Id==_running?.Id) return new("current",Active,Chrome:bookmarks.SyncStatus);
             Fresh(signed);
             var b=signed.Batch;

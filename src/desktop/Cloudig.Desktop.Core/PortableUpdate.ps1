@@ -49,6 +49,6 @@ try {
   if (-not (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $folder }
 } catch {
   $extra = if ($request) { "`n" + $request.Installer } else { '' }
-  ShowFailure ("采云更新未完成，资料库没有被清理。已下载的安装器保留，可关闭采云后重新运行它完成更新。`nCloudig update did not complete. Your Library was not removed. The downloaded installer is preserved for retry.`n" + $_.Exception.Message + $extra)
+  ShowFailure ("采云更新未完成，资料库没有被清理。已保留安装器。请关闭采云后重试。如文件缺失或已损坏，请在检查更新中选择完整安装包。`nCloudig update did not complete. Your Library was not removed. The installer is preserved. Close Cloudig and retry, or choose the full installer to repair missing or changed files.`n" + $_.Exception.Message + $extra)
   exit 1
 } finally { if ($lease) { $lease.Dispose() } }

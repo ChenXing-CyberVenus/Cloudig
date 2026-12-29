@@ -5,12 +5,12 @@ import { setTimeout as delay } from "node:timers/promises";
 
 // Windows readers may still hold either tree when staging or restoring.
 // Retry only the same atomic move, never overwrite a newly occupied target.
-async function moveComponent(next, target) {
+export async function moveComponent(next, target, attempts = 5) {
   for (let attempt = 0; ; attempt++) {
     try { return await rename(next, target); }
     catch (error) {
-      if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(error.code) || attempt >= 5) throw error;
-      await delay(100 * 2 ** attempt);
+      if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(error.code) || attempt >= attempts) throw error;
+      await delay(Math.min(100 * 2 ** attempt, 1600));
       if (await maybeStat(target)) throw error;
     }
   }

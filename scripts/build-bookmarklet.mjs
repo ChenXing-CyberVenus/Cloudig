@@ -136,8 +136,8 @@ if(source.includes("/*__OSIS_INLINE_CHATGPT_WORK_FILES__*/")){
   // optimize a dynamic use whose required exports cannot be enumerated.
   const uses=[...source.matchAll(/\bosisGptWorkFiles\b(?!\s*!==)(?:\.([\w$]+))?/g)];
   const names=[...new Set(uses.map(m=>m[1]))];
-  const body=names.length&&names.every(k=>["records","original","scan"].includes(k))
-    ?vendor.replace("/*__OSIS_WORK_FILE_EXPORTS__*/{records,original,scan}","{"+names.join(",")+"}"):vendor;
+  const body=names.length&&names.every(k=>["records","original","scan","replaceMarkdownLinks"].includes(k))
+    ?vendor.replace("/*__OSIS_WORK_FILE_EXPORTS__*/{records,original,scan,replaceMarkdownLinks}","{"+names.join(",")+"}"):vendor;
   source=source.replace("/*__OSIS_INLINE_CHATGPT_WORK_FILES__*/",()=>compactKeys?shareStorageMemberKeys(body,"Files",true,true):body);
 }
 if (source.includes(childThreadsMarker)) source = source.replace(childThreadsMarker, () => {

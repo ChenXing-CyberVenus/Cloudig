@@ -22,6 +22,36 @@ internal static class ReleaseUpdateChecks
         finally { context.Unload(); }
     }
 
+    // Exercise the unmodified published reader of Release metadata. Nothing
+    // contacts GitHub or executes unsigned test payloads in this check.
+    public static async Task CheckTransition(string file, string current, string version)
+    {
+        var context = new System.Runtime.Loader.AssemblyLoadContext("legacy-cloudig-probe",isCollectible:true);
+        try {
+            var type=context.LoadFromAssemblyPath(Path.GetFullPath(file)).GetType("Cloudig.Desktop.Core.ReleaseUpdateClient",true)!;
+            foreach(var reverse in new[]{true,false}){
+                var names=reverse?new[]{"Full","Setup"}:new[]{"Setup","Full"};
+                var body=JsonSerializer.Serialize(new {tag_name="v"+version,draft=false,prerelease=false,published_at="2026-12-29T10:00:00Z",
+                    assets=names.Select(n=>new {name=$"Cloudig-{version}-{n}.exe",size=n=="Full"?343000000:9250000,state="uploaded",
+                        digest="sha256:"+new string(n=="Full"?'a':'b',64),
+                        browser_download_url=$"{ReleaseUpdateClient.RepositoryUrl}/releases/download/v{version}/Cloudig-{version}-{n}.exe"})});
+                using var http=new HttpClient(new Handler((req,_)=>{
+                    if(req.RequestUri?.AbsoluteUri!=ReleaseUpdateClient.LatestApi)throw new Exception("Unexpected request");
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(body)});
+                }));
+                var client=Activator.CreateInstance(type,http);
+                var pending=(Task)type.GetMethod("CheckAsync")!.Invoke(client,[current,CancellationToken.None])!;
+                await pending;
+                var result=pending.GetType().GetProperty("Result")!.GetValue(pending);
+                var data=JsonSerializer.SerializeToElement(result);
+                if(data.GetProperty("Status").GetString()!="available" ||
+                   data.GetProperty("Installer").GetProperty("Name").GetString()!=$"Cloudig-{version}-Setup.exe" ||
+                   data.GetProperty("Installer").GetProperty("Bytes").GetInt64()!=9250000)throw new Exception("Old client did not select the delta");
+            }
+            Console.WriteLine($"PASS {current} -> {version}, both asset orders select Setup");
+        } finally {context.Unload();}
+    }
+
     internal sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => send(request, token);
@@ -70,6 +100,23 @@ internal static class ReleaseUpdateChecks
             if(!declared)response.Content=new StreamContent(new MemoryStream(new byte[ReleaseUpdateClient.MaximumResponseBytes+1]));
             Equal((await Check((_,_)=>Task.FromResult(response))).Status,"invalid_response");
         }
+        object Asset(string kind,int bytes,string suffix="") {
+            var file=$"Cloudig-1.0.18-{kind}.exe";
+            return new {name=file,size=bytes,state="uploaded",digest="sha256:"+new string('f',64),
+                browser_download_url=ReleaseUpdateClient.RepositoryUrl+"/releases/download/v1.0.18/"+file+suffix};
+        }
+        Task<ReleaseUpdateResult> Offer(params object[] assets) => Check((_,_)=>Task.FromResult(Response(HttpStatusCode.OK,
+            JsonSerializer.Serialize(new {tag_name="v1.0.18",draft=false,prerelease=false,published_at="2026-12-28T00:00:00Z",assets}))));
+        var delta=Asset("Setup",4200);var full=Asset("Full",12000);
+        foreach(var choice in new[]{await Offer(full,delta),await Offer(delta,full)}) {
+            Equal(choice.Installer!.Bytes,4200L);Equal(choice.FullInstaller!.Bytes,12000L);
+        }
+        Equal((await Offer(delta)).FullInstaller,null);
+        Equal((await Offer(delta,delta)).Installer,null);
+        Equal((await Offer(full,full)).Installer,null);
+        Equal((await Offer(Asset("Setup",12001),full)).Installer!.Bytes,12000L);
+        Equal((await Offer(Asset("Setup",1000,"?other"),full)).Installer!.Bytes,12000L);
+        Equal((await Offer(Asset("Full",1000,"#other"))).Installer,null);
         using var cancel=new CancellationTokenSource();
         var waiting=Check(async(_,token)=>{cancel.Cancel();await Task.Delay(Timeout.Infinite,token);return Response(HttpStatusCode.OK);},cancel.Token);
         try {await waiting;throw new Exception("Cancellation ignored");}catch(OperationCanceledException){count++;}

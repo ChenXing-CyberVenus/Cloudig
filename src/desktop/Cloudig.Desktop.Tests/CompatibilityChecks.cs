@@ -92,6 +92,9 @@ internal static class CompatibilityChecks
             try { await CompatibilityUpdates.DownloadAsync(http,probeUrl,128,stop.Token);throw new InvalidDataException(); }
             catch(OperationCanceledException) { Check(interrupted.Count==1,"cancel interrupts network retry"); }
         }
+        var absent=new CompatibilityUpdates(original,scope,"1.0.16",pin,
+            (_,_,_)=>throw new HttpRequestException("no optional channel",null,HttpStatusCode.NotFound));
+        Check((await absent.CheckAsync(api,default)).Status=="bundled","no separate offer on a new host");
         var update=Receiver();
         Task<ComponentView> View()=>update.CheckAsync(api,default);
         Task<ComponentView> Apply(ComponentView offer,bool sync=true)=>update.InstallAsync(offer.Ticket!,sync,api,(_,_)=>{},default);

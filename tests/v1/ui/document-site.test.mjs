@@ -19,9 +19,43 @@ import { prepareRecordConversationView } from '../../../src/app/reader/view-mode
 import { resolveRecordPresentation } from '../../../src/core/records/presentation.mts';
 import { inspectRecordConversation } from '../../../src/adapters/reader/record-resource.mts';
 import { mountBookmarkDocument } from '../../../src/ui/shell/pages/document/bookmarks.js';
-import { siteBase, rebaseApplicationText, siteRoot } from '../../../scripts/build-document-site.mjs';
+import { siteBase, rebaseApplicationText, ensureDocumentSite } from '../../../scripts/build-document-site.mjs';
+const siteRoot = await ensureDocumentSite();
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'));
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+test('website chooses a language before styles without storing link or browser defaults', async () => {
+    const html = await readFile(siteRoot + '/index.html', 'utf8');
+    const script = await readFile(siteRoot + '/preferences.js', 'utf8');
+    assert.match(html, /<script src="\.\/preferences\.js"><\/script>\s*<link rel="stylesheet"/);
+    const hash = '#platforms/example-1234567890abcdef1234/reader';
+    for (const [query, saved, languages, fallback, expected, blocked] of [
+        ['?lang=en&theme=dawn', 'zh-CN', ['zh-TW'], 'zh', 'en'],
+        ['?lang=zh-CN', 'en', ['fr'], 'fr', 'zh-CN'],
+        ['?lang=fr', 'en', ['zh-Hant'], 'zh', 'en'],
+        ['', 'zh-CN', ['en'], 'en', 'zh-CN'],
+        ['', 'invalid', ['ZH-HK'], 'en', 'zh-CN'],
+        ['', null, ['fr', 'zh'], 'zh', 'en'],
+        ['', null, [], 'zh', 'zh-CN'],
+        ['', null, [], '', 'en'],
+        ['', null, ['zh-TW'], 'en', 'zh-CN', true],
+        ['?lang=en&theme=star-night', null, ['zh'], 'zh', 'en', true]
+    ]) {
+        const { window } = new JSDOM('', { url: 'https://example.test/Cloudig/' + query + hash, runScripts: 'outside-only' });
+        try {
+            Object.defineProperties(window.navigator, { languages: { value: languages }, language: { value: fallback } });
+            if (blocked) Object.defineProperty(window, 'localStorage', { get() { throw Error('disabled'); } });
+            else if (saved) window.localStorage.setItem('cloudig-docs-language', saved);
+            window.eval(script);
+            assert.equal(window.document.documentElement.lang, expected);
+            assert.equal(window.document.documentElement.dataset.theme, query.includes('star-night') ? 'star-night' : 'dawn');
+            assert.equal(window.location.hash, hash);
+            if (!blocked) {
+                assert.equal(window.localStorage.getItem('cloudig-docs-language'), saved);
+                assert.equal(window.localStorage.getItem('cloudig-docs-theme'), null);
+            }
+        } finally { window.close(); }
+    }
+});
 test('website history links reopen the exact occurrence, follow browser history and keep language state', async () => {
     const home = '#roadmap', section = 'history-chronicle-66', ref = 'history-ref-chronicle-81-1';
     const chapter = home + '/' + section, citation = home + '/' + ref;
@@ -69,8 +103,11 @@ test('website history links reopen the exact occurrence, follow browser history 
         assert(!query('#' + ref).closest('[hidden]'));
     }
     try {
-        await start(home, 'zh-CN');
+        await start('?lang=zh-CN&theme=dawn' + home, 'zh-CN');
         assert(query('.history-home'));
+        click('[data-site-theme]');
+        assert.equal(localStorage.getItem('cloudig-docs-theme'), 'star-night');
+        assert.equal(localStorage.getItem('cloudig-docs-language'), null);
         click('button[data-history-volume=chronicle]');
         assert.equal(location.hash, home + '/chronicle');
         click('[data-standard-menu=core]');
@@ -90,6 +127,8 @@ test('website history links reopen the exact occurrence, follow browser history 
         await travel(() => history.forward());
         checkNote();
         await translate('en');
+        assert.equal(localStorage.getItem('cloudig-docs-language'), 'en');
+        assert.equal(location.search, '?lang=en&theme=star-night');
         checkNote();
         assert.match(query('.standard-return').textContent, /Documents/u);
         assert.equal(query('[data-history-toggle="history-chronicle-64"]').getAttribute('aria-expanded'), 'false');

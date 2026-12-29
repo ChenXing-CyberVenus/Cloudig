@@ -2,6 +2,10 @@
 param([string]$Payload='artifacts/v1-desktop/payload')
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '../../../scripts/evsign/BuildIdentity.ps1')
+if ($Payload -ceq 'artifacts/v1-desktop/payload' -and !(Test-Path -LiteralPath $Payload)) {
+    & node (Join-Path $PSScriptRoot '../../../scripts/restore-build-copy.mjs') payload
+    if ($LASTEXITCODE) { throw 'Cannot restore test build' }
+}
 $base=(Resolve-Path -LiteralPath $Payload).Path
 $p=Get-Content (Join-Path $base 'app/build-provenance.json') -Raw | ConvertFrom-Json
 $v=$p.product

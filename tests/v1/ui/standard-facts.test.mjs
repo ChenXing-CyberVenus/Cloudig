@@ -24,8 +24,10 @@ for (const language of ['zh-CN','en']) {
       .replace(/^├─ Identities\/.*$/mu, line => line.replace('十三平台各一份','十二平台各一份').replace('the thirteen platforms','the twelve platforms'));
     // Match the approved words exactly before comparing with the original author digest.
     const revisions = language === 'zh-CN'
-      ? [['一个对话实例', '一个会话实例'], ['每篇对话一份 JSON', '一份来源一份 JSON']]
-      : [['one JSON file per conversation', 'one JSON per source'], ['what are his names and Claimers?', 'what are its names and Claimers?']];
+      ? [['智能相互影响与博弈的过程记录。', '智能的交流记录'],
+         ['一个对话实例', '一个会话实例'], ['每篇对话一份 JSON', '一份来源一份 JSON']]
+      : [['The process record of the interplay among intelligences.', 'The record of an exchange between intelligences'],
+         ['one JSON file per conversation', 'one JSON per source'], ['what are his names and Claimers?', 'what are its names and Claimers?']];
     let approved = intro;
     for (const [current, original] of revisions) {
       assert.equal(approved.split(current).length, 2, current);

@@ -12,6 +12,8 @@ param(
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $PSScriptRoot 'evsign/Stages.ps1')
+. (Join-Path $PSScriptRoot 'evsign/Delta.ps1')
+$paired=[Version]$Version -ge [Version]'1.0.16'
 . (Join-Path $PSScriptRoot 'evsign/InstallerTests.ps1')
 $release=Join-Path $root "releases/$Version"
 $route=@{Version=$Version}
@@ -74,7 +76,11 @@ try {
         throw 'Incomplete installer build. Preserve existing outputs and inspect before proceeding.'
     }
     if(!$Execute) {
-        $outer=if($built){Invoke-CloudigSigningRound $root $release @((Get-CloudigSetupTarget $release $Version))}
+        $outer=if($built){
+            $targets=@(Get-CloudigSetupTarget $release $Version)
+            if($paired -and (Test-Path "$release/update-before-signing.json")){$targets+=Get-CloudigDeltaTarget $release $Version}
+            Invoke-CloudigSigningRound $root $release $targets
+        }
         [ordered]@{mode='read-only';release=$release;version=$Version;closed=[bool]$closed;inner=$plan;installer=$outer;published=(Test-Path -LiteralPath $publishFile)}|ConvertTo-Json -Depth 6
         return
     }
@@ -83,7 +89,7 @@ try {
         Invoke-CloudigSigningRound $root $release $inner -Execute -RetryPending:$RetryPending
         & (Join-Path $PSScriptRoot 'build-windows-installer.ps1') @route
     }elseif($plan.verified.Count -ne 4){throw 'Cannot resume: installer exists without all four valid internal signatures'}
-    $outer=Get-CloudigSetupTarget $release $Version
+    $outer=@(Get-CloudigSetupTarget $release $Version)
     $payload=Get-Content -LiteralPath $signedFile -Raw | ConvertFrom-Json
     if($payload.source_build.commit -ne $frozen.source_build.commit -or $payload.product_version -ne $Version -or
         $payload.files.Count -ne $frozen.file_count -or $payload.signatures.Count -ne 4){throw 'Signed payload receipt mismatch'}
@@ -91,12 +97,23 @@ try {
         $f=$payload.files[$i]
         if($f.path -cne $frozen.files[$i].path -or (Get-CloudigHash (Join-Path $release "Cloudig/$($f.path)")) -ne $f.sha256){throw 'Installed payload drift'}
     }
+    if($paired){
+        if(!(Test-Path "$release/update-before-signing.json")){
+            & node scripts/windows-delta.mjs --frozen $release
+            if($LASTEXITCODE -ne 0){throw 'Delta build failed'}
+        }
+        $outer+=Get-CloudigDeltaTarget $release $Version
+        $updatePlan=Get-Content "$release/update-before-signing.json" -Raw|ConvertFrom-Json
+        if($FromVersion -notin $updatePlan.from){throw 'Upgrade base missing from delta'}
+    }
     Invoke-CloudigInstallerTrials $root $release $Version $CandidateName $FromVersion $FromCandidate
     Invoke-CloudigSigningRound $root $release @($outer) -Execute -RetryPending:$RetryPending
     & (Join-Path $PSScriptRoot 'verify-windows-release.ps1') @route
     $result=Get-Content -LiteralPath $final -Raw | ConvertFrom-Json
     if($result.status -ne 'passed' -or $result.installer_sha256 -ne (Get-CloudigHash $setup) -or !$result.unsigned_content_unchanged) {throw 'Missing signed installation evidence'}
-    Write-Host "Verified locally. NOT published. $setup"
+    if($paired -and $result.update_sha256 -cne (Get-CloudigHash $outer[1].Path)){throw 'Missing signed delta evidence'}
+    Write-Host "Verified locally. NOT published. Full installer: $setup"
+    if($paired){Write-Host "Verified delta: $($outer[1].Path)"}
 } finally {
     if($lock){if($owned){$lock.ReleaseMutex()};$lock.Dispose()}
     Pop-Location

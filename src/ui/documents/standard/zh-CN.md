@@ -36,7 +36,7 @@
 2. <span>**身份** <span lang="en">Identity</span></span> <span>意志的呈现<span lang="en">Front</span>[3]，与其他呈现的关系</span>
 3. <span>**形貌** <span lang="en">Style</span></span> <span>意义的呈现</span>
 4. <span>**内容时间** <span lang="en">ContentTime</span></span> <span>叙事与对话所涵盖意义的时间</span>
-5. <span>**对话** <span lang="en">Conversation</span></span> <span>智能的交流记录</span>
+5. <span>**对话** <span lang="en">Conversation</span></span> <span>智能相互影响与博弈的过程记录。</span>
 6. <span>**标记** <span lang="en">Mark</span></span> <span>针对既成内容的意义赋值</span>
 7. <span>**叙事** <span lang="en">Narrative</span></span> <span>原生的意义织体</span>
 
