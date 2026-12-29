@@ -1,0 +1,441 @@
+{
+  "format": "cloudig/bookmark-package",
+  "version": "0.2.0",
+  "bookmark_set_version": "2026.12.29.4",
+  "default_profile": "light",
+  "profiles": [
+    "light",
+    "full",
+    "all_branches"
+  ],
+  "platform_count": 13,
+  "variant_count": 34,
+  "effective_count_per_profile": 13,
+  "platforms": [
+    {
+      "id": "chatgpt",
+      "label": "ChatGPT",
+      "title_zh": "保存 ChatGPT 会话-Cloudig",
+      "title_en": "Save ChatGPT conversation-Cloudig",
+      "variants": [
+        {
+          "id": "chatgpt:light",
+          "profile": "light",
+          "version": "3.7.155-light",
+          "artifact": "chatgpt/light.min.js",
+          "sha256": "785059ff587088ce6112086af7852b561286692e701ca9c614074e6bc072477d",
+          "bytes": 614053,
+          "characters": 472191
+        },
+        {
+          "id": "chatgpt:full",
+          "profile": "full",
+          "version": "1.0.158-full",
+          "artifact": "chatgpt/full.min.js",
+          "sha256": "ed84b8ef7b91b15ca0f2831a2a9134d8635da9fcbb67b8e7f0b9b328d70595c4",
+          "bytes": 627610,
+          "characters": 483508
+        },
+        {
+          "id": "chatgpt:all_branches",
+          "profile": "all_branches",
+          "version": "1.0.159-all-branches",
+          "artifact": "chatgpt/all_branches.min.js",
+          "sha256": "bc4a1e86160a0772e695d7262573172cef91451a1e2c3fcd76aef025128c38d8",
+          "bytes": 637075,
+          "characters": 490692
+        }
+      ]
+    },
+    {
+      "id": "claude",
+      "label": "Claude",
+      "title_zh": "保存 Claude 会话-Cloudig",
+      "title_en": "Save Claude conversation-Cloudig",
+      "variants": [
+        {
+          "id": "claude:light",
+          "profile": "light",
+          "version": "1.1.167-light",
+          "artifact": "claude/light.min.js",
+          "sha256": "dc9c308035dad446bf3526b6c11e660bc613e10fa69c2db209179baf443a8813",
+          "bytes": 586459,
+          "characters": 478416
+        },
+        {
+          "id": "claude:full",
+          "profile": "full",
+          "version": "1.1.167-full",
+          "artifact": "claude/full.min.js",
+          "sha256": "d3daa4e336d56ab56c958516baf407d64a72576bef3f980fc7b7b14c7c4d1df4",
+          "bytes": 589440,
+          "characters": 481239
+        },
+        {
+          "id": "claude:all_branches",
+          "profile": "all_branches",
+          "version": "1.1.167-all-branches",
+          "artifact": "claude/all_branches.min.js",
+          "sha256": "ce77833e3c878654412cbc8bf0b45244f5f9b191e285c8a5e8f6a8499a4bac60",
+          "bytes": 597385,
+          "characters": 486487
+        }
+      ]
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "title_zh": "保存 DeepSeek 会话-Cloudig",
+      "title_en": "Save DeepSeek conversation-Cloudig",
+      "variants": [
+        {
+          "id": "deepseek:light",
+          "profile": "light",
+          "version": "2.8.20-light",
+          "artifact": "deepseek/light.min.js",
+          "sha256": "4c94c648553dd69cf65deedd247ce12becac2ad61c6e7b1ac30b8e11d483f97b",
+          "bytes": 206236,
+          "characters": 190682
+        },
+        {
+          "id": "deepseek:full",
+          "profile": "full",
+          "version": "1.0.17-full",
+          "artifact": "deepseek/full.min.js",
+          "sha256": "c1be84c6610f8491219405ee15ec34ec460c064fd61c65fd359e9e49d65d7ab4",
+          "bytes": 210170,
+          "characters": 194390
+        },
+        {
+          "id": "deepseek:all_branches",
+          "profile": "all_branches",
+          "version": "1.0.19-all-branches",
+          "artifact": "deepseek/all_branches.min.js",
+          "sha256": "3ae787ef021f7fb85637e897cf6c5fa6ef7f2325d34a5a4277531aaf17c91929",
+          "bytes": 217142,
+          "characters": 200838
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "label": "Gemini",
+      "title_zh": "保存 Gemini 会话-Cloudig",
+      "title_en": "Save Gemini conversation-Cloudig",
+      "variants": [
+        {
+          "id": "gemini:light",
+          "profile": "light",
+          "version": "2.7.37-light",
+          "artifact": "gemini/light.min.js",
+          "sha256": "1d8680b8be6055020d30ffd631258a504c4bf17d94f498298e23dca1e55630c5",
+          "bytes": 519511,
+          "characters": 483093
+        },
+        {
+          "id": "gemini:full",
+          "profile": "full",
+          "version": "1.0.35-full",
+          "artifact": "gemini/full.min.js",
+          "sha256": "95d7538bce7fe5fec52b2bdb8e50e6db57279e6b5d64147d61cced99929aa2e1",
+          "bytes": 532231,
+          "characters": 488162
+        }
+      ],
+      "fallback": {
+        "all_branches": "full"
+      }
+    },
+    {
+      "id": "grok",
+      "label": "Grok",
+      "title_zh": "保存 Grok 会话-Cloudig",
+      "title_en": "Save Grok conversation-Cloudig",
+      "variants": [
+        {
+          "id": "grok:light",
+          "profile": "light",
+          "version": "2.8.41-light",
+          "artifact": "grok/light.min.js",
+          "sha256": "800a5c2fe5290f96423967f31dd64c1fd9a74acdeb574cc87ab2fca105468b87",
+          "bytes": 457857,
+          "characters": 438311
+        },
+        {
+          "id": "grok:full",
+          "profile": "full",
+          "version": "1.0.39-full",
+          "artifact": "grok/full.min.js",
+          "sha256": "2e396146e749f9f2d64e7698987c27ee8547ec65f5e1fa24baf5404ca372cea1",
+          "bytes": 465942,
+          "characters": 446366
+        },
+        {
+          "id": "grok:all_branches",
+          "profile": "all_branches",
+          "version": "1.0.42-all-branches",
+          "artifact": "grok/all_branches.min.js",
+          "sha256": "de4a615cfc557295483d11089f8488ab51a5e7133fd55fd1c4e082fd6f7144ab",
+          "bytes": 477051,
+          "characters": 457144
+        }
+      ]
+    },
+    {
+      "id": "doubao",
+      "label": "豆包",
+      "title_zh": "保存 豆包 会话-Cloudig",
+      "title_en": "Save 豆包 conversation-Cloudig",
+      "variants": [
+        {
+          "id": "doubao:light",
+          "profile": "light",
+          "version": "3.6.21-light",
+          "artifact": "doubao/light.min.js",
+          "sha256": "f6ace6dcec54e7aecd76b45d3e6903296fb04aa114581123a1af1bfc8a37b622",
+          "bytes": 321203,
+          "characters": 304730
+        },
+        {
+          "id": "doubao:full",
+          "profile": "full",
+          "version": "1.1.21-full",
+          "artifact": "doubao/full.min.js",
+          "sha256": "9e76a8ba8fba1ec5afdd3d9cbbd73c3b407418e8c4f35c8c37b0fd79c81c1f19",
+          "bytes": 326096,
+          "characters": 309458
+        }
+      ],
+      "fallback": {
+        "all_branches": "full"
+      }
+    },
+    {
+      "id": "kimi",
+      "label": "Kimi",
+      "title_zh": "保存 Kimi 会话-Cloudig",
+      "title_en": "Save Kimi conversation-Cloudig",
+      "variants": [
+        {
+          "id": "kimi:light",
+          "profile": "light",
+          "version": "2.10.18-light",
+          "artifact": "kimi/light.min.js",
+          "sha256": "84bf7ad308f9c98e4d7065ada5cf62f12edd82f138af7962e997646376020a82",
+          "bytes": 285974,
+          "characters": 269618
+        },
+        {
+          "id": "kimi:full",
+          "profile": "full",
+          "version": "1.1.17-full",
+          "artifact": "kimi/full.min.js",
+          "sha256": "4646471bfc1f06488c06383763f2b66a25c373c996b13b9b5e87b974f20da6c7",
+          "bytes": 293032,
+          "characters": 276126
+        },
+        {
+          "id": "kimi:all_branches",
+          "profile": "all_branches",
+          "version": "1.1.18-all-branches",
+          "artifact": "kimi/all_branches.min.js",
+          "sha256": "4c1779e20bd0ecafa8c3fb0cd36304767266684d905475c3180c6e5600fa3274",
+          "bytes": 305114,
+          "characters": 288002
+        }
+      ]
+    },
+    {
+      "id": "qwen",
+      "label": "Qwen",
+      "title_zh": "保存 Qwen 会话-Cloudig",
+      "title_en": "Save Qwen conversation-Cloudig",
+      "variants": [
+        {
+          "id": "qwen:light",
+          "profile": "light",
+          "version": "2.6.30-light",
+          "artifact": "qwen/light.min.js",
+          "sha256": "a40454326f2e56838ba49932876a287be16be8ee48f12875604ff2d1f3ea39a7",
+          "bytes": 244687,
+          "characters": 229198
+        },
+        {
+          "id": "qwen:full",
+          "profile": "full",
+          "version": "1.0.28-full",
+          "artifact": "qwen/full.min.js",
+          "sha256": "c07b9572bdb6e3009582343a5c08d9c675faa93c9fc294ecf8631781c8a57b86",
+          "bytes": 246817,
+          "characters": 231270
+        },
+        {
+          "id": "qwen:all_branches",
+          "profile": "all_branches",
+          "version": "1.0.28-all-branches",
+          "artifact": "qwen/all_branches.min.js",
+          "sha256": "c4031cebb31c506b92898dbd282222ddccdbbc9ee0881fed81a0658b0e30d46e",
+          "bytes": 263142,
+          "characters": 247114
+        }
+      ]
+    },
+    {
+      "id": "chatglm",
+      "label": "智谱清言",
+      "title_zh": "保存 智谱清言 会话-Cloudig",
+      "title_en": "Save 智谱清言 conversation-Cloudig",
+      "variants": [
+        {
+          "id": "chatglm:light",
+          "profile": "light",
+          "version": "2.5.28-light",
+          "artifact": "chatglm/light.min.js",
+          "sha256": "25f381b572f804b70fec8fe630d60e5f063a6de631025f737f32f113c32139bb",
+          "bytes": 258023,
+          "characters": 241262
+        },
+        {
+          "id": "chatglm:full",
+          "profile": "full",
+          "version": "1.0.24-full",
+          "artifact": "chatglm/full.min.js",
+          "sha256": "1e20ad26fcf096fa1af6e392d8c9ec92b471280a10f6b9b6361db2f96fc629a5",
+          "bytes": 258647,
+          "characters": 241850
+        }
+      ],
+      "fallback": {
+        "all_branches": "full"
+      }
+    },
+    {
+      "id": "zai",
+      "label": "Z.ai",
+      "title_zh": "保存 Z.ai 会话-Cloudig",
+      "title_en": "Save Z.ai conversation-Cloudig",
+      "variants": [
+        {
+          "id": "zai:light",
+          "profile": "light",
+          "version": "2.7.21-light",
+          "artifact": "zai/light.min.js",
+          "sha256": "9c62632ffacc09fd4234ae66fc4212229f8810778efcb997b0c1c8a8d1c5e581",
+          "bytes": 214456,
+          "characters": 198833
+        },
+        {
+          "id": "zai:full",
+          "profile": "full",
+          "version": "1.0.17-full",
+          "artifact": "zai/full.min.js",
+          "sha256": "385fb283d2090f9db34735bc49757ffa84e4fc849007b5c2cf1c5d8e98ee9393",
+          "bytes": 229933,
+          "characters": 213772
+        },
+        {
+          "id": "zai:all_branches",
+          "profile": "all_branches",
+          "version": "1.0.17-all-branches",
+          "artifact": "zai/all_branches.min.js",
+          "sha256": "e94ea92cfd7ada5e6e9fc1395446a7db6af20ce9446c7014ded1396e9a6dd92b",
+          "bytes": 229934,
+          "characters": 213783
+        }
+      ]
+    },
+    {
+      "id": "yuanbao",
+      "label": "腾讯元宝",
+      "title_zh": "保存 腾讯元宝 会话-Cloudig",
+      "title_en": "Save 腾讯元宝 conversation-Cloudig",
+      "variants": [
+        {
+          "id": "yuanbao:light",
+          "profile": "light",
+          "version": "2.10.21-light",
+          "artifact": "yuanbao/light.min.js",
+          "sha256": "a55c89b17d34769d39957a288018417107f45ae227bf7238442262ed3cad4a52",
+          "bytes": 237788,
+          "characters": 221275
+        },
+        {
+          "id": "yuanbao:full",
+          "profile": "full",
+          "version": "1.0.20-full",
+          "artifact": "yuanbao/full.min.js",
+          "sha256": "5a14086ff2299e3ded47c64ea8fbb32b88a1e64371647cf94506e7969be2e6ac",
+          "bytes": 240963,
+          "characters": 224380
+        }
+      ],
+      "fallback": {
+        "all_branches": "full"
+      }
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral",
+      "title_zh": "保存 Mistral 会话-Cloudig",
+      "title_en": "Save Mistral conversation-Cloudig",
+      "variants": [
+        {
+          "id": "mistral:light",
+          "profile": "light",
+          "version": "2.6.12-light",
+          "artifact": "mistral/light.min.js",
+          "sha256": "684ec2f11f95f7d93f417541d3e640dc6ff91f87b9f30590adc2ed54410b2f1c",
+          "bytes": 442311,
+          "characters": 424273
+        },
+        {
+          "id": "mistral:full",
+          "profile": "full",
+          "version": "1.1.12-full",
+          "artifact": "mistral/full.min.js",
+          "sha256": "0b16148e95a0fe02f00b487c3f1c1b98bf3d22d231f72a0b1b2cf7f2369fd1bd",
+          "bytes": 446919,
+          "characters": 429049
+        },
+        {
+          "id": "mistral:all_branches",
+          "profile": "all_branches",
+          "version": "1.1.12-all-branches",
+          "artifact": "mistral/all_branches.min.js",
+          "sha256": "40668ff9c904dd2f9f77ba77c882768a5a5c2f4d10634c92bed3f042d56fc625",
+          "bytes": 459535,
+          "characters": 441222
+        }
+      ]
+    },
+    {
+      "id": "muse",
+      "label": "Muse",
+      "title_zh": "保存 Muse 会话-Cloudig",
+      "title_en": "Save Muse conversation-Cloudig",
+      "variants": [
+        {
+          "id": "muse:light",
+          "profile": "light",
+          "version": "1.0.12-light",
+          "artifact": "muse/light.min.js",
+          "sha256": "15cb19afdf97fcb2b028b76818cf4080b6c885f6d255d27e8a2a2ea72419ab0d",
+          "bytes": 307798,
+          "characters": 302753
+        },
+        {
+          "id": "muse:full",
+          "profile": "full",
+          "version": "1.0.12-full",
+          "artifact": "muse/full.min.js",
+          "sha256": "dc5a9e1b7fb99de5d223d565dd532020558dd24460df283b0c624d01e159bcfd",
+          "bytes": 307288,
+          "characters": 302262
+        }
+      ],
+      "fallback": {
+        "all_branches": "full"
+      }
+    }
+  ]
+}

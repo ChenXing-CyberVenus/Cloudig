@@ -1,0 +1,1434 @@
+{
+  "schema": "cloudig/parser-history/1.0.0",
+  "current_parser": "1.1.92",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-08-31",
+      "source_commit": "197b54a60b856de3bf613e118d50eeaecd82672f",
+      "adapters": {
+        "anthropic-claude-export-json": "1.0.0",
+        "chatglm-full-v1": "2.0.0",
+        "chatglm-light-messages-v2": "2.0.0",
+        "chatgpt-all-branches-v1": "2.0.0",
+        "chatgpt-full-v1": "2.0.0",
+        "chatgpt-light-items-v2": "2.0.0",
+        "claude-all-branches-v1": "2.0.0",
+        "claude-full-capture-v1": "2.0.0",
+        "claude-light-dom-v1": "2.0.0",
+        "deepseek-all-branches-v1": "2.0.0",
+        "deepseek-full-v1": "2.0.0",
+        "deepseek-light-messages-v2": "2.0.0",
+        "doubao-full-dom-v1": "2.0.0",
+        "doubao-light-dom-v2": "2.0.0",
+        "gemini-full-v1": "2.0.0",
+        "gemini-light-dom-v2": "2.0.0",
+        "grok-all-branches-v1": "2.0.0",
+        "grok-full-v1": "2.0.0",
+        "grok-light-dom-v2": "2.0.0",
+        "kimi-all-branches-v1": "2.0.0",
+        "kimi-full-dom-v1": "2.0.0",
+        "kimi-light-dom-v2": "2.0.0",
+        "mistral-all-branches-v1": "2.0.0",
+        "mistral-full-v1": "2.0.0",
+        "mistral-light-dom-rsc-v2": "2.0.0",
+        "qwen-all-branches-v1": "2.0.0",
+        "qwen-full-v1": "2.0.0",
+        "qwen-light-messages-v2": "2.0.0",
+        "yuanbao-full-dom-v1": "2.0.0",
+        "yuanbao-light-dom-v2": "2.0.0",
+        "zai-all-branches-v1": "2.0.0",
+        "zai-full-v1": "2.0.0",
+        "zai-light-messages-v2": "2.0.0"
+      }
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-09-05",
+      "source_commit": "df59035c127195e83b71b6f11538e7c6cd3f62d8",
+      "adapters": {
+        "claude-all-branches-v1": "2.0.1",
+        "claude-full-capture-v1": "2.0.1",
+        "claude-light-dom-v1": "2.0.1"
+      }
+    },
+    {
+      "version": "1.0.2",
+      "date": "2026-09-06",
+      "source_commit": "196f52eeea173aab8c0ed94d4ee91956ec33b9c7",
+      "adapters": {
+        "claude-all-branches-v1": "2.0.2",
+        "claude-full-capture-v1": "2.0.2",
+        "claude-light-dom-v1": "2.0.2"
+      }
+    },
+    {
+      "version": "1.0.3",
+      "date": "2026-09-06",
+      "source_commit": "e770105bd45c09241ce9e1c7fcba86f86a183da9",
+      "adapters": {
+        "gemini-full-v1": "2.0.1",
+        "gemini-light-dom-v2": "2.0.1"
+      }
+    },
+    {
+      "version": "1.0.4",
+      "date": "2026-09-06",
+      "source_commit": "0699525151b09e802cd0942246ad95eeab3a737f",
+      "adapters": {
+        "kimi-all-branches-v1": "2.0.1",
+        "kimi-full-dom-v1": "2.0.1",
+        "kimi-light-dom-v2": "2.0.1"
+      }
+    },
+    {
+      "version": "1.0.5",
+      "date": "2026-09-06",
+      "source_commit": "d0ad97961ceaef90132def177f206bf13bdf69ab",
+      "adapters": {
+        "chatglm-full-v1": "2.0.1",
+        "chatglm-light-messages-v2": "2.0.1",
+        "claude-all-branches-v1": "2.0.3",
+        "claude-full-capture-v1": "2.0.3",
+        "claude-light-dom-v1": "2.0.3"
+      }
+    },
+    {
+      "version": "1.0.6",
+      "date": "2026-09-06",
+      "source_commit": "0ba7ca794b25a4b8ef2693b65d0722b43c5a7a58",
+      "adapters": {}
+    },
+    {
+      "version": "1.0.7",
+      "date": "2026-09-07",
+      "source_commit": "d32aee0621e1ac663a45f9e085dc9d84f37f745f",
+      "adapters": {}
+    },
+    {
+      "version": "1.0.8",
+      "date": "2026-09-07",
+      "source_commit": "4c9a3bbcc614d9aa2e00fe7d6d8ef489ae532a7d",
+      "adapters": {
+        "chatglm-full-v1": "2.0.2",
+        "chatglm-light-messages-v2": "2.0.2",
+        "chatgpt-all-branches-v1": "2.0.1",
+        "chatgpt-full-v1": "2.0.1",
+        "chatgpt-light-items-v2": "2.0.1",
+        "claude-all-branches-v1": "2.0.4",
+        "claude-full-capture-v1": "2.0.4",
+        "claude-light-dom-v1": "2.0.4",
+        "deepseek-all-branches-v1": "2.0.1",
+        "deepseek-full-v1": "2.0.1",
+        "deepseek-light-messages-v2": "2.0.1",
+        "grok-all-branches-v1": "2.0.1",
+        "grok-full-v1": "2.0.1",
+        "grok-light-dom-v2": "2.0.1",
+        "kimi-all-branches-v1": "2.0.2",
+        "kimi-full-dom-v1": "2.0.2",
+        "kimi-light-dom-v2": "2.0.2",
+        "mistral-all-branches-v1": "2.0.1",
+        "mistral-full-v1": "2.0.1",
+        "mistral-light-dom-rsc-v2": "2.0.1",
+        "qwen-all-branches-v1": "2.0.1",
+        "qwen-full-v1": "2.0.1",
+        "qwen-light-messages-v2": "2.0.1",
+        "yuanbao-full-dom-v1": "2.0.1",
+        "yuanbao-light-dom-v2": "2.0.1",
+        "zai-all-branches-v1": "2.0.1",
+        "zai-full-v1": "2.0.1",
+        "zai-light-messages-v2": "2.0.1"
+      }
+    },
+    {
+      "version": "1.0.9",
+      "date": "2026-09-07",
+      "source_commit": "c6b128ef2f2761c526dbfc8b29a7a289a13bc4ab",
+      "adapters": {
+        "grok-all-branches-v1": "2.0.2",
+        "grok-full-v1": "2.0.2",
+        "grok-light-dom-v2": "2.0.2",
+        "qwen-all-branches-v1": "2.0.2",
+        "qwen-full-v1": "2.0.2",
+        "qwen-light-messages-v2": "2.0.2"
+      }
+    },
+    {
+      "version": "1.0.10",
+      "date": "2026-09-07",
+      "source_commit": "57831f8a321087629cacfd4de9be4182715e3ea7",
+      "adapters": {
+        "chatglm-full-v1": "2.0.3",
+        "chatglm-light-messages-v2": "2.0.3",
+        "claude-all-branches-v1": "2.0.5",
+        "claude-full-capture-v1": "2.0.5",
+        "deepseek-all-branches-v1": "2.0.2",
+        "deepseek-full-v1": "2.0.2",
+        "deepseek-light-messages-v2": "2.0.2",
+        "doubao-full-dom-v1": "2.0.1",
+        "doubao-light-dom-v2": "2.0.1",
+        "grok-all-branches-v1": "2.0.3",
+        "grok-full-v1": "2.0.3",
+        "grok-light-dom-v2": "2.0.3",
+        "kimi-all-branches-v1": "2.0.3",
+        "kimi-full-dom-v1": "2.0.3",
+        "kimi-light-dom-v2": "2.0.3",
+        "mistral-all-branches-v1": "2.0.2",
+        "mistral-full-v1": "2.0.2",
+        "mistral-light-dom-rsc-v2": "2.0.2",
+        "yuanbao-full-dom-v1": "2.0.2",
+        "yuanbao-light-dom-v2": "2.0.2",
+        "zai-all-branches-v1": "2.0.2",
+        "zai-full-v1": "2.0.2",
+        "zai-light-messages-v2": "2.0.2"
+      }
+    },
+    {
+      "version": "1.0.11",
+      "date": "2026-09-07",
+      "source_commit": "17ece22d3bbe63a96df1378886b175e4dd44f641",
+      "adapters": {}
+    },
+    {
+      "version": "1.0.12",
+      "date": "2026-09-08",
+      "source_commit": "59c1d0d28663fa4f1600e8e7172c5072af2677cd",
+      "adapters": {
+        "claude-all-branches-v1": "2.0.6",
+        "claude-full-capture-v1": "2.0.6",
+        "claude-light-dom-v1": "2.0.5"
+      }
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-09-11",
+      "source_commit": "e79815a144bfa720098bd8f5c6e76a9d4d9ddbdf",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.0",
+        "chatgpt-full-v1": "3.0.0",
+        "chatgpt-all-branches-v1": "3.0.0",
+        "gemini-light-dom-v2": "3.0.0",
+        "gemini-full-v1": "3.0.0",
+        "deepseek-light-messages-v2": "3.0.0",
+        "deepseek-full-v1": "3.0.0",
+        "deepseek-all-branches-v1": "3.0.0",
+        "grok-light-dom-v2": "3.0.0",
+        "grok-full-v1": "3.0.0",
+        "grok-all-branches-v1": "3.0.0",
+        "doubao-light-dom-v2": "3.0.0",
+        "doubao-full-dom-v1": "3.0.0",
+        "kimi-light-dom-v2": "3.0.0",
+        "kimi-full-dom-v1": "3.0.0",
+        "kimi-all-branches-v1": "3.0.0",
+        "qwen-light-messages-v2": "3.0.0",
+        "qwen-full-v1": "3.0.0",
+        "qwen-all-branches-v1": "3.0.0",
+        "chatglm-light-messages-v2": "3.0.0",
+        "chatglm-full-v1": "3.0.0",
+        "zai-light-messages-v2": "3.0.0",
+        "zai-full-v1": "3.0.0",
+        "zai-all-branches-v1": "3.0.0",
+        "yuanbao-light-dom-v2": "3.0.0",
+        "yuanbao-full-dom-v1": "3.0.0",
+        "mistral-light-dom-rsc-v2": "3.0.0",
+        "mistral-full-v1": "3.0.0",
+        "mistral-all-branches-v1": "3.0.0",
+        "claude-light-dom-v1": "3.0.0",
+        "claude-full-capture-v1": "3.0.0",
+        "claude-all-branches-v1": "3.0.0",
+        "anthropic-claude-export-json": "2.0.0"
+      }
+    },
+    {
+      "version": "1.1.1",
+      "date": "2026-09-15",
+      "source_commit": "0916d8b618946d2f51c6464eadfed528ff9d3120",
+      "adapters": {
+        "mistral-light-dom-rsc-v2": "3.0.1",
+        "mistral-full-v1": "3.0.1",
+        "mistral-all-branches-v1": "3.0.1"
+      }
+    },
+    {
+      "version": "1.1.2",
+      "date": "2026-09-15",
+      "source_commit": "296f05eecd55327f08f8bba1658a0f0a27fe3361",
+      "adapters": {
+        "chatglm-light-messages-v2": "3.0.1",
+        "chatglm-full-v1": "3.0.1",
+        "yuanbao-light-dom-v2": "3.0.1",
+        "yuanbao-full-dom-v1": "3.0.1",
+        "zai-light-messages-v2": "3.0.1",
+        "zai-full-v1": "3.0.1",
+        "zai-all-branches-v1": "3.0.1",
+        "kimi-light-dom-v2": "3.0.1",
+        "kimi-full-dom-v1": "3.0.1",
+        "kimi-all-branches-v1": "3.0.1",
+        "grok-light-dom-v2": "3.0.1",
+        "grok-full-v1": "3.0.1",
+        "grok-all-branches-v1": "3.0.1"
+      }
+    },
+    {
+      "version": "1.1.3",
+      "date": "2026-09-15",
+      "source_commit": "1f297b16a83278b4c0b660cbbf40ad5074da3ff7",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.1",
+        "claude-full-capture-v1": "3.0.1",
+        "claude-all-branches-v1": "3.0.1",
+        "anthropic-claude-export-json": "2.0.1"
+      }
+    },
+    {
+      "version": "1.1.4",
+      "date": "2026-09-16",
+      "source_commit": "e39518cf99c8c1eacf094ac37370c9ce4dcef2f0",
+      "adapters": {
+        "grok-light-dom-v2": "3.0.2",
+        "grok-full-v1": "3.0.2",
+        "grok-all-branches-v1": "3.0.2"
+      }
+    },
+    {
+      "version": "1.1.5",
+      "date": "2026-09-21",
+      "source_commit": "aded8559f0dd048ca140db3d1705ef6c6a2e4d74",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.1",
+        "chatgpt-full-v1": "3.0.1",
+        "chatgpt-all-branches-v1": "3.0.1",
+        "gemini-light-dom-v2": "3.0.1",
+        "gemini-full-v1": "3.0.1",
+        "deepseek-light-messages-v2": "3.0.1",
+        "deepseek-full-v1": "3.0.1",
+        "deepseek-all-branches-v1": "3.0.1",
+        "grok-light-dom-v2": "3.0.3",
+        "grok-full-v1": "3.0.3",
+        "grok-all-branches-v1": "3.0.3",
+        "doubao-light-dom-v2": "3.0.1",
+        "doubao-full-dom-v1": "3.0.1",
+        "kimi-light-dom-v2": "3.0.2",
+        "kimi-full-dom-v1": "3.0.2",
+        "kimi-all-branches-v1": "3.0.2",
+        "qwen-light-messages-v2": "3.0.1",
+        "qwen-full-v1": "3.0.1",
+        "qwen-all-branches-v1": "3.0.1",
+        "chatglm-light-messages-v2": "3.0.2",
+        "chatglm-full-v1": "3.0.2",
+        "zai-light-messages-v2": "3.0.2",
+        "zai-full-v1": "3.0.2",
+        "zai-all-branches-v1": "3.0.2",
+        "yuanbao-light-dom-v2": "3.0.2",
+        "yuanbao-full-dom-v1": "3.0.2",
+        "mistral-light-dom-rsc-v2": "3.0.2",
+        "mistral-full-v1": "3.0.2",
+        "mistral-all-branches-v1": "3.0.2",
+        "claude-light-dom-v1": "3.0.2",
+        "claude-full-capture-v1": "3.0.2",
+        "claude-all-branches-v1": "3.0.2"
+      }
+    },
+    {
+      "version": "1.1.6",
+      "date": "2026-09-21",
+      "source_commit": "5f5badf7dde72125caf8e31e11bb893d638368e8",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.2",
+        "chatgpt-full-v1": "3.0.2",
+        "chatgpt-all-branches-v1": "3.0.2",
+        "gemini-light-dom-v2": "3.0.2",
+        "gemini-full-v1": "3.0.2",
+        "deepseek-light-messages-v2": "3.0.2",
+        "deepseek-full-v1": "3.0.2",
+        "deepseek-all-branches-v1": "3.0.2",
+        "grok-light-dom-v2": "3.0.4",
+        "grok-full-v1": "3.0.4",
+        "grok-all-branches-v1": "3.0.4",
+        "claude-light-dom-v1": "3.0.3",
+        "claude-full-capture-v1": "3.0.3",
+        "claude-all-branches-v1": "3.0.3"
+      }
+    },
+    {
+      "version": "1.1.7",
+      "date": "2026-09-21",
+      "source_commit": "95a6425781f57959ccbb15bc0b00ffaf21a40030",
+      "adapters": {
+        "kimi-light-dom-v2": "3.0.3",
+        "kimi-full-dom-v1": "3.0.3",
+        "kimi-all-branches-v1": "3.0.3",
+        "chatglm-light-messages-v2": "3.0.3",
+        "chatglm-full-v1": "3.0.3",
+        "zai-light-messages-v2": "3.0.3",
+        "zai-full-v1": "3.0.3",
+        "zai-all-branches-v1": "3.0.3",
+        "yuanbao-light-dom-v2": "3.0.3",
+        "yuanbao-full-dom-v1": "3.0.3",
+        "mistral-light-dom-rsc-v2": "3.0.3",
+        "mistral-full-v1": "3.0.3",
+        "mistral-all-branches-v1": "3.0.3",
+        "anthropic-claude-export-json": "2.0.2"
+      }
+    },
+    {
+      "version": "1.1.8",
+      "date": "2026-09-21",
+      "source_commit": "affd001bdb836af1d37a1760e5d9aa401222b861",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.4",
+        "claude-full-capture-v1": "3.0.4",
+        "claude-all-branches-v1": "3.0.4",
+        "doubao-light-dom-v2": "3.0.2",
+        "doubao-full-dom-v1": "3.0.2",
+        "gemini-light-dom-v2": "3.0.3",
+        "gemini-full-v1": "3.0.3",
+        "kimi-light-dom-v2": "3.0.4",
+        "kimi-full-dom-v1": "3.0.4",
+        "kimi-all-branches-v1": "3.0.4",
+        "chatglm-light-messages-v2": "3.0.4",
+        "chatglm-full-v1": "3.0.4",
+        "yuanbao-light-dom-v2": "3.0.4",
+        "yuanbao-full-dom-v1": "3.0.4",
+        "mistral-light-dom-rsc-v2": "3.0.4",
+        "mistral-full-v1": "3.0.4",
+        "mistral-all-branches-v1": "3.0.4"
+      }
+    },
+    {
+      "version": "1.1.9",
+      "date": "2026-09-23",
+      "source_commit": "b32557420b2dc98a0b1c7d39a79a148689b6ca73",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.3",
+        "chatgpt-full-v1": "3.0.3",
+        "chatgpt-all-branches-v1": "3.0.3",
+        "gemini-light-dom-v2": "3.0.4",
+        "gemini-full-v1": "3.0.4",
+        "deepseek-light-messages-v2": "3.0.3",
+        "deepseek-full-v1": "3.0.3",
+        "deepseek-all-branches-v1": "3.0.3",
+        "grok-light-dom-v2": "3.0.5",
+        "grok-full-v1": "3.0.5",
+        "grok-all-branches-v1": "3.0.5",
+        "doubao-light-dom-v2": "3.0.3",
+        "doubao-full-dom-v1": "3.0.3",
+        "kimi-light-dom-v2": "3.0.5",
+        "kimi-full-dom-v1": "3.0.5",
+        "kimi-all-branches-v1": "3.0.5",
+        "qwen-light-messages-v2": "3.0.2",
+        "qwen-full-v1": "3.0.2",
+        "qwen-all-branches-v1": "3.0.2",
+        "chatglm-light-messages-v2": "3.0.5",
+        "chatglm-full-v1": "3.0.5",
+        "zai-light-messages-v2": "3.0.4",
+        "zai-full-v1": "3.0.4",
+        "zai-all-branches-v1": "3.0.4",
+        "yuanbao-light-dom-v2": "3.0.5",
+        "yuanbao-full-dom-v1": "3.0.5",
+        "mistral-light-dom-rsc-v2": "3.0.5",
+        "mistral-full-v1": "3.0.5",
+        "mistral-all-branches-v1": "3.0.5",
+        "claude-light-dom-v1": "3.0.5",
+        "claude-full-capture-v1": "3.0.5",
+        "claude-all-branches-v1": "3.0.5",
+        "anthropic-claude-export-json": "2.0.3"
+      }
+    },
+    {
+      "version": "1.1.10",
+      "date": "2026-09-23",
+      "source_commit": "7990c5b01e22b22ac47ee14baa07cbb8e20e7be6",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.6",
+        "grok-light-dom-v2": "3.0.6",
+        "grok-full-v1": "3.0.6",
+        "grok-all-branches-v1": "3.0.6"
+      }
+    },
+    {
+      "version": "1.1.11",
+      "date": "2026-09-23",
+      "source_commit": "68fb13b4bdd9df2416006161fd5821459db7ff63",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.12",
+      "date": "2026-09-23",
+      "source_commit": "28c47e0b82b713c3a13dd6641f063a3827b64f76",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.4",
+        "chatgpt-full-v1": "3.0.4",
+        "chatgpt-all-branches-v1": "3.0.4",
+        "gemini-light-dom-v2": "3.0.5",
+        "gemini-full-v1": "3.0.5",
+        "deepseek-light-messages-v2": "3.0.4",
+        "deepseek-full-v1": "3.0.4",
+        "deepseek-all-branches-v1": "3.0.4",
+        "grok-light-dom-v2": "3.0.7",
+        "grok-full-v1": "3.0.7",
+        "grok-all-branches-v1": "3.0.7",
+        "doubao-light-dom-v2": "3.0.4",
+        "doubao-full-dom-v1": "3.0.4",
+        "kimi-light-dom-v2": "3.0.6",
+        "kimi-full-dom-v1": "3.0.6",
+        "kimi-all-branches-v1": "3.0.6",
+        "qwen-light-messages-v2": "3.0.3",
+        "qwen-full-v1": "3.0.3",
+        "qwen-all-branches-v1": "3.0.3",
+        "chatglm-light-messages-v2": "3.0.6",
+        "chatglm-full-v1": "3.0.6",
+        "zai-light-messages-v2": "3.0.5",
+        "zai-full-v1": "3.0.5",
+        "zai-all-branches-v1": "3.0.5",
+        "yuanbao-light-dom-v2": "3.0.6",
+        "yuanbao-full-dom-v1": "3.0.6",
+        "mistral-light-dom-rsc-v2": "3.0.6",
+        "mistral-full-v1": "3.0.6",
+        "mistral-all-branches-v1": "3.0.6",
+        "claude-light-dom-v1": "3.0.8",
+        "claude-full-capture-v1": "3.0.6",
+        "claude-all-branches-v1": "3.0.6",
+        "anthropic-claude-export-json": "2.0.4"
+      }
+    },
+    {
+      "version": "1.1.13",
+      "date": "2026-09-24",
+      "source_commit": "d0e11674602447402e307d3cca5c87241c8bd10f",
+      "adapters": {
+        "claude-full-capture-v1": "3.0.7",
+        "claude-all-branches-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.14",
+      "date": "2026-09-24",
+      "source_commit": "a9f8621cf59e3af19395b0f9906f1c91d11d7177",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.9",
+        "claude-full-capture-v1": "3.0.8",
+        "claude-all-branches-v1": "3.0.8"
+      }
+    },
+    {
+      "version": "1.1.15",
+      "date": "2026-09-25",
+      "source_commit": "fd6e4465bd66bc7576b12ea4e3b8ad06c28ea74e",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.10",
+        "claude-full-capture-v1": "3.0.9",
+        "claude-all-branches-v1": "3.0.9"
+      }
+    },
+    {
+      "version": "1.1.16",
+      "date": "2026-09-27",
+      "source_commit": "7c12696c3e055919ac750437773bc0e9c8ca8fda",
+      "adapters": {
+        "anthropic-claude-export-json": "2.0.5"
+      }
+    },
+    {
+      "version": "1.1.17",
+      "date": "2026-09-27",
+      "source_commit": "388bd58f4d842a59ed0a666dafb04dd5ece47a14",
+      "adapters": {
+        "anthropic-claude-export-json": "2.0.6"
+      }
+    },
+    {
+      "version": "1.1.18",
+      "date": "2026-09-28",
+      "source_commit": "652979852019052959d4aa52c9bb1b865b126a7a",
+      "adapters": {
+        "anthropic-claude-export-json": "2.0.7"
+      }
+    },
+    {
+      "version": "1.1.19",
+      "date": "2026-09-28",
+      "source_commit": "980b0ece3e8bca6f8b4fc4ca725ec54dc645cbc0",
+      "adapters": {
+        "deepseek-official-json": "1.0.0",
+        "qwen-official-json": "1.0.0",
+        "grok-official-json": "1.0.0",
+        "mistral-official-json": "1.0.0"
+      }
+    },
+    {
+      "version": "1.1.20",
+      "date": "2026-09-28",
+      "source_commit": "33f7ea6c2c3aa1a844d52b6045c877caffb0a518",
+      "adapters": {
+        "grok-official-json": "1.0.1",
+        "mistral-official-json": "1.0.1"
+      }
+    },
+    {
+      "version": "1.1.21",
+      "date": "2026-09-28",
+      "source_commit": "b94a484fbc3b15fdc30d4d4292c84e579107bf09",
+      "adapters": {
+        "chatgpt-official-json": "1.0.0"
+      }
+    },
+    {
+      "version": "1.1.22",
+      "date": "2026-09-28",
+      "source_commit": "b807c33ebfe46f699b47d977eb4ef8ea4175fdcd",
+      "adapters": {
+        "chatgpt-official-json": "1.0.1"
+      }
+    },
+    {
+      "version": "1.1.23",
+      "date": "2026-09-29",
+      "source_commit": "4bbb0bee6bb696f6d6a054981a94accf04bfbcd0",
+      "adapters": {
+        "chatgpt-official-json": "1.0.2",
+        "grok-official-json": "1.0.2",
+        "mistral-official-json": "1.0.2"
+      }
+    },
+    {
+      "version": "1.1.24",
+      "date": "2026-09-30",
+      "source_commit": "efb7769e53b5c74259b42c898234d4041179baf6",
+      "adapters": {
+        "cline-api-json": "1.0.0",
+        "cline-ui-messages-json": "1.0.0",
+        "sillytavern-message-jsonl": "1.0.0",
+        "kimi-code-wire-jsonl": "1.0.0",
+        "claude-code-session-jsonl": "1.0.0",
+        "codex-rollout-jsonl": "1.0.0"
+      }
+    },
+    {
+      "version": "1.1.25",
+      "date": "2026-10-01",
+      "source_commit": "62598028468494b8b0507dd60c9340a5116838a6",
+      "adapters": {
+        "cline-api-json": "1.0.1",
+        "cline-ui-messages-json": "1.0.1",
+        "sillytavern-message-jsonl": "1.0.1",
+        "kimi-code-wire-jsonl": "1.0.1",
+        "claude-code-session-jsonl": "1.0.1",
+        "codex-rollout-jsonl": "1.0.1"
+      }
+    },
+    {
+      "version": "1.1.26",
+      "date": "2026-10-01",
+      "source_commit": "0efa1320d90dcbe52652e1add1d730a3aa28aaba",
+      "adapters": {
+        "cline-api-json": "1.0.2",
+        "cline-ui-messages-json": "1.0.2",
+        "sillytavern-message-jsonl": "1.0.2",
+        "kimi-code-wire-jsonl": "1.0.2",
+        "claude-code-session-jsonl": "1.0.2",
+        "codex-rollout-jsonl": "1.0.2"
+      }
+    },
+    {
+      "version": "1.1.27",
+      "date": "2026-10-01",
+      "source_commit": "9d7786d0c88ced6e0625175d1cf1500e5a7111d2",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.3"
+      }
+    },
+    {
+      "version": "1.1.28",
+      "date": "2026-10-01",
+      "source_commit": "7a95001e8b8c6bf8082f5ec63efcc7fb0627ca42",
+      "adapters": {
+        "claude-code-session-jsonl": "1.0.3"
+      }
+    },
+    {
+      "version": "1.1.29",
+      "date": "2026-10-01",
+      "source_commit": "309403238080c88bdb7cf6d12d9b01dba9679f59",
+      "adapters": {
+        "kimi-code-wire-jsonl": "1.0.3"
+      }
+    },
+    {
+      "version": "1.1.30",
+      "date": "2026-10-01",
+      "source_commit": "b2cd452085cd8170fea4af550508d3d1e7021d06",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.4"
+      }
+    },
+    {
+      "version": "1.1.31",
+      "date": "2026-10-01",
+      "source_commit": "ee774f26a22ba7a4e4f22f86fbb36fa6fe5d05e9",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.5"
+      }
+    },
+    {
+      "version": "1.1.32",
+      "date": "2026-10-01",
+      "source_commit": "76280bc6aecfcbecaa010d0fcfeea595a3d1508b",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.6"
+      }
+    },
+    {
+      "version": "1.1.33",
+      "date": "2026-10-02",
+      "source_commit": "b98a0a034ec31a871dfc3d1b5f064206af5e63dc",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.7"
+      }
+    },
+    {
+      "version": "1.1.34",
+      "date": "2026-10-02",
+      "source_commit": "a87f73db232652fab7b62a94fd6fcf9c2cedb9ad",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.8"
+      }
+    },
+    {
+      "version": "1.1.35",
+      "date": "2026-10-03",
+      "source_commit": "17447169c5da67532a5a8276f0bb9a5c99a8a6e5",
+      "adapters": {
+        "anthropic-claude-export-json": "2.0.8"
+      }
+    },
+    {
+      "version": "1.1.36",
+      "date": "2026-10-15",
+      "source_commit": "bb7fd36412af95293c81e8f075904e66c128bd83",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.5",
+        "chatgpt-full-v1": "3.0.5",
+        "chatgpt-all-branches-v1": "3.0.5",
+        "claude-light-dom-v1": "3.0.10",
+        "claude-full-capture-v1": "3.0.10",
+        "claude-all-branches-v1": "3.0.10"
+      }
+    },
+    {
+      "version": "1.1.37",
+      "date": "2026-10-16",
+      "source_commit": "743997cc41265a9a631905853878d5b2713193ec",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.6",
+        "chatgpt-full-v1": "3.0.6",
+        "chatgpt-all-branches-v1": "3.0.6"
+      }
+    },
+    {
+      "version": "1.1.38",
+      "date": "2026-10-17",
+      "source_commit": "cab19e7554200f49c85e709a79706e432f4f4f0a",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.11",
+        "claude-full-capture-v1": "3.0.11",
+        "claude-all-branches-v1": "3.0.11"
+      }
+    },
+    {
+      "version": "1.1.39",
+      "date": "2026-10-18",
+      "source_commit": "bb4a084cc1ac04bd17be18bb838c332114bcc6fc",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.7",
+        "chatgpt-full-v1": "3.0.7",
+        "chatgpt-all-branches-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.40",
+      "date": "2026-10-22",
+      "source_commit": "343a065e614f249033cfaae6f2b7505b6cf3945c",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.8",
+        "chatgpt-full-v1": "3.0.8",
+        "chatgpt-all-branches-v1": "3.0.8",
+        "gemini-light-dom-v2": "3.0.6",
+        "gemini-full-v1": "3.0.6",
+        "deepseek-light-messages-v2": "3.0.5",
+        "deepseek-full-v1": "3.0.5",
+        "deepseek-all-branches-v1": "3.0.5",
+        "doubao-light-dom-v2": "3.0.5",
+        "doubao-full-dom-v1": "3.0.5",
+        "mistral-light-dom-rsc-v2": "3.0.7",
+        "mistral-full-v1": "3.0.7",
+        "mistral-all-branches-v1": "3.0.7",
+        "claude-light-dom-v1": "3.0.12",
+        "claude-full-capture-v1": "3.0.12",
+        "claude-all-branches-v1": "3.0.12"
+      }
+    },
+    {
+      "version": "1.1.41",
+      "date": "2026-10-22",
+      "source_commit": "0d19d6cea22ed88a9427bdc6ec6bdbe68480bcc6",
+      "adapters": {
+        "gemini-light-dom-v2": "3.0.7",
+        "gemini-full-v1": "3.0.7",
+        "doubao-light-dom-v2": "3.0.6",
+        "doubao-full-dom-v1": "3.0.6",
+        "mistral-light-dom-rsc-v2": "3.0.8",
+        "mistral-full-v1": "3.0.8",
+        "mistral-all-branches-v1": "3.0.8",
+        "mistral-official-json": "1.0.2"
+      }
+    },
+    {
+      "version": "1.1.42",
+      "date": "2026-10-22",
+      "source_commit": "44a62042e9b1358a3fba26bd5d05d74787c2c270",
+      "adapters": {
+        "doubao-light-dom-v2": "3.0.7",
+        "doubao-full-dom-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.43",
+      "date": "2026-10-22",
+      "source_commit": "b3ab7b418292a0395bf3934509ea1df3913ad081",
+      "adapters": {
+        "doubao-light-dom-v2": "3.0.8",
+        "doubao-full-dom-v1": "3.0.8"
+      }
+    },
+    {
+      "version": "1.1.44",
+      "date": "2026-10-22",
+      "source_commit": "f07c131dcc2875dc0676ddfb05afceb2ba74bb8f",
+      "adapters": {
+        "gemini-light-dom-v2": "3.0.8",
+        "gemini-full-v1": "3.0.8"
+      }
+    },
+    {
+      "version": "1.1.45",
+      "date": "2026-10-23",
+      "source_commit": "ed0b50e29c1aa2b6a1a37454c3384a1a81361f0f",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.9",
+        "chatgpt-light-items-v2": "3.0.9",
+        "chatgpt-full-v1": "3.0.9",
+        "chatgpt-all-branches-v1": "3.0.9",
+        "grok-light-dom-v2": "3.0.8",
+        "grok-full-v1": "3.0.8",
+        "grok-all-branches-v1": "3.0.8",
+        "mistral-light-dom-rsc-v2": "3.0.9",
+        "mistral-full-v1": "3.0.9",
+        "mistral-all-branches-v1": "3.0.9"
+      }
+    },
+    {
+      "version": "1.1.46",
+      "date": "2026-10-24",
+      "source_commit": "36459cad2340fd64c982ef7a0f08780f2ff78890",
+      "adapters": {
+        "kimi-light-dom-v2": "3.0.7",
+        "kimi-full-dom-v1": "3.0.7",
+        "kimi-all-branches-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.47",
+      "date": "2026-10-24",
+      "source_commit": "7eb054f19402ee665212d4ed0a7ca467376facf9",
+      "adapters": {
+        "kimi-light-dom-v2": "3.0.8",
+        "kimi-full-dom-v1": "3.0.8",
+        "kimi-all-branches-v1": "3.0.8"
+      }
+    },
+    {
+      "version": "1.1.48",
+      "date": "2026-10-24",
+      "source_commit": "600e6b4e51fa2464b2333aee30f373a8a6abf0b5",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.10",
+        "chatgpt-full-v1": "3.0.10",
+        "chatgpt-all-branches-v1": "3.0.10",
+        "gemini-light-dom-v2": "3.0.9",
+        "gemini-full-v1": "3.0.9",
+        "deepseek-light-messages-v2": "3.0.6",
+        "deepseek-full-v1": "3.0.6",
+        "deepseek-all-branches-v1": "3.0.6",
+        "doubao-light-dom-v2": "3.0.9",
+        "doubao-full-dom-v1": "3.0.9",
+        "claude-light-dom-v1": "3.0.13",
+        "claude-full-capture-v1": "3.0.13",
+        "claude-all-branches-v1": "3.0.13"
+      }
+    },
+    {
+      "version": "1.1.49",
+      "date": "2026-10-25",
+      "source_commit": "2a7e8f86ea2f6d9fd2f12202930584e2ea5e4b83",
+      "adapters": {
+        "kimi-light-dom-v2": "3.0.9",
+        "kimi-full-dom-v1": "3.0.9",
+        "kimi-all-branches-v1": "3.0.9",
+        "yuanbao-light-dom-v2": "3.0.7",
+        "yuanbao-full-dom-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.50",
+      "date": "2026-10-25",
+      "source_commit": "601a2ad268a8a2303c160d27b126819716d98144",
+      "adapters": {
+        "kimi-light-dom-v2": "3.0.10",
+        "kimi-full-dom-v1": "3.0.10",
+        "kimi-all-branches-v1": "3.0.10"
+      }
+    },
+    {
+      "version": "1.1.51",
+      "date": "2026-10-25",
+      "source_commit": "45054b7547f6c6128634c042473743fcb68a5ae1",
+      "adapters": {
+        "kimi-light-dom-v2": "3.0.11",
+        "kimi-full-dom-v1": "3.0.11",
+        "kimi-all-branches-v1": "3.0.11"
+      }
+    },
+    {
+      "version": "1.1.52",
+      "date": "2026-11-02",
+      "source_commit": "9558ced497452b142a87d7cfefc45c5da9933107",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.11",
+        "chatgpt-full-v1": "3.0.11",
+        "chatgpt-all-branches-v1": "3.0.11"
+      }
+    },
+    {
+      "version": "1.1.53",
+      "date": "2026-11-04",
+      "source_commit": "59897df5d979d378263b4457e0888e47ac2047f2",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.12",
+        "chatgpt-full-v1": "3.0.12",
+        "chatgpt-all-branches-v1": "3.0.12"
+      }
+    },
+    {
+      "version": "1.1.54",
+      "date": "2026-11-06",
+      "source_commit": "c0a9018ca42728d9dd977d5b354ba73ad2c0513d",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.14",
+        "claude-full-capture-v1": "3.0.14",
+        "claude-all-branches-v1": "3.0.14",
+        "anthropic-claude-export-json": "2.0.9"
+      }
+    },
+    {
+      "version": "1.1.55",
+      "date": "2026-11-12",
+      "source_commit": "cf5d938a131fe459da235a0e6e7ca742f70e1376",
+      "adapters": {
+        "gemini-light-dom-v2": "3.0.10",
+        "gemini-full-v1": "3.0.10"
+      }
+    },
+    {
+      "version": "1.1.56",
+      "date": "2026-11-12",
+      "source_commit": "1f2fcce1b77d4aeefac8acd9562469f70c66a564",
+      "adapters": {
+        "gemini-light-dom-v2": "3.0.11",
+        "gemini-full-v1": "3.0.11"
+      }
+    },
+    {
+      "version": "1.1.57",
+      "date": "2026-11-16",
+      "source_commit": "9d6df12b04526087097eedfa76c1da341071c348",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.15",
+        "claude-full-capture-v1": "3.0.15",
+        "claude-all-branches-v1": "3.0.15"
+      }
+    },
+    {
+      "version": "1.1.58",
+      "date": "2026-11-18",
+      "source_commit": "9e909a2deef97cd445e59419c225f6674508e7ae",
+      "adapters": {
+        "deepseek-official-zip": "1.0.0"
+      }
+    },
+    {
+      "version": "1.1.59",
+      "date": "2026-11-22",
+      "source_commit": "0e2222015de1a727e86a4dd588bc5818e69e8849",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.13",
+        "chatgpt-full-v1": "3.0.13",
+        "chatgpt-all-branches-v1": "3.0.13"
+      }
+    },
+    {
+      "version": "1.1.60",
+      "date": "2026-11-27",
+      "source_commit": "6e2be2aaf0e6a97e1d79da78a1bf055d4c43ecf1",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.14",
+        "chatgpt-full-v1": "3.0.14",
+        "chatgpt-all-branches-v1": "3.0.14",
+        "deepseek-light-messages-v2": "3.0.7",
+        "deepseek-full-v1": "3.0.7",
+        "deepseek-all-branches-v1": "3.0.7",
+        "doubao-light-dom-v2": "3.0.10",
+        "doubao-full-dom-v1": "3.0.10",
+        "kimi-light-dom-v2": "3.0.12",
+        "kimi-full-dom-v1": "3.0.12",
+        "kimi-all-branches-v1": "3.0.12",
+        "qwen-light-messages-v2": "3.0.4",
+        "qwen-full-v1": "3.0.4",
+        "qwen-all-branches-v1": "3.0.4",
+        "zai-light-messages-v2": "3.0.6",
+        "zai-full-v1": "3.0.6",
+        "zai-all-branches-v1": "3.0.6",
+        "claude-light-dom-v1": "3.0.16",
+        "claude-full-capture-v1": "3.0.16",
+        "claude-all-branches-v1": "3.0.16",
+        "chatglm-light-messages-v2": "3.0.7",
+        "chatglm-full-v1": "3.0.7"
+      }
+    },
+    {
+      "version": "1.1.61",
+      "date": "2026-11-28",
+      "source_commit": "8c3303157928ab2b140c3fc67f0b959e7e14583e",
+      "adapters": {
+        "grok-light-dom-v2": "3.0.9",
+        "grok-full-v1": "3.0.9",
+        "grok-all-branches-v1": "3.0.9"
+      }
+    },
+    {
+      "version": "1.1.62",
+      "date": "2026-12-06",
+      "source_commit": "9e2086702e1c493e018302562eee5a6d5f33b4c7",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.15",
+        "chatgpt-full-v1": "3.0.15",
+        "chatgpt-all-branches-v1": "3.0.15",
+        "gemini-light-dom-v2": "3.0.12",
+        "gemini-full-v1": "3.0.12",
+        "deepseek-light-messages-v2": "3.0.8",
+        "deepseek-full-v1": "3.0.8",
+        "deepseek-all-branches-v1": "3.0.8",
+        "grok-light-dom-v2": "3.0.10",
+        "grok-full-v1": "3.0.10",
+        "grok-all-branches-v1": "3.0.10",
+        "doubao-light-dom-v2": "3.0.11",
+        "doubao-full-dom-v1": "3.0.11",
+        "yuanbao-light-dom-v2": "3.0.8",
+        "yuanbao-full-dom-v1": "3.0.8",
+        "mistral-light-dom-rsc-v2": "3.0.10",
+        "mistral-full-v1": "3.0.10",
+        "mistral-all-branches-v1": "3.0.10",
+        "claude-light-dom-v1": "3.0.17",
+        "claude-full-capture-v1": "3.0.17",
+        "claude-all-branches-v1": "3.0.17"
+      }
+    },
+    {
+      "version": "1.1.63",
+      "date": "2026-12-06",
+      "source_commit": "e66bfe0ad0d1c6c3e439049d8f63aa05154d7b46",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.16",
+        "chatgpt-full-v1": "3.0.16",
+        "chatgpt-all-branches-v1": "3.0.16"
+      }
+    },
+    {
+      "version": "1.1.64",
+      "date": "2026-12-07",
+      "source_commit": "f18f96c47adbb760b459c1e33b165ede5cdcac7c",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.17",
+        "chatgpt-full-v1": "3.0.17",
+        "chatgpt-all-branches-v1": "3.0.17"
+      }
+    },
+    {
+      "version": "1.1.65",
+      "date": "2026-12-07",
+      "source_commit": "ff007459088d4d1c1e40a75477ee861134d80593",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.18",
+        "chatgpt-full-v1": "3.0.18",
+        "chatgpt-all-branches-v1": "3.0.18"
+      }
+    },
+    {
+      "version": "1.1.66",
+      "date": "2026-12-07",
+      "source_commit": "0d7f73b73bc301f10bfcc440d752293b9f8ae2fb",
+      "adapters": {
+        "dsh-session": "1.0.0",
+        "antigravity-session": "1.0.0"
+      }
+    },
+    {
+      "version": "1.1.67",
+      "date": "2026-12-13",
+      "source_commit": "337685b4a1abcdadb38db2f5bb455f7ca0b8e637",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.19",
+        "chatgpt-full-v1": "3.0.19",
+        "chatgpt-all-branches-v1": "3.0.19",
+        "mistral-light-dom-rsc-v2": "3.0.11",
+        "mistral-full-v1": "3.0.11",
+        "mistral-all-branches-v1": "3.0.11",
+        "claude-work-surfaces-v1": "1.0.0",
+        "muse-light-v1": "1.0.0",
+        "muse-full-v1": "1.0.0"
+      }
+    },
+    {
+      "version": "1.1.68",
+      "date": "2026-12-13",
+      "source_commit": "06b5cce9c39a91d4edb5847ba00cab53cb432d68",
+      "adapters": {
+        "muse-light-v1": "1.0.1",
+        "muse-full-v1": "1.0.1"
+      }
+    },
+    {
+      "version": "1.1.69",
+      "date": "2026-12-13",
+      "source_commit": "9c2b7131e57fae4edfb5b1a99a75b7e146eac0ce",
+      "adapters": {
+        "kimi-all-branches-v1": "3.0.13",
+        "claude-work-surfaces-v1": "1.0.1",
+        "muse-light-v1": "1.0.2",
+        "muse-full-v1": "1.0.2",
+        "cline-api-json": "1.0.3",
+        "cline-ui-messages-json": "1.0.3",
+        "sillytavern-message-jsonl": "1.0.3",
+        "kimi-code-wire-jsonl": "1.0.4",
+        "claude-code-session-jsonl": "1.0.4",
+        "codex-rollout-jsonl": "1.0.10",
+        "antigravity-session": "1.0.1"
+      }
+    },
+    {
+      "version": "1.1.70",
+      "date": "2026-12-14",
+      "source_commit": "e494fa45337d71b94079749cc2a2e143a137e734",
+      "adapters": {
+        "claude-code-session-jsonl": "1.0.5"
+      }
+    },
+    {
+      "version": "1.1.71",
+      "date": "2026-12-15",
+      "source_commit": "d973709cb7062a8d05e4a6f87769b039def0b5a8",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.20",
+        "chatgpt-full-v1": "3.0.20",
+        "chatgpt-all-branches-v1": "3.0.20",
+        "gemini-light-dom-v2": "3.0.13",
+        "gemini-full-v1": "3.0.13",
+        "deepseek-light-messages-v2": "3.0.9",
+        "deepseek-full-v1": "3.0.9",
+        "deepseek-all-branches-v1": "3.0.9",
+        "grok-light-dom-v2": "3.0.11",
+        "grok-full-v1": "3.0.11",
+        "grok-all-branches-v1": "3.0.11",
+        "doubao-light-dom-v2": "3.0.12",
+        "doubao-full-dom-v1": "3.0.12",
+        "kimi-light-dom-v2": "3.0.13",
+        "kimi-full-dom-v1": "3.0.13",
+        "kimi-all-branches-v1": "3.0.14",
+        "zai-light-messages-v2": "3.0.7",
+        "zai-full-v1": "3.0.7",
+        "zai-all-branches-v1": "3.0.7",
+        "yuanbao-light-dom-v2": "3.0.9",
+        "yuanbao-full-dom-v1": "3.0.9",
+        "mistral-light-dom-rsc-v2": "3.0.12",
+        "mistral-full-v1": "3.0.12",
+        "mistral-all-branches-v1": "3.0.12"
+      }
+    },
+    {
+      "version": "1.1.72",
+      "date": "2026-12-15",
+      "source_commit": "4500527e29cb3a331fe5f38746ee80e2b59931ed",
+      "adapters": {
+        "muse-official-zip": "1.0.0"
+      }
+    },
+    {
+      "version": "1.1.73",
+      "date": "2026-12-16",
+      "source_commit": "02cd7ea67399a65418301816ef424db85c2449d7",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.21",
+        "chatgpt-full-v1": "3.0.21",
+        "chatgpt-all-branches-v1": "3.0.21",
+        "grok-light-dom-v2": "3.0.12",
+        "grok-full-v1": "3.0.12",
+        "grok-all-branches-v1": "3.0.12",
+        "claude-work-surfaces-v1": "1.0.2",
+        "muse-light-v1": "1.0.3",
+        "muse-full-v1": "1.0.3",
+        "anthropic-claude-export-json": "2.0.10",
+        "claude-official-zip": "1.0.0",
+        "gemini-official-zip": "1.0.0",
+        "qwen-official-json": "1.0.1",
+        "grok-official-json": "1.0.3",
+        "mistral-official-json": "1.0.3",
+        "chatgpt-official-json": "1.0.3"
+      }
+    },
+    {
+      "version": "1.1.74",
+      "date": "2026-12-17",
+      "source_commit": "f3ada1089021d241c2178d4fd39624334587489e",
+      "adapters": {
+        "kimi-code-wire-jsonl": "1.0.5"
+      }
+    },
+    {
+      "version": "1.1.75",
+      "date": "2026-12-17",
+      "source_commit": "a197c15148b3d291982c609a65ba199ce8677c6d",
+      "adapters": {
+        "chatgpt-official-json": "1.0.4"
+      }
+    },
+    {
+      "version": "1.1.76",
+      "date": "2026-12-17",
+      "source_commit": "07ff3570d5176d6eeb6a2baed56135857d99858f",
+      "adapters": {
+        "chatgpt-all-branches-v1": "3.0.22",
+        "chatgpt-full-v1": "3.0.22",
+        "chatgpt-light-items-v2": "3.0.22",
+        "claude-work-surfaces-v1": "1.0.3",
+        "gemini-full-v1": "3.0.14",
+        "gemini-light-dom-v2": "3.0.14",
+        "grok-all-branches-v1": "3.0.13",
+        "grok-full-v1": "3.0.13",
+        "grok-light-dom-v2": "3.0.13",
+        "mistral-all-branches-v1": "3.0.13",
+        "mistral-full-v1": "3.0.13",
+        "mistral-light-dom-rsc-v2": "3.0.13",
+        "muse-full-v1": "1.0.4",
+        "muse-light-v1": "1.0.4",
+        "qwen-all-branches-v1": "3.0.5",
+        "qwen-full-v1": "3.0.5",
+        "qwen-light-messages-v2": "3.0.5"
+      }
+    },
+    {
+      "version": "1.1.77",
+      "date": "2026-12-17",
+      "source_commit": "1d07258a8466d39e38e24080767667069677b16d",
+      "adapters": {
+        "chatgpt-all-branches-v1": "3.0.23",
+        "chatgpt-full-v1": "3.0.23",
+        "chatgpt-light-items-v2": "3.0.23"
+      }
+    },
+    {
+      "version": "1.1.78",
+      "date": "2026-12-17",
+      "source_commit": "4b3e742f6c0588563682917ae1b59dbe0602c2ad",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.24",
+        "chatgpt-full-v1": "3.0.24",
+        "grok-light-dom-v2": "3.0.14",
+        "grok-full-v1": "3.0.14",
+        "chatgpt-official-json": "1.0.5"
+      }
+    },
+    {
+      "version": "1.1.79",
+      "date": "2026-12-18",
+      "source_commit": "2fb9f291bbb9815813084a062bc035c95de72069",
+      "adapters": {
+        "anthropic-claude-export-json": "2.0.11",
+        "deepseek-official-json": "1.0.1",
+        "deepseek-official-zip": "1.0.1",
+        "qwen-official-json": "1.0.2",
+        "grok-official-json": "1.0.4",
+        "chatgpt-official-json": "1.0.6",
+        "claude-official-zip": "1.0.1"
+      }
+    },
+    {
+      "version": "1.1.80",
+      "date": "2026-12-18",
+      "source_commit": "d4b94c8893c3db5c42a51e676cc0fa68ee97fb77",
+      "adapters": {
+        "codex-rollout-jsonl": "1.0.11"
+      }
+    },
+    {
+      "version": "1.1.81",
+      "date": "2026-12-19",
+      "source_commit": "5b99fc30eb38546275473a1a40a6263016b04f53",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.25",
+        "chatgpt-full-v1": "3.0.25",
+        "chatgpt-all-branches-v1": "3.0.24",
+        "mistral-light-dom-rsc-v2": "3.0.14",
+        "mistral-full-v1": "3.0.14",
+        "mistral-all-branches-v1": "3.0.14",
+        "muse-light-v1": "1.0.5",
+        "muse-full-v1": "1.0.5"
+      }
+    },
+    {
+      "version": "1.1.82",
+      "date": "2026-12-19",
+      "source_commit": "3949135d6e3171f0b5981d3d16c7e87ae3fb40c6",
+      "adapters": {
+        "mistral-light-dom-rsc-v2": "3.0.15",
+        "mistral-full-v1": "3.0.15",
+        "mistral-all-branches-v1": "3.0.15"
+      }
+    },
+    {
+      "version": "1.1.83",
+      "date": "2026-12-21",
+      "source_commit": "bb02f805809fcc04b370cf6efcb4882d6f117eaa",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.26",
+        "chatgpt-full-v1": "3.0.26",
+        "chatgpt-all-branches-v1": "3.0.25",
+        "chatglm-light-messages-v2": "3.0.8",
+        "chatglm-full-v1": "3.0.8",
+        "mistral-light-dom-rsc-v2": "3.0.16",
+        "mistral-full-v1": "3.0.16",
+        "mistral-all-branches-v1": "3.0.16",
+        "claude-light-dom-v1": "3.0.18",
+        "claude-full-capture-v1": "3.0.18",
+        "claude-all-branches-v1": "3.0.18"
+      }
+    },
+    {
+      "version": "1.1.84",
+      "date": "2026-12-21",
+      "source_commit": "eaab83b3e2dceb30e9bf6d9b08307c2fe4a55089",
+      "adapters": {
+        "claude-work-surfaces-v1": "1.0.4"
+      }
+    },
+    {
+      "version": "1.1.85",
+      "date": "2026-12-23",
+      "source_commit": "a5eff5c63b54723a4a95e10c105a068172de9d58",
+      "adapters": {
+        "gemini-light-dom-v2": "3.0.15",
+        "gemini-full-v1": "3.0.15",
+        "doubao-light-dom-v2": "3.0.13",
+        "doubao-full-dom-v1": "3.0.13",
+        "muse-light-v1": "1.0.6",
+        "muse-full-v1": "1.0.6"
+      }
+    },
+    {
+      "version": "1.1.86",
+      "date": "2026-12-24",
+      "source_commit": "019c9024360bf9e7ca7efae8b5eeb6ec15c78dd8",
+      "adapters": {
+        "mistral-light-dom-rsc-v2": "3.0.17",
+        "mistral-full-v1": "3.0.17",
+        "mistral-all-branches-v1": "3.0.17",
+        "claude-light-dom-v1": "3.0.19",
+        "claude-full-capture-v1": "3.0.19",
+        "claude-all-branches-v1": "3.0.19"
+      }
+    },
+    {
+      "version": "1.1.87",
+      "date": "2026-12-24",
+      "source_commit": "4fe33b63de73f3fabbe5a3428eafc213b23fcf80",
+      "adapters": {
+        "claude-light-dom-v1": "3.0.20",
+        "claude-full-capture-v1": "3.0.20",
+        "claude-all-branches-v1": "3.0.20"
+      }
+    },
+    {
+      "version": "1.1.88",
+      "date": "2026-12-24",
+      "source_commit": "24c1bf137c4200cf2f936a5fbe5f1640d521338e",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.27",
+        "chatgpt-full-v1": "3.0.27",
+        "grok-light-dom-v2": "3.0.15",
+        "grok-full-v1": "3.0.15",
+        "chatglm-light-messages-v2": "3.0.9",
+        "chatglm-full-v1": "3.0.9",
+        "mistral-light-dom-rsc-v2": "3.0.18",
+        "mistral-full-v1": "3.0.18",
+        "mistral-all-branches-v1": "3.0.18",
+        "claude-work-surfaces-v1": "1.0.5",
+        "muse-light-v1": "1.0.7",
+        "muse-full-v1": "1.0.7"
+      }
+    },
+    {
+      "version": "1.1.89",
+      "date": "2026-12-24",
+      "source_commit": "9402740969142df442a4f468685db3ccc3409378",
+      "adapters": {
+        "kimi-code-wire-jsonl": "1.0.6"
+      }
+    },
+    {
+      "version": "1.1.90",
+      "date": "2026-12-24",
+      "source_commit": "1be9980af669afcbc88ccced7b42e9c66b6bbb1d",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.28",
+        "chatgpt-full-v1": "3.0.28",
+        "chatgpt-all-branches-v1": "3.0.26",
+        "gemini-light-dom-v2": "3.0.16",
+        "gemini-full-v1": "3.0.16"
+      }
+    },
+    {
+      "version": "1.1.91",
+      "date": "2026-12-25",
+      "source_commit": "3f0e0c1017b569aaa172cb5b8a2914ec673e2655",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.29",
+        "chatgpt-full-v1": "3.0.29",
+        "chatgpt-all-branches-v1": "3.0.27"
+      }
+    },
+    {
+      "version": "1.1.92",
+      "date": "2026-12-29",
+      "source_commit": "d7b605bc6d0e66d8b09d97c6a495e640ecaf0538",
+      "adapters": {
+        "chatgpt-light-items-v2": "3.0.30",
+        "chatgpt-full-v1": "3.0.30",
+        "chatgpt-all-branches-v1": "3.0.28",
+        "claude-light-dom-v1": "3.0.21",
+        "claude-full-capture-v1": "3.0.21",
+        "claude-all-branches-v1": "3.0.21"
+      }
+    }
+  ]
+}
