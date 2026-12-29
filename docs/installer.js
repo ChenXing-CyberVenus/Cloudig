@@ -12,13 +12,19 @@
             || release.html_url !== repo + '/releases/tag/' + tag
             || !Array.isArray(release.assets)) return fallback;
         const windows = release.assets.filter(a => /\.(?:exe|msi|msix|msixbundle)$/iu.test(a?.name));
-        const file = 'Cloudig-' + tag.slice(1) + '-Setup.exe';
-        const url = repo + '/releases/download/' + tag + '/' + file;
-        const asset = windows[0];
-        if (windows.length !== 1 || asset.state !== 'uploaded' || asset.name !== file
-            || !Number.isSafeInteger(asset.size) || asset.size <= 0
-            || asset.browser_download_url !== url) return fallback;
-        return url;
+        const prefix = 'Cloudig-' + tag.slice(1) + '-';
+        const url = repo + '/releases/download/' + tag + '/';
+        const valid = (asset) => asset.state === 'uploaded'
+            && Number.isSafeInteger(asset.size) && asset.size > 0
+            && asset.browser_download_url === url + asset.name;
+        if (!windows.every(valid)) return fallback;
+        const setup = windows.filter(a => a.name === prefix + 'Setup.exe');
+        const full = windows.filter(a => a.name === prefix + 'Full.exe');
+        if (windows.length === 2 && full.length === 1 && setup.length === 1)
+            return full[0].browser_download_url;
+        if (windows.length === 1 && (full.length || setup.length))
+            return windows[0].browser_download_url;
+        return fallback;
     }
 
     // Resolve only on demand. A normal top-level navigation works even after
